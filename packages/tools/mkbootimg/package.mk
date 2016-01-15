@@ -16,19 +16,23 @@
 #  along with OpenELEC.  If not, see <http://www.gnu.org/licenses/>.
 ################################################################################
 
-PKG_NAME="brcmfmac_sdio-firmware"
-PKG_VERSION="0.1"
+PKG_NAME="mkbootimg"
+PKG_VERSION="6668fc2"
 PKG_REV="1"
 PKG_ARCH="any"
 PKG_LICENSE="GPL"
-PKG_SITE="https://github.com/OpenELEC/OpenELEC.tv"
+PKG_SITE="https://android.googlesource.com/platform/system/core/+/master/mkbootimg/"
 PKG_URL="$DISTRO_SRC/$PKG_NAME-$PKG_VERSION.tar.xz"
-PKG_DEPENDS_TARGET="toolchain"
+PKG_DEPENDS_HOST=""
 PKG_PRIORITY="optional"
-PKG_SECTION="firmware"
-PKG_SHORTDESC="brcmfmac_sdio-firmware: firmware for brcm bluetooth devices"
-PKG_LONGDESC="Firmware for Broadcom Bluetooth devices and brcm-patchram-plus that downloads a patchram files in the HCD format to the Bluetooth based silicon and combo chips and other utility functions."
+PKG_SECTION="tools"
+PKG_SHORTDESC="mkbootimg: Creates kernel boot images for Android"
+PKG_LONGDESC="mkbootimg: Creates kernel boot images for Android"
 
 PKG_IS_ADDON="no"
 PKG_AUTORECONF="no"
 
+makeinstall_host() {
+  mkdir -p $SYSROOT_PREFIX/usr/include
+  cp mkbootimg $ROOT/$TOOLCHAIN/bin/
+}
