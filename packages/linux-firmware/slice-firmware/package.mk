@@ -33,13 +33,13 @@ PKG_AUTORECONF="no"
 
 make_target() {
   if [ "$DEVICE" = "Slice3" ]; then
-    dtc -O dtb -I dts -o dt-blob.bin slice3-dt-blob.dts
+    $(kernel_path)/scripts/dtc/dtc -O dtb -I dts -o dt-blob.bin slice3-dt-blob.dts
   elif [ "$DEVICE" = "Slice" ]; then
-    dtc -O dtb -I dts -o dt-blob.bin slice-dt-blob.dts
+    $(kernel_path)/scripts/dtc/dtc -O dtb -I dts -o dt-blob.bin slice-dt-blob.dts
   fi
 }
 
 makeinstall_target() {
   mkdir -p $INSTALL/usr/share/bootloader/
-    cp -a dt-blob.bin $INSTALL/usr/share/bootloader/
+    cp -a $PKG_BUILD/dt-blob.bin $INSTALL/usr/share/bootloader/
 }
