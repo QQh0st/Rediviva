@@ -1,4 +1,4 @@
-From c0ef8025df345a15d43f4c2dfc0e620d31bd733e Mon Sep 17 00:00:00 2001
+From a7c5f5699622a8a86f10f0f87e6e0dbe8b12e95b Mon Sep 17 00:00:00 2001
 From: Steve Glendinning <steve.glendinning@smsc.com>
 Date: Thu, 19 Feb 2015 18:47:12 +0000
 Subject: [PATCH 001/199] smsx95xx: fix crimes against truesize
@@ -48,7 +48,7 @@ index 340c13484e5cc7dd5001577b7522d5a4318bd5b6..7d3d98f0405ad948f9ab3e035a70e15c
  			usbnet_skb_return(dev, ax_skb);
  		}
 
-From 1c84c1665679fdd0068d7fed765386491a91ee49 Mon Sep 17 00:00:00 2001
+From ea7f95f7fa5cb7d80d31193627d90c2c9e6ae2dd Mon Sep 17 00:00:00 2001
 From: Sam Nazarko <email@samnazarko.co.uk>
 Date: Fri, 1 Apr 2016 17:27:21 +0100
 Subject: [PATCH 002/199] smsc95xx: Experimental: Enable turbo_mode and
@@ -94,7 +94,7 @@ index 7d3d98f0405ad948f9ab3e035a70e15c667e4fa1..8d34e517db08d895e6135f785c42bf63
  
  	netif_dbg(dev, ifup, dev->net, "rx_urb_size=%ld\n",
 
-From 880434cf92735720f5cfc191266fe0fd5bc9cfb4 Mon Sep 17 00:00:00 2001
+From bc924f85dbfd18b8858261b9a3eab89e1300fb10 Mon Sep 17 00:00:00 2001
 From: popcornmix <popcornmix@gmail.com>
 Date: Tue, 26 Mar 2013 17:26:38 +0000
 Subject: [PATCH 003/199] Allow mac address to be set in smsc95xx
@@ -193,7 +193,7 @@ index 8d34e517db08d895e6135f785c42bf639671815c..5df7e105c41532c3185e46ee54f43a37
  	eth_hw_addr_random(dev->net);
  	netif_dbg(dev, ifup, dev->net, "MAC address set to eth_random_addr\n");
 
-From 2a79c6c02f4b2d233b9a601a57ede0e9f1f05e44 Mon Sep 17 00:00:00 2001
+From e809a3bc30bf7cc26016141f5d67b1cae9842475 Mon Sep 17 00:00:00 2001
 From: Phil Elwell <phil@raspberrypi.org>
 Date: Fri, 13 Mar 2015 12:43:36 +0000
 Subject: [PATCH 004/199] Protect __release_resource against resources without
@@ -224,7 +224,7 @@ index 9b5f04404152c296af3a96132f27cfc80ffa9af9..f8a9af6e6b915812be2ba2c1c2b40106
  	for (;;) {
  		tmp = *p;
 
-From fb3ac3b9d01033534f532fcf381e6cd2897ff023 Mon Sep 17 00:00:00 2001
+From e6c6e7fd1e6ea6e6f69567ab389987f5de19ca79 Mon Sep 17 00:00:00 2001
 From: Phil Elwell <phil@raspberrypi.org>
 Date: Fri, 4 Dec 2015 17:41:50 +0000
 Subject: [PATCH 005/199] irq-bcm2836: Prevent spurious interrupts, and trap
@@ -254,7 +254,7 @@ index e7463e3c08143acae3e8cc5682f918c6a0b07ebd..a8db33b50ad9ff83d284fa54fe4d3b65
  #endif
  	} else if (stat) {
 
-From 8d744d7637c556d38d958112260ddbaa453407c7 Mon Sep 17 00:00:00 2001
+From 1a23f9f8acf1fb845d4e36ab74d65b82f1be0ab3 Mon Sep 17 00:00:00 2001
 From: Phil Elwell <phil@raspberrypi.org>
 Date: Thu, 9 Feb 2017 14:33:30 +0000
 Subject: [PATCH 006/199] irq-bcm2836: Avoid "Invalid trigger warning"
@@ -281,7 +281,7 @@ index a8db33b50ad9ff83d284fa54fe4d3b65f859df0f..c4e151451cf8c8ebde5225515eac2786
  
  static void
 
-From f886f712e6b6fcd52f3d5e893080ae58a22211a4 Mon Sep 17 00:00:00 2001
+From 11fdace9d8f093318a1baa563a0fe80cfb7981de Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?Noralf=20Tr=C3=B8nnes?= <noralf@tronnes.org>
 Date: Fri, 12 Jun 2015 19:01:05 +0200
 Subject: [PATCH 007/199] irqchip: bcm2835: Add FIQ support
@@ -413,7 +413,7 @@ index 44d7c38dde479d771f3552e914bf8c1c1f5019f7..42ff5e6a8e0d532f5b60a1e7af7cc4d9
  }
  
 
-From 7c54bfb906c5315b85c947da06027c4c6bba309a Mon Sep 17 00:00:00 2001
+From 219523948037cd013d47c344b2172bd7c16166aa Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?Noralf=20Tr=C3=B8nnes?= <noralf@tronnes.org>
 Date: Fri, 23 Oct 2015 16:26:55 +0200
 Subject: [PATCH 008/199] irqchip: irq-bcm2835: Add 2836 FIQ support
@@ -515,7 +515,7 @@ index 42ff5e6a8e0d532f5b60a1e7af7cc4d941bd5008..eccf6ed025299cb480884f5bcbe77abf
  	for (b = 0; b < NR_BANKS; b++) {
  		for (i = 0; i < bank_irqs[b]; i++) {
 
-From 4627b248f0048227f7fcdf283d891bc1f67a431a Mon Sep 17 00:00:00 2001
+From 3fd120ef50e5b3914008e17f18c4cb59a4c6010f Mon Sep 17 00:00:00 2001
 From: Phil Elwell <phil@raspberrypi.org>
 Date: Tue, 14 Jul 2015 10:26:09 +0100
 Subject: [PATCH 009/199] spidev: Add "spidev" compatible string to silence
@@ -539,7 +539,7 @@ index cda10719d1d1b21b32866d2b79363faa461ab8e1..4f3779d3aa0960640506725bde918075
  };
  MODULE_DEVICE_TABLE(of, spidev_dt_ids);
 
-From 697efaaf511abb4f49a2f02fc7616111196315db Mon Sep 17 00:00:00 2001
+From 7d9834d2030717ae15fd98ff4d5c62b43f6dd7e8 Mon Sep 17 00:00:00 2001
 From: popcornmix <popcornmix@gmail.com>
 Date: Tue, 3 Jan 2017 18:25:01 +0000
 Subject: [PATCH 010/199] Revert "pinctrl: bcm2835: switch to GPIOLIB_IRQCHIP"
@@ -841,7 +841,7 @@ index 230883168e99a1a3fecc7916ef0a7e0de7e8b3f1..ff3789a11b3c36b922b9d08035abb638
  	if (IS_ERR(pc->pctl_dev)) {
  		gpiochip_remove(&pc->gpio_chip);
 
-From 50667c5da8f225a498d1d8c0abc991bf96858cdd Mon Sep 17 00:00:00 2001
+From 4f57071b9819ffd2ff957599813355b846019f28 Mon Sep 17 00:00:00 2001
 From: notro <notro@tronnes.org>
 Date: Thu, 10 Jul 2014 13:59:47 +0200
 Subject: [PATCH 011/199] pinctrl-bcm2835: Set base to 0 give expected gpio
@@ -866,7 +866,7 @@ index ff3789a11b3c36b922b9d08035abb638187c2f5a..d2b537572095c86576f78536f737c102
  	.can_sleep = false,
  };
 
-From cfe2553b0cd96571188700b2f8316eb7036eca59 Mon Sep 17 00:00:00 2001
+From b8e7337d276dc67817fa2ee63531878bd6e1886d Mon Sep 17 00:00:00 2001
 From: Phil Elwell <phil@raspberrypi.org>
 Date: Thu, 26 Feb 2015 09:58:22 +0000
 Subject: [PATCH 012/199] pinctrl-bcm2835: Only request the interrupts listed
@@ -896,7 +896,7 @@ index d2b537572095c86576f78536f737c102487f99f4..a9d480df32562defbf8be0faf0a39bfe
  		pc->irq_data[i].irqgroup = i;
  
 
-From 9dda59819c2cf3ca64ffc5a211be0ae9deddde13 Mon Sep 17 00:00:00 2001
+From d8bc489c37aa1460350ce28389b2698b0f67860d Mon Sep 17 00:00:00 2001
 From: Phil Elwell <phil@raspberrypi.org>
 Date: Wed, 24 Jun 2015 14:10:44 +0100
 Subject: [PATCH 013/199] spi-bcm2835: Support pin groups other than 7-11
@@ -980,7 +980,7 @@ index f35cc10772f6670397ea923ad30158270dd68578..5dfe20ffc2866fa6789825016c585175
  	/* and set up the "mode" and level */
  	dev_info(&spi->dev, "setting up native-CS%i as GPIO %i\n",
 
-From 1857e16e50b7243664507bf679ff08961c1ff373 Mon Sep 17 00:00:00 2001
+From d18b5a8d4af342ac91714fec7e41264d6a914783 Mon Sep 17 00:00:00 2001
 From: Phil Elwell <phil@raspberrypi.org>
 Date: Fri, 1 Jul 2016 22:09:24 +0100
 Subject: [PATCH 014/199] spi-bcm2835: Disable forced software CS
@@ -1017,7 +1017,7 @@ index 5dfe20ffc2866fa6789825016c585175a29705b6..8493474d286f7a1ac6454a22c61c8c2c
  	return 0;
  }
 
-From d9ece314316906c6d8bd0faeb480d5f52f9f6be2 Mon Sep 17 00:00:00 2001
+From ea9488258ddc1f00a0003c3984f1cee438378ab9 Mon Sep 17 00:00:00 2001
 From: Phil Elwell <phil@raspberrypi.org>
 Date: Tue, 8 Nov 2016 21:35:38 +0000
 Subject: [PATCH 015/199] spi-bcm2835: Remove unused code
@@ -1108,7 +1108,7 @@ index 8493474d286f7a1ac6454a22c61c8c2cef9121bf..33d75ad38a7f77d085321ace9101900a
  }
  
 
-From 38d5debf709990dc093fa736d3ea722f699840ab Mon Sep 17 00:00:00 2001
+From 0db6b7e0494f20e30285b5089dcf5c55e9f4e672 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?Noralf=20Tr=C3=B8nnes?= <noralf@tronnes.org>
 Date: Wed, 3 Jun 2015 12:26:13 +0200
 Subject: [PATCH 016/199] ARM: bcm2835: Set Serial number and Revision
@@ -1164,7 +1164,7 @@ index 0c1edfc98696da0e0bb7f4a18cdfbcdd27a9795d..8f152266ba9b470df2eaaed9ebcf158e
  
  static const char * const bcm2835_compat[] = {
 
-From ba48f8c54271772e424ed3e227bbd10a54a7d71b Mon Sep 17 00:00:00 2001
+From 8180a30d797d5b2f7ac24178b66e4be7a8329e80 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?Noralf=20Tr=C3=B8nnes?= <noralf@tronnes.org>
 Date: Sat, 3 Oct 2015 22:22:55 +0200
 Subject: [PATCH 017/199] dmaengine: bcm2835: Load driver early and support
@@ -1270,7 +1270,7 @@ index 6204cc32d09c5096df8aec304c3c37b3bcb6be44..599c218dc8a73172dd4bd4a058fc8f95
  MODULE_ALIAS("platform:bcm2835-dma");
  MODULE_DESCRIPTION("BCM2835 DMA engine driver");
 
-From 374f6c02f860169e156d21193ecd76057a398c17 Mon Sep 17 00:00:00 2001
+From 1aa512d02cd19f4cfb743c94bf52e126a6aab9b2 Mon Sep 17 00:00:00 2001
 From: popcornmix <popcornmix@gmail.com>
 Date: Mon, 25 Jan 2016 17:25:12 +0000
 Subject: [PATCH 018/199] firmware: Updated mailbox header
@@ -1334,7 +1334,7 @@ index cb979ad90401e299344dd5fae38d09c489d8bd58..30fb37fe175df604a738258a2a632bca
  	RPI_FIRMWARE_VCHIQ_INIT =                             0x00048010,
  
 
-From 9c86b4bfa7f318bbbc55a8e055668d624cecc7b0 Mon Sep 17 00:00:00 2001
+From 38d9e18c5e01d03b752bda3a6f1fc0f3ae7bf86c Mon Sep 17 00:00:00 2001
 From: Phil Elwell <phil@raspberrypi.org>
 Date: Wed, 15 Jun 2016 16:48:41 +0100
 Subject: [PATCH 019/199] rtc: Add SPI alias for pcf2123 driver
@@ -1357,7 +1357,7 @@ index 8895f77726e8da5444afcd602dceff8f25a9b3fd..1833b8853ceb0e6147cceb93a00e558c
  MODULE_LICENSE("GPL");
 +MODULE_ALIAS("spi:rtc-pcf2123");
 
-From 9295b4da9ccbdb9d89ca5e29a9bbb488165ea787 Mon Sep 17 00:00:00 2001
+From 0bc915650477b0a838729554c2542622f3635de7 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?Noralf=20Tr=C3=B8nnes?= <noralf@tronnes.org>
 Date: Fri, 7 Oct 2016 16:50:59 +0200
 Subject: [PATCH 020/199] watchdog: bcm2835: Support setting reboot partition
@@ -1462,7 +1462,7 @@ index b339e0e67b4c1275fd4992fea4f1e24c0575b783..26b7177573fac2af1cd4ab5488d2686f
  
  static int bcm2835_wdt_probe(struct platform_device *pdev)
 
-From 174585be9597561522543fb1521ada01a893229d Mon Sep 17 00:00:00 2001
+From 672bf092f0da6498bc85ab600926a3558deef1c9 Mon Sep 17 00:00:00 2001
 From: popcornmix <popcornmix@gmail.com>
 Date: Tue, 5 Apr 2016 19:40:12 +0100
 Subject: [PATCH 021/199] reboot: Use power off rather than busy spinning when
@@ -1488,7 +1488,7 @@ index 3b2aa9a9fe268d45335f781c4aa22cf573753a1b..0180d89a34af45c56243fe0f17fbe209
  
  /*
 
-From 3bac0c145da630d2d6d59d2c32ce3f4a79cd2b09 Mon Sep 17 00:00:00 2001
+From b59a4c2617f1ee0d62c81167124ac24c25d241f2 Mon Sep 17 00:00:00 2001
 From: popcornmix <popcornmix@gmail.com>
 Date: Wed, 9 Nov 2016 13:02:52 +0000
 Subject: [PATCH 022/199] bcm: Make RASPBERRYPI_POWER depend on PM
@@ -1510,7 +1510,7 @@ index 49f1e2a75d614bc21db152327c7b425ae2504f8d..dccd2374ed00631abd441e3e9d78ee74
  	help
  	  This enables support for the RPi power domains which can be enabled
 
-From 1bcc04b9c2cb5a2a72ab16da5f92cccd020c1878 Mon Sep 17 00:00:00 2001
+From 88b8bed65fa73493e980d4f8ec9780f59581882d Mon Sep 17 00:00:00 2001
 From: Martin Sperl <kernel@martin.sperl.org>
 Date: Fri, 2 Sep 2016 16:45:27 +0100
 Subject: [PATCH 023/199] Register the clocks early during the boot process, so
@@ -1558,7 +1558,7 @@ index 58ce6af8452db9ca8b4d3c380a06e448919f6a8d..11d89d106026f15719ea25047d6f357b
  MODULE_AUTHOR("Eric Anholt <eric@anholt.net>");
  MODULE_DESCRIPTION("BCM2835 clock driver");
 
-From 7fa1fcb860062fb2edc75665992d5bcd553cc98e Mon Sep 17 00:00:00 2001
+From 2cd8ff99a1e23729e35c6464a32be5510b2d2479 Mon Sep 17 00:00:00 2001
 From: popcornmix <popcornmix@gmail.com>
 Date: Tue, 6 Dec 2016 17:05:39 +0000
 Subject: [PATCH 024/199] bcm2835-rng: Avoid initialising if already enabled
@@ -1587,7 +1587,7 @@ index 574211a495491d9d6021dcaefe4274a63ed02055..e66c0fca8c6090e32f72796c0877a1cf
  	err = hwrng_register(&bcm2835_rng_ops);
  	if (err) {
 
-From dc515006b6bb6fb26b41b3ba3ca2cc770c6c1c34 Mon Sep 17 00:00:00 2001
+From 3212252aa0321a5ec8cf4fd69756984f87d11142 Mon Sep 17 00:00:00 2001
 From: Phil Elwell <phil@raspberrypi.org>
 Date: Wed, 24 Aug 2016 16:28:44 +0100
 Subject: [PATCH 025/199] kbuild: Ignore dtco targets when filtering symbols
@@ -1610,7 +1610,7 @@ index 9ffd3dda3889c56a7a72229bed21ff5c49d62856..00da6c9bacbf33334233e22ca5209ade
  	esac | tr ";" "\n" | sed -rn 's/^.*=== __KSYM_(.*) ===.*$$/KSYM_\1/p'
  
 
-From cb7635c5281e962458b556d22b496b5b682600df Mon Sep 17 00:00:00 2001
+From c5260941f2ede85922a645a4e310911c5d74574a Mon Sep 17 00:00:00 2001
 From: Robert Tiemann <rtie@gmx.de>
 Date: Mon, 20 Jul 2015 11:01:25 +0200
 Subject: [PATCH 026/199] BCM2835_DT: Fix I2S register map
@@ -1651,7 +1651,7 @@ index 65783de0aedf3da79adc36fd077b7a89954ddb6b..a89fe4220fdc3f26f75ee66daf187554
  	dmas = <&dma 2>,
  	       <&dma 3>;
 
-From 262f5378b7353bcfb20578e70573cd71f5e44ef7 Mon Sep 17 00:00:00 2001
+From 50ecc18dc33dabcc2ced1b4dee5673822ccc01c1 Mon Sep 17 00:00:00 2001
 From: Phil Elwell <phil@raspberrypi.org>
 Date: Mon, 13 Feb 2017 17:20:08 +0000
 Subject: [PATCH 027/199] clk-bcm2835: Mark used PLLs and dividers CRITICAL
@@ -1682,7 +1682,7 @@ index 11d89d106026f15719ea25047d6f357b4bfcb2c5..fe8f5d65f2749cb3ddc878df61664826
  	divider->data = data;
  
 
-From a685d676e7f8b10189e7b2dd95a52bf62b1a22df Mon Sep 17 00:00:00 2001
+From b4f6f6ceec4023b92d2e8924f9d8bfbdbb58fdce Mon Sep 17 00:00:00 2001
 From: Phil Elwell <phil@raspberrypi.org>
 Date: Mon, 13 Feb 2017 17:20:08 +0000
 Subject: [PATCH 028/199] clk-bcm2835: Add claim-clocks property
@@ -1787,7 +1787,7 @@ index fe8f5d65f2749cb3ddc878df616648267441e0ee..92b5e0f5145b32d3bfc3592fe381e8be
  	       sizeof(cprman_parent_names));
  	of_clk_parent_fill(dev->of_node, cprman->real_parent_names,
 
-From 6d889451f7cb79e35ab73ea54e92be3bc763c838 Mon Sep 17 00:00:00 2001
+From 859301a74f46e2ec3087634913262db2a470434a Mon Sep 17 00:00:00 2001
 From: Phil Elwell <phil@raspberrypi.org>
 Date: Mon, 6 Mar 2017 09:06:18 +0000
 Subject: [PATCH 029/199] clk-bcm2835: Read max core clock from firmware
@@ -1905,7 +1905,7 @@ index 92b5e0f5145b32d3bfc3592fe381e8be3cd90c72..336f8c9c44325d0a94e591a8557f7af2
  	for (i = 0;
  	     !of_property_read_u32_index(pdev->dev.of_node, "claim-clocks",
 
-From 9ce26bedac45240e0f26c06a2740e667e696a23c Mon Sep 17 00:00:00 2001
+From e28a4010f2ffb4db99e34661a4bcaccb70c4cb0c Mon Sep 17 00:00:00 2001
 From: Phil Elwell <phil@raspberrypi.org>
 Date: Thu, 9 Feb 2017 14:36:44 +0000
 Subject: [PATCH 030/199] sound: Demote deferral errors to INFO level
@@ -1943,7 +1943,7 @@ index 13c875e2392a40ec5651d7c12a28b9ac9f3aab85..23d56057e49b5ff6b6c3c352c150fee8
  			goto _err_defer;
  		}
 
-From cad06a693f80f570ddf05c15350a9b64207ae480 Mon Sep 17 00:00:00 2001
+From e8cd11388ae567c9267fbf2901a3e4413837e45d Mon Sep 17 00:00:00 2001
 From: Claggy3 <stephen.maclagan@hotmail.com>
 Date: Sat, 11 Feb 2017 14:00:30 +0000
 Subject: [PATCH 031/199] Update vfpmodule.c
@@ -2083,7 +2083,7 @@ index a71a48e71fffa8626fe90106815376c44bbe679b..d6c0a5a0a5ae3510db3ace5e3f5d3410
  	/*
  	 * Save the userland NEON/VFP state. Under UP,
 
-From e0be6e1b8715ebc9527155fbc68e9c05abf9bd6d Mon Sep 17 00:00:00 2001
+From ff3216e3c1b8c1ac6c7b45c19371b16471afc834 Mon Sep 17 00:00:00 2001
 From: Matt Flax <flatmax@flatmax.org>
 Date: Wed, 8 Mar 2017 21:13:24 +1100
 Subject: [PATCH 032/199] ASoC: bcm2835_i2s.c: relax the ch2 register setting
@@ -2107,7 +2107,7 @@ index 6ba20498202ed36906b52096893a88867a79269f..56df7d8a43d0aac055a91b0d24aca8e1
  		format |= BCM2835_I2S_CH1(BCM2835_I2S_CHPOS(ch1pos));
  		format |= BCM2835_I2S_CH2(BCM2835_I2S_CHPOS(ch2pos));
 
-From 060a1edd625429eb91e89dbbb414ecd048bdb8e2 Mon Sep 17 00:00:00 2001
+From 5d1b18b32af4ca040892a16ddbf5d0f71e8214cd Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?Noralf=20Tr=C3=B8nnes?= <noralf@tronnes.org>
 Date: Tue, 1 Nov 2016 15:15:41 +0100
 Subject: [PATCH 033/199] i2c: bcm2835: Add debug support
@@ -2299,7 +2299,7 @@ index cd07a69e2e9355540442785f95e90823b05c9d10..47167f403cc8329bd811b47c7011c299
  	if (i2c_dev->msg_err & BCM2835_I2C_S_ERR)
  		return -EREMOTEIO;
 
-From c7a3bb4ffdf4611b3a0939b79ac3e2c2d312381d Mon Sep 17 00:00:00 2001
+From 3d037db93f7c96c91d15f497be5dd5c57862553b Mon Sep 17 00:00:00 2001
 From: popcornmix <popcornmix@gmail.com>
 Date: Sun, 12 May 2013 12:24:19 +0100
 Subject: [PATCH 034/199] Main bcm2708/bcm2709 linux port
@@ -2490,7 +2490,7 @@ index cfb4b4496dd9f61362dea012176c146120fada07..d9c6c217c4d6a2408abe2665bf7f2700
  MODULE_AUTHOR("Lubomir Rintel <lkundrak@v3.sk>");
  MODULE_DESCRIPTION("BCM2835 mailbox IPC driver");
 
-From ce7638012ddc3277b86c82a7c0b7096b91fdf6dd Mon Sep 17 00:00:00 2001
+From 00be68ede1ad301334e709edcecba80422fca888 Mon Sep 17 00:00:00 2001
 From: popcornmix <popcornmix@gmail.com>
 Date: Wed, 1 May 2013 19:46:17 +0100
 Subject: [PATCH 035/199] Add dwc_otg driver
@@ -63635,7 +63635,7 @@ index 0000000000000000000000000000000000000000..cdc9963176e5a4a0d5250613b61e26c5
 +test_main();
 +0;
 
-From 4ca9284f269d7a605e7e4f547309668bcf8f9b4c Mon Sep 17 00:00:00 2001
+From 844987ea9f84c46bc183ff9aea1581065d6a07fa Mon Sep 17 00:00:00 2001
 From: popcornmix <popcornmix@gmail.com>
 Date: Wed, 17 Jun 2015 17:06:34 +0100
 Subject: [PATCH 036/199] bcm2708 framebuffer driver
@@ -67097,7 +67097,7 @@ index 3c14e43b82fefe1d32f591d1b2f61d2cd28d0fa8..7626beb6a5bb8df601ddf0f6e6909d1f
 +0 0 0  0 0 0  0 0 0  0 0 0  0 0 0  0 0 0
 +0 0 0  0 0 0  0 0 0
 
-From 278b0bc44b4fc7ebfbc23c479d3aaa328af07795 Mon Sep 17 00:00:00 2001
+From 52f1e764e986ebd07816f26362a5f7d4b020d082 Mon Sep 17 00:00:00 2001
 From: Florian Meier <florian.meier@koalo.de>
 Date: Fri, 22 Nov 2013 14:22:53 +0100
 Subject: [PATCH 037/199] dmaengine: Add support for BCM2708
@@ -67731,7 +67731,7 @@ index 0000000000000000000000000000000000000000..c5bfff2765be4606077e6c8af73040ec
 +
 +#endif /* _PLAT_BCM2708_DMA_H */
 
-From c2490058d14f3bc40a41ccd80be9da800bc9f31d Mon Sep 17 00:00:00 2001
+From dec8b5244ace6cbebf14759ba726344bdd451e22 Mon Sep 17 00:00:00 2001
 From: gellert <gellert@raspberrypi.org>
 Date: Fri, 15 Aug 2014 16:35:06 +0100
 Subject: [PATCH 038/199] MMC: added alternative MMC driver
@@ -69456,7 +69456,7 @@ index 0000000000000000000000000000000000000000..4fe8d1fe44578fbefcd48f8c327ba3d0
 +MODULE_LICENSE("GPL v2");
 +MODULE_AUTHOR("Gellert Weisz");
 
-From be2f4cc3a33dc133234a2bb7553652ee95ce5cf3 Mon Sep 17 00:00:00 2001
+From f2db02848cd70f0722f41acb56363971ee9c4729 Mon Sep 17 00:00:00 2001
 From: Phil Elwell <phil@raspberrypi.org>
 Date: Wed, 25 Mar 2015 17:49:47 +0000
 Subject: [PATCH 039/199] Adding bcm2835-sdhost driver, and an overlay to
@@ -71865,7 +71865,7 @@ index 0000000000000000000000000000000000000000..9c6f199a7830959f31012d86bc1f8b1a
 +MODULE_LICENSE("GPL v2");
 +MODULE_AUTHOR("Phil Elwell");
 
-From d2a80e57c13c2c153b7e8b8dba361c1b8692ba1a Mon Sep 17 00:00:00 2001
+From f310a1afb6420cc8453e79412d81022e6a601be2 Mon Sep 17 00:00:00 2001
 From: popcornmix <popcornmix@gmail.com>
 Date: Fri, 28 Oct 2016 15:36:43 +0100
 Subject: [PATCH 040/199] vc_mem: Add vc_mem driver for querying firmware
@@ -72393,7 +72393,7 @@ index 0000000000000000000000000000000000000000..20a475377eb3078ea1ecaef2b24efc35
 +
 +#endif  /* _VC_MEM_H */
 
-From 84929fb2f82a7f5b0a2fbe12617a665196f8599b Mon Sep 17 00:00:00 2001
+From 22acb3e4e7b0bafd9292d9ef30c083ef18b377da Mon Sep 17 00:00:00 2001
 From: Tim Gover <tgover@broadcom.com>
 Date: Tue, 22 Jul 2014 15:41:04 +0100
 Subject: [PATCH 041/199] vcsm: VideoCore shared memory service for BCM2835
@@ -76851,7 +76851,7 @@ index 0000000000000000000000000000000000000000..334f36d0d697b047df2922b5f2db67f3
 +
 +#endif /* __VMCS_SM_IOCTL_H__INCLUDED__ */
 
-From cc56debc252777c1212638269c1b22702e66e575 Mon Sep 17 00:00:00 2001
+From 54dbad72f925213c1d1dbb49b7f3beb4cd6f903d Mon Sep 17 00:00:00 2001
 From: Luke Wren <luke@raspberrypi.org>
 Date: Fri, 21 Aug 2015 23:14:48 +0100
 Subject: [PATCH 042/199] Add /dev/gpiomem device for rootless user GPIO access
@@ -77162,7 +77162,7 @@ index 0000000000000000000000000000000000000000..f5e7f1ba8fb6f18dee77fad06a17480c
 +MODULE_DESCRIPTION("gpiomem driver for accessing GPIO from userspace");
 +MODULE_AUTHOR("Luke Wren <luke@raspberrypi.org>");
 
-From 49a86dca3ebee1a82de6e6926eda0073c63b6679 Mon Sep 17 00:00:00 2001
+From d3452b6add04eb41f7e5a09e4f01564b60097792 Mon Sep 17 00:00:00 2001
 From: Luke Wren <wren6991@gmail.com>
 Date: Sat, 5 Sep 2015 01:14:45 +0100
 Subject: [PATCH 043/199] Add SMI driver
@@ -79116,7 +79116,7 @@ index 0000000000000000000000000000000000000000..ee3a75edfc033eeb0d90a687ffb68b10
 +
 +#endif /* BCM2835_SMI_H */
 
-From c8ba2948c4be512930cac3e5b91747c12db1da59 Mon Sep 17 00:00:00 2001
+From c8104c25a060cf241303b97395eddc0fb3ea147f Mon Sep 17 00:00:00 2001
 From: Martin Sperl <kernel@martin.sperl.org>
 Date: Tue, 26 Apr 2016 14:59:21 +0000
 Subject: [PATCH 044/199] MISC: bcm2835: smi: use clock manager and fix reload
@@ -79289,7 +79289,7 @@ index 63a4ea08b9930a3a31a985f0a1d969b488ed49ec..1261540703127d1d63b9f3c87042c6e5
  	return 0;
  }
 
-From af1adb0b5369053c77b970fd26d894d1d1e42f24 Mon Sep 17 00:00:00 2001
+From d4f1a556543c7c328259d77dcd0b5714117aba16 Mon Sep 17 00:00:00 2001
 From: Luke Wren <wren6991@gmail.com>
 Date: Sat, 5 Sep 2015 01:16:10 +0100
 Subject: [PATCH 045/199] Add SMI NAND driver
@@ -79657,7 +79657,7 @@ index 0000000000000000000000000000000000000000..02adda6da18bd0ba9ab19a104975b79d
 +	("Driver for NAND chips using Broadcom Secondary Memory Interface");
 +MODULE_AUTHOR("Luke Wren <luke@raspberrypi.org>");
 
-From 3f10836ba73c3243ce82d4db696aebbdf1e8062e Mon Sep 17 00:00:00 2001
+From 0a89639705fca9304c067c288364b9997c4b37a7 Mon Sep 17 00:00:00 2001
 From: Aron Szabo <aron@aron.ws>
 Date: Sat, 16 Jun 2012 12:15:55 +0200
 Subject: [PATCH 046/199] lirc: added support for RaspberryPi GPIO
@@ -80520,7 +80520,7 @@ index 0000000000000000000000000000000000000000..fb69624ccef00ddbdccf8256d6baf1b1
 +
 +#endif
 
-From b19b4f31feb4344c91b7a7a8fe2b865f26a235a0 Mon Sep 17 00:00:00 2001
+From 53134e4c000e21874d0a50c3d416b3728a3a621a Mon Sep 17 00:00:00 2001
 From: popcornmix <popcornmix@gmail.com>
 Date: Wed, 3 Jul 2013 00:49:20 +0100
 Subject: [PATCH 047/199] Add cpufreq driver
@@ -80790,7 +80790,7 @@ index 0000000000000000000000000000000000000000..414fbdc10dfbfc6e4bb47870a7af3fd5
 +module_init(bcm2835_cpufreq_module_init);
 +module_exit(bcm2835_cpufreq_module_exit);
 
-From 08d5cb79d90de584c1c50b0105b9b09201722ae6 Mon Sep 17 00:00:00 2001
+From 5efe200e855b813f52f9b651554e077af87dec1f Mon Sep 17 00:00:00 2001
 From: popcornmix <popcornmix@gmail.com>
 Date: Wed, 17 Jun 2015 15:44:08 +0100
 Subject: [PATCH 048/199] Add Chris Boot's i2c driver
@@ -81458,7 +81458,7 @@ index 0000000000000000000000000000000000000000..962f2e5c7455d91bf32925d785f5f16b
 +MODULE_LICENSE("GPL v2");
 +MODULE_ALIAS("platform:" DRV_NAME);
 
-From a986279e4623e0ea9fa652445ee4be39081f31cf Mon Sep 17 00:00:00 2001
+From d1a193f2ba50338e517f3fa9e8f1f25401f764a0 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?Noralf=20Tr=C3=B8nnes?= <noralf@tronnes.org>
 Date: Fri, 26 Jun 2015 14:27:06 +0200
 Subject: [PATCH 049/199] char: broadcom: Add vcio module
@@ -81686,7 +81686,7 @@ index 0000000000000000000000000000000000000000..c19bc2075c77879563ef5e59038b5a14
 +MODULE_DESCRIPTION("Mailbox userspace access");
 +MODULE_LICENSE("GPL");
 
-From 8ee90476cff1615c2cbb26b5ebfe609e4d6f149d Mon Sep 17 00:00:00 2001
+From a2a6e93609a97bc827d97d746a0678f50f12fcf9 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?Noralf=20Tr=C3=B8nnes?= <noralf@tronnes.org>
 Date: Fri, 26 Jun 2015 14:25:01 +0200
 Subject: [PATCH 050/199] firmware: bcm2835: Support ARCH_BCM270x
@@ -81772,7 +81772,7 @@ index dd506cd3a5b874f9e1acd07efb8cd151bb6145d1..3f070bd38a91511c986e3fb114b15bd4
  MODULE_AUTHOR("Eric Anholt <eric@anholt.net>");
  MODULE_DESCRIPTION("Raspberry Pi firmware driver");
 
-From bca807b5aaf5a51bbe552b128d0e1f7da0b9ca80 Mon Sep 17 00:00:00 2001
+From ac7a24adc1031d34e81e8d3116f92cd6fd47d978 Mon Sep 17 00:00:00 2001
 From: Phil Elwell <phil@raspberrypi.org>
 Date: Mon, 11 May 2015 09:00:42 +0100
 Subject: [PATCH 051/199] scripts: Add mkknlimg and knlinfo scripts from tools
@@ -82302,7 +82302,7 @@ index 0000000000000000000000000000000000000000..84be2593ec1de8f97b0167ff06b3e05d
 +	return $trailer;
 +}
 
-From 28c36d896d2fde6815cbe6a644c8e5d6c0e4f518 Mon Sep 17 00:00:00 2001
+From 9f3ce085aca3f7c192c9dcd61a19bff71a9c728a Mon Sep 17 00:00:00 2001
 From: notro <notro@tronnes.org>
 Date: Wed, 9 Jul 2014 14:46:08 +0200
 Subject: [PATCH 052/199] BCM2708: Add core Device Tree support
@@ -93750,7 +93750,7 @@ index 58c05e5d9870b6c18a72da7dc44ff3112994946d..9842523b225a88505d796cc689c04f40
  
  # Bzip2
 
-From 254e07fa77675b31244fb9a84bf4a2c423fa8a30 Mon Sep 17 00:00:00 2001
+From e4e9fdf96b298ae5f105873a2da8dc9eacf43a82 Mon Sep 17 00:00:00 2001
 From: Phil Elwell <phil@raspberrypi.org>
 Date: Fri, 6 Feb 2015 13:50:57 +0000
 Subject: [PATCH 053/199] BCM270x_DT: Add pwr_led, and the required "input"
@@ -93928,7 +93928,7 @@ index 64c56d454f7df9f864a5242ce4212df586f66886..3fd74c8737871cb56f0355c858fc135e
  	/* set_brightness_work / blink_timer flags, atomic, private. */
  	unsigned long		work_flags;
 
-From 87d1f0938731dbcb98ec31c6b6d4246d4533a5cd Mon Sep 17 00:00:00 2001
+From 0134f80b9e4f4886bc47c824a98d9eb60df581bd Mon Sep 17 00:00:00 2001
 From: Siarhei Siamashka <siarhei.siamashka@gmail.com>
 Date: Mon, 17 Jun 2013 13:32:11 +0300
 Subject: [PATCH 054/199] fbdev: add FBIOCOPYAREA ioctl
@@ -94199,7 +94199,7 @@ index fb795c3b3c178ad3cd7c9e9e4547ffd492bac181..703fa8a70574323abe2fb32599254582
  	__u32 dx;	/* screen-relative */
  	__u32 dy;
 
-From 6916b81b798eefd9ceb95eb50627117608b4f451 Mon Sep 17 00:00:00 2001
+From b3cd2630679656e1ebf8110ec0d8c815a1605305 Mon Sep 17 00:00:00 2001
 From: Harm Hanemaaijer <fgenfb@yahoo.com>
 Date: Thu, 20 Jun 2013 20:21:39 +0200
 Subject: [PATCH 055/199] Speed up console framebuffer imageblit function
@@ -94411,7 +94411,7 @@ index a2bb276a8b2463eee98eb237c4647bc00cd93601..436494fba15abecb400ef28688466faf
  					start_index, pitch_index);
  	} else
 
-From 707c7c4548d85e7d7dce820fa46529843408545a Mon Sep 17 00:00:00 2001
+From 22578d48c455b5fec9cf2b84b8c7f0fa6c76b7dd Mon Sep 17 00:00:00 2001
 From: popcornmix <popcornmix@gmail.com>
 Date: Wed, 8 May 2013 11:46:50 +0100
 Subject: [PATCH 056/199] enabling the realtime clock 1-wire chip DS1307 and
@@ -94664,7 +94664,7 @@ index 90cbe7e65059f6b604a87c6bf39cd9bbeae7684c..a52be51ee0a5511a75d4eaa8dacaec5e
  		u8, w1_slave_found_callback);
  };
 
-From e41ab7ae06a93ef0c4b78d14bcb8e82c5b947e28 Mon Sep 17 00:00:00 2001
+From 23e1f567155092f061d3d38276f0cd687b5c9e83 Mon Sep 17 00:00:00 2001
 From: popcornmix <popcornmix@gmail.com>
 Date: Mon, 14 Jul 2014 22:02:09 +0100
 Subject: [PATCH 057/199] hid: Reduce default mouse polling interval to 60Hz
@@ -94699,7 +94699,7 @@ index c008847e0b20a2accb00451b10fb1c648f67925b..4a86428a3b4e3d51e9ac6ce9c9c11097
  			break;
  		case HID_GD_JOYSTICK:
 
-From cdda900d07b28dbb9345b916861252ca167b6b1e Mon Sep 17 00:00:00 2001
+From c9d870633a4f03f4cc0b38795005ef7baad96913 Mon Sep 17 00:00:00 2001
 From: Gordon Hollingworth <gordon@raspberrypi.org>
 Date: Tue, 12 May 2015 14:47:56 +0100
 Subject: [PATCH 058/199] rpi-ft5406: Add touchscreen driver for pi LCD display
@@ -95060,7 +95060,7 @@ index 30fb37fe175df604a738258a2a632bca3bfff33f..4a3d79d3b48eb483a4e4bf498f617515
  	RPI_FIRMWARE_FRAMEBUFFER_SET_BACKLIGHT =              0x0004800f,
  
 
-From 760ef6fcb57abe6a1db43c38efd8bfd881f4b632 Mon Sep 17 00:00:00 2001
+From ba7812c211cefae21ae8306d758968dc53c96ea4 Mon Sep 17 00:00:00 2001
 From: popcornmix <popcornmix@gmail.com>
 Date: Mon, 28 Nov 2016 16:50:04 +0000
 Subject: [PATCH 059/199] Improve __copy_to_user and __copy_from_user
@@ -96638,7 +96638,7 @@ index 17ec37811c32f09126ed42753037e055c5cec115..c08f81812d0d56a0d90c1eb6777d0622
  	bool "Broadcom BCM63xx DSL SoC"
  	depends on ARCH_MULTI_V7
 
-From d6b095b294a15dc298cc4f5e6d2a91be5e040486 Mon Sep 17 00:00:00 2001
+From a482095b44fc466ef5413acdc5b018e239f9b86f Mon Sep 17 00:00:00 2001
 From: Phil Elwell <phil@raspberrypi.org>
 Date: Thu, 25 Jun 2015 12:16:11 +0100
 Subject: [PATCH 060/199] gpio-poweroff: Allow it to work on Raspberry Pi
@@ -96676,7 +96676,7 @@ index be3d81ff51cc3f510d85e4eed7a52960e51e7bc1..a030ae9fb1fca325061c093696e82186
  			"%s: pm_power_off function already registered",
  		       __func__);
 
-From 25251ff87ca45c92a7c74e68587ba96e8ccd7d70 Mon Sep 17 00:00:00 2001
+From e46351a7c352589fadd3f09ef0f64d1e2890e355 Mon Sep 17 00:00:00 2001
 From: Phil Elwell <pelwell@users.noreply.github.com>
 Date: Tue, 14 Jul 2015 14:32:47 +0100
 Subject: [PATCH 061/199] mfd: Add Raspberry Pi Sense HAT core driver
@@ -97544,7 +97544,7 @@ index 0000000000000000000000000000000000000000..56196dc2af10e464a1e3f98b028dca1c
 +
 +#endif
 
-From 8601452700f05c77b2368b01dac0db7721b0390f Mon Sep 17 00:00:00 2001
+From 8fe782927b4e226c4b5de92a5edcf60609abf0d3 Mon Sep 17 00:00:00 2001
 From: Florian Meier <florian.meier@koalo.de>
 Date: Fri, 22 Nov 2013 19:19:08 +0100
 Subject: [PATCH 062/199] ASoC: Add support for HifiBerry DAC
@@ -97722,7 +97722,7 @@ index 0000000000000000000000000000000000000000..ee9f133953544629282631e5ef3f73fe
 +MODULE_DESCRIPTION("ASoC Driver for HifiBerry DAC");
 +MODULE_LICENSE("GPL v2");
 
-From 281166ab55ccc24f9eeb7b72a2ecfdd580d37b3a Mon Sep 17 00:00:00 2001
+From b828e0be04229dd55be53a90a8a4cf886fbe873b Mon Sep 17 00:00:00 2001
 From: Florian Meier <florian.meier@koalo.de>
 Date: Mon, 25 Jan 2016 15:48:59 +0000
 Subject: [PATCH 063/199] ASoC: Add support for Rpi-DAC
@@ -98009,7 +98009,7 @@ index 0000000000000000000000000000000000000000..afe1b419582aa40c4b2729d242bb13cd
 +MODULE_AUTHOR("Florian Meier <florian.meier@koalo.de>");
 +MODULE_LICENSE("GPL v2");
 
-From de08c6cbae3e35f1b3c77836cc3b740394e002b1 Mon Sep 17 00:00:00 2001
+From 26f6ab87f4d58944fca7d44e0610817bd076dd7f Mon Sep 17 00:00:00 2001
 From: Daniel Matuschek <info@crazy-audio.com>
 Date: Wed, 15 Jan 2014 21:41:23 +0100
 Subject: [PATCH 064/199] ASoC: wm8804: Implement MCLK configuration options,
@@ -98061,7 +98061,7 @@ index af95d648265b3e92e345101542b332aee35191d4..513f56ba132929662802d15cdc653af3
  	.component_driver = {
  		.dapm_widgets		= wm8804_dapm_widgets,
 
-From c4c4c2def63057e2a10cb563db6ad37d400d680c Mon Sep 17 00:00:00 2001
+From 56646d5f24756eca58ed3440b55ed429bc7142ea Mon Sep 17 00:00:00 2001
 From: Daniel Matuschek <info@crazy-audio.com>
 Date: Wed, 15 Jan 2014 21:42:08 +0100
 Subject: [PATCH 065/199] ASoC: BCM:Add support for HiFiBerry Digi. Driver is
@@ -98408,7 +98408,7 @@ index 0000000000000000000000000000000000000000..7620dd02de40b6d644ff038b445d375d
 +MODULE_DESCRIPTION("ASoC Driver for HifiBerry Digi");
 +MODULE_LICENSE("GPL v2");
 
-From cc8c37ea04c575b57ef52345c5959ade7ffef299 Mon Sep 17 00:00:00 2001
+From b72345f423788161b0fc0756c154037ec9bd936f Mon Sep 17 00:00:00 2001
 From: Gordon Garrity <gordon@iqaudio.com>
 Date: Sat, 8 Mar 2014 16:56:57 +0000
 Subject: [PATCH 066/199] Add IQaudIO Sound Card support for Raspberry Pi
@@ -98746,7 +98746,7 @@ index 0000000000000000000000000000000000000000..1ee4097c846376666775272ed692ca33
 +MODULE_DESCRIPTION("ASoC Driver for IQAudio DAC");
 +MODULE_LICENSE("GPL v2");
 
-From 0688bcd09c8d89959ca4974fcd57d5e32f2818b0 Mon Sep 17 00:00:00 2001
+From fb1da40f188d589a92d1dbd8f8e3651b046f8bb6 Mon Sep 17 00:00:00 2001
 From: Daniel Matuschek <info@crazy-audio.com>
 Date: Mon, 4 Aug 2014 10:06:56 +0200
 Subject: [PATCH 067/199] Added support for HiFiBerry DAC+
@@ -99379,7 +99379,7 @@ index 72b19e62f6267698aea45d2410d616d91c1825cb..c6839ef6e16754ed9de2698507b8986a
  		dev_err(dev, "No LRCLK?\n");
  		return -EINVAL;
 
-From 61b6a93d26d82226bc51b7a0e56e78d1b95d8ac3 Mon Sep 17 00:00:00 2001
+From 07f31e445056ae254574bcb0aa5b137e313456ca Mon Sep 17 00:00:00 2001
 From: Daniel Matuschek <info@crazy-audio.com>
 Date: Mon, 4 Aug 2014 11:09:58 +0200
 Subject: [PATCH 068/199] Added driver for HiFiBerry Amp amplifier add-on board
@@ -100217,7 +100217,7 @@ index 0000000000000000000000000000000000000000..8f019e04898754d2f87e9630137be9e8
 +
 +#endif  /* _TAS5713_H */
 
-From 443e7d0bca07aee073c197d5429cc7a6c20da529 Mon Sep 17 00:00:00 2001
+From 1af9d405621dac8d88598aa164a562fe8d6d538d Mon Sep 17 00:00:00 2001
 From: Waldemar Brodkorb <wbrodkorb@conet.de>
 Date: Wed, 25 Mar 2015 09:26:17 +0100
 Subject: [PATCH 069/199] Add driver for rpi-proto
@@ -100435,7 +100435,7 @@ index 0000000000000000000000000000000000000000..fadbfade100228aaafabb0d3bdf35c01
 +MODULE_DESCRIPTION("ASoC Driver for Raspberry Pi connected to PROTO board (WM8731)");
 +MODULE_LICENSE("GPL");
 
-From 5c7bbbec5ea19ab3ad27138803cc392ded3359c1 Mon Sep 17 00:00:00 2001
+From b6103893ec46b0ff2b52844cf5d8ad6fd39fb89d Mon Sep 17 00:00:00 2001
 From: Jan Grulich <jan@grulich.eu>
 Date: Mon, 24 Aug 2015 16:03:47 +0100
 Subject: [PATCH 070/199] RaspiDAC3 support
@@ -100681,7 +100681,7 @@ index 0000000000000000000000000000000000000000..ad2b5b89bc8213dc2e277306ef50d6e3
 +MODULE_DESCRIPTION("ASoC Driver for RaspiDAC Rev.3x");
 +MODULE_LICENSE("GPL v2");
 
-From 9aece405c1735a0c20066c75d57b6da40edb1b4f Mon Sep 17 00:00:00 2001
+From 2e068793a621e2a7fbfb197fb21f789fcd5b455c Mon Sep 17 00:00:00 2001
 From: Aaron Shaw <shawaj@gmail.com>
 Date: Thu, 7 Apr 2016 21:26:21 +0100
 Subject: [PATCH 071/199] Add Support for JustBoom Audio boards
@@ -101140,7 +101140,7 @@ index 0000000000000000000000000000000000000000..909cf8928f2f4313982316f9c5b8a709
 +MODULE_DESCRIPTION("ASoC Driver for JustBoom PI Digi HAT Sound Card");
 +MODULE_LICENSE("GPL v2");
 
-From 12b89895a8ffc4222b381111c37303ec1cd0d7c7 Mon Sep 17 00:00:00 2001
+From b13456be95b5491610b2c3f90d51dd493e66fd07 Mon Sep 17 00:00:00 2001
 From: Andrey Grodzovsky <andrey2805@gmail.com>
 Date: Tue, 3 May 2016 22:10:59 -0400
 Subject: [PATCH 072/199] ARM: adau1977-adc: Add basic machine driver for
@@ -101325,7 +101325,7 @@ index 0000000000000000000000000000000000000000..f3d7e5db7bb912e1d7ca6f8e8d42df5f
 +MODULE_DESCRIPTION("ASoC Driver for ADAU1977 ADC");
 +MODULE_LICENSE("GPL v2");
 
-From 0dd1a66f045710d880bfa5c96c53d883b39e27cd Mon Sep 17 00:00:00 2001
+From febd89d8cfbc208427f73be72677dab14ef0e7ff Mon Sep 17 00:00:00 2001
 From: Matt Flax <flatmax@flatmax.org>
 Date: Mon, 16 May 2016 21:36:31 +1000
 Subject: [PATCH 073/199] New AudioInjector.net Pi soundcard with low jitter
@@ -101579,7 +101579,7 @@ index 0000000000000000000000000000000000000000..ef54e0f07ea03f59e9957b5d98f3e7fd
 +MODULE_ALIAS("platform:audioinjector-pi-soundcard");
 +
 
-From da3f26748547b6d52f1b35c375a45205aba921cf Mon Sep 17 00:00:00 2001
+From c60859b3ba64eb5f9f87d96fde38ffb9a2c2060b Mon Sep 17 00:00:00 2001
 From: DigitalDreamtime <clive.messer@digitaldreamtime.co.uk>
 Date: Thu, 30 Jun 2016 18:38:42 +0100
 Subject: [PATCH 074/199] Add IQAudIO Digi WM8804 board support
@@ -101882,7 +101882,7 @@ index 0000000000000000000000000000000000000000..33aa2be8a43a12a12cfb5d844dd9732c
 +MODULE_DESCRIPTION("ASoC Driver for IQAudIO WM8804 Digi");
 +MODULE_LICENSE("GPL v2");
 
-From 04900d8d8c36d123f3c437c6f6ec9b7021619641 Mon Sep 17 00:00:00 2001
+From 22f846750f606e1ed49912f3630940badd4fa217 Mon Sep 17 00:00:00 2001
 From: escalator2015 <jmtasende@gmail.com>
 Date: Tue, 24 May 2016 16:20:09 +0100
 Subject: [PATCH 075/199] New driver for RRA DigiDAC1 soundcard using WM8741 +
@@ -102358,7 +102358,7 @@ index 0000000000000000000000000000000000000000..f200688bb4ae32b90a0ced555aed94b0
 +MODULE_DESCRIPTION("ASoC Driver for RRA DigiDAC1");
 +MODULE_LICENSE("GPL v2");
 
-From 5121a600bb82a3c7a835daa4dde1f74eb47ef292 Mon Sep 17 00:00:00 2001
+From b728e43e3e797f3a7c866e00856ce444558b800c Mon Sep 17 00:00:00 2001
 From: DigitalDreamtime <clive.messer@digitaldreamtime.co.uk>
 Date: Sat, 2 Jul 2016 16:26:19 +0100
 Subject: [PATCH 076/199] Add support for Dion Audio LOCO DAC-AMP HAT
@@ -102534,7 +102534,7 @@ index 0000000000000000000000000000000000000000..65e03741d349a2dc5bd91f69855ea952
 +MODULE_DESCRIPTION("ASoC Driver for DionAudio LOCO");
 +MODULE_LICENSE("GPL v2");
 
-From 3aa340cb5d67bf17ddf70b913a7c6804af0ff3d2 Mon Sep 17 00:00:00 2001
+From 167e7592ee54bb4e46e60414786b49d8e1bd90f0 Mon Sep 17 00:00:00 2001
 From: Clive Messer <clive.m.messer@gmail.com>
 Date: Mon, 19 Sep 2016 14:01:04 +0100
 Subject: [PATCH 077/199] Allo Piano DAC boards: Initial 2 channel (stereo)
@@ -102744,7 +102744,7 @@ index 0000000000000000000000000000000000000000..eaf50fb6dbca1970ae1c6f8662088b0f
 +MODULE_DESCRIPTION("ALSA ASoC Machine Driver for Allo Piano DAC");
 +MODULE_LICENSE("GPL v2");
 
-From f454c7bbdd01560f2598720c3538fb0915d97f57 Mon Sep 17 00:00:00 2001
+From 52bcbfab198413486560cac989946a0a50d1a411 Mon Sep 17 00:00:00 2001
 From: Raashid Muhammed <raashidmuhammed@zilogic.com>
 Date: Mon, 27 Mar 2017 12:35:00 +0530
 Subject: [PATCH 078/199] Add support for Allo Piano DAC 2.1 plus add-on board
@@ -103492,7 +103492,7 @@ index 0000000000000000000000000000000000000000..56e43f98846b41e487b3089813f7edc3
 +MODULE_DESCRIPTION("ALSA ASoC Machine Driver for Allo Piano DAC Plus");
 +MODULE_LICENSE("GPL v2");
 
-From 99177cea77971faf0a40928bba8672321560b8a1 Mon Sep 17 00:00:00 2001
+From 56795e108b638269239778c9546b3e5125d4b216 Mon Sep 17 00:00:00 2001
 From: BabuSubashChandar <babuenir@gmail.com>
 Date: Tue, 28 Mar 2017 20:04:42 +0530
 Subject: [PATCH 079/199]  Add support for Allo Boss DAC add-on board for
@@ -104198,7 +104198,7 @@ index 0000000000000000000000000000000000000000..203ab76c7045b081578e23bda1099dd1
 +MODULE_DESCRIPTION("ALSA ASoC Machine Driver for Allo Boss DAC");
 +MODULE_LICENSE("GPL v2");
 
-From 2b4f81ee788866bccb81d6c116f73120b91ccdc8 Mon Sep 17 00:00:00 2001
+From 305da1e20346a94876830a1c36991e482732d7e6 Mon Sep 17 00:00:00 2001
 From: gtrainavicius <gtrainavicius@users.noreply.github.com>
 Date: Sun, 23 Oct 2016 12:06:53 +0300
 Subject: [PATCH 080/199] Support for Blokas Labs pisound board
@@ -105400,7 +105400,7 @@ index 0000000000000000000000000000000000000000..06ff1e53dc9d860946965b6303577762
 +MODULE_DESCRIPTION("ASoC Driver for pisound, http://blokas.io/pisound");
 +MODULE_LICENSE("GPL v2");
 
-From c827b76c4ee6a9da9701f466282c852750d6f427 Mon Sep 17 00:00:00 2001
+From 58114c260582ecc7b7c3d6193b807f25332aa485 Mon Sep 17 00:00:00 2001
 From: Matthias Reichl <hias@horus.com>
 Date: Sun, 22 Jan 2017 12:49:37 +0100
 Subject: [PATCH 081/199] ASoC: Add driver for Cirrus Logic Audio Card
@@ -106468,7 +106468,7 @@ index 0000000000000000000000000000000000000000..ac8651ddff7bd3701dffe22c7fb88352
 +MODULE_DESCRIPTION("ASoC driver for Cirrus Logic Audio Card");
 +MODULE_LICENSE("GPL");
 
-From acaf57bbffafca6ac323bb86be1e08e079bcd6bd Mon Sep 17 00:00:00 2001
+From 1b6be09da4dc272f823629fed84e79834c47f73a Mon Sep 17 00:00:00 2001
 From: Miquel <miquelblauw@hotmail.com>
 Date: Fri, 24 Feb 2017 20:51:06 +0100
 Subject: [PATCH 082/199] sound: Support for Dion Audio LOCO-V2 DAC-AMP HAT
@@ -106666,7 +106666,7 @@ index 0000000000000000000000000000000000000000..a009c49477972a9832175d86f201b035
 +MODULE_DESCRIPTION("ASoC Driver for DionAudio LOCO-V2");
 +MODULE_LICENSE("GPL v2");
 
-From 909bf34f09ed99e7dc9160d1c8facdb8ac0b91bb Mon Sep 17 00:00:00 2001
+From 12310f62bb4b4a5c89f021cca2115a83a7ee4b64 Mon Sep 17 00:00:00 2001
 From: Fe-Pi <fe-pi@cox.net>
 Date: Wed, 1 Mar 2017 04:42:43 -0700
 Subject: [PATCH 083/199] Add support for Fe-Pi audio sound card. (#1867)
@@ -106883,7 +106883,7 @@ index 0000000000000000000000000000000000000000..015b56fd73cc36be5b5eecd17548fd03
 +MODULE_DESCRIPTION("ASoC Driver for Fe-Pi Audio");
 +MODULE_LICENSE("GPL v2");
 
-From dc07f0d2ca6061d98ed134edc1cb518579569bd9 Mon Sep 17 00:00:00 2001
+From c3fe735ad32332d59e31c96f687f578c36f79cab Mon Sep 17 00:00:00 2001
 From: Matt Flax <flatmax@flatmax.org>
 Date: Wed, 8 Mar 2017 20:04:13 +1100
 Subject: [PATCH 084/199] Add support for the AudioInjector.net Octo sound card
@@ -107288,7 +107288,7 @@ index 0000000000000000000000000000000000000000..dcf403ab37639ba79e38278d7e4b1ade
 +MODULE_LICENSE("GPL v2");
 +MODULE_ALIAS("platform:audioinjector-octo-soundcard");
 
-From 88d45791930a8182c4a958fa2e4a5de27dd9ec25 Mon Sep 17 00:00:00 2001
+From 34aa72ecf4c3bd091d7631cfba2d03066473bd02 Mon Sep 17 00:00:00 2001
 From: Peter Malkin <petermalkin@google.com>
 Date: Mon, 27 Mar 2017 16:38:21 -0700
 Subject: [PATCH 085/199] Driver support for Google voiceHAT soundcard.
@@ -107682,7 +107682,7 @@ index 0000000000000000000000000000000000000000..225854b8e5298b3c3018f59a49404354
 +MODULE_DESCRIPTION("ASoC Driver for Google voiceHAT SoundCard");
 +MODULE_LICENSE("GPL v2");
 
-From df80b7c7680397e758392a7db950b512d82894b4 Mon Sep 17 00:00:00 2001
+From e8ceba81b9363e64a30ad6845594d86a75c1a0d4 Mon Sep 17 00:00:00 2001
 From: P33M <P33M@github.com>
 Date: Wed, 21 Oct 2015 14:55:21 +0100
 Subject: [PATCH 086/199] rpi_display: add backlight driver and overlay
@@ -107854,7 +107854,7 @@ index 0000000000000000000000000000000000000000..14a0d9b037395497c1fdae2961feccd5
 +MODULE_DESCRIPTION("Raspberry Pi mailbox based Backlight Driver");
 +MODULE_LICENSE("GPL");
 
-From 74414ea558e4944606017dea505ccc180f16bac8 Mon Sep 17 00:00:00 2001
+From a03f5c85a90929d12db1e9e30897a6436f386b38 Mon Sep 17 00:00:00 2001
 From: popcornmix <popcornmix@gmail.com>
 Date: Tue, 23 Feb 2016 19:56:04 +0000
 Subject: [PATCH 087/199] bcm2835-virtgpio: Virtual GPIO driver
@@ -108131,7 +108131,7 @@ index 4a3d79d3b48eb483a4e4bf498f617515e3ad158f..5f34e1257117fb48013c9926a8a223d6
  	RPI_FIRMWARE_FRAMEBUFFER_SET_BACKLIGHT =              0x0004800f,
  
 
-From 5856009e6c33a26c0ed7eaad482be179e102dd6a Mon Sep 17 00:00:00 2001
+From 3223d97f3ef0560bb0c7083d52e99643d9690d26 Mon Sep 17 00:00:00 2001
 From: Dave Stevenson <dave.stevenson@raspberrypi.org>
 Date: Mon, 20 Feb 2017 17:01:21 +0000
 Subject: [PATCH 088/199] bcm2835-gpio-exp: Driver for GPIO expander via
@@ -108460,7 +108460,7 @@ index 5f34e1257117fb48013c9926a8a223d64a598ab7..c819c21b0158a59c1308882e5a40e3f3
  	/* Dispmanx TAGS */
  	RPI_FIRMWARE_FRAMEBUFFER_ALLOCATE =                   0x00040001,
 
-From 1429f8125e1da9b233d79f61a5cbf7a02469fd50 Mon Sep 17 00:00:00 2001
+From 5d42ed1697d9f6fdb7637cdde6f46c16eacb20d0 Mon Sep 17 00:00:00 2001
 From: Phil Elwell <phil@raspberrypi.org>
 Date: Tue, 23 Feb 2016 17:26:48 +0000
 Subject: [PATCH 089/199] amba_pl011: Don't use DT aliases for numbering
@@ -108492,7 +108492,7 @@ index 1888d168a41c87c605962da2605df8ab1c02bd20..e22b9e79836a6aeef4c8f9fb618b9595
  	uap->old_cr = 0;
  	uap->port.dev = dev;
 
-From c7a41e7ed777fee2617ff4e2a51cba459f18b917 Mon Sep 17 00:00:00 2001
+From d7f2ab8caad1d23361e64cdad22225642052c44d Mon Sep 17 00:00:00 2001
 From: Phil Elwell <phil@raspberrypi.org>
 Date: Wed, 1 Mar 2017 16:07:39 +0000
 Subject: [PATCH 090/199] amba_pl011: Round input clock up
@@ -108581,7 +108581,7 @@ index e22b9e79836a6aeef4c8f9fb618b9595c551500f..4b815abbf9913075885ee60f4d9ad49d
  /* unregisters the driver also if no more ports are left */
  static void pl011_unregister_port(struct uart_amba_port *uap)
 
-From fbe8a3d3438cd6c3e3bfeb60f7c28c045037c6e3 Mon Sep 17 00:00:00 2001
+From 7b6a45cb774c63411740d790044367d1749f97ff Mon Sep 17 00:00:00 2001
 From: Pantelis Antoniou <pantelis.antoniou@konsulko.com>
 Date: Wed, 3 Dec 2014 13:23:28 +0200
 Subject: [PATCH 091/199] OF: DT-Overlay configfs interface
@@ -109016,7 +109016,7 @@ index 0000000000000000000000000000000000000000..0037e6868a6cda8706c88194c6a4454b
 +}
 +late_initcall(of_cfs_init);
 
-From e2d6f47cb3e1d1f8aa668c5042924bb21f799a4a Mon Sep 17 00:00:00 2001
+From 69ececf62d3dd363cb121a2e8b128e1d1df21298 Mon Sep 17 00:00:00 2001
 From: Cheong2K <cheong@redbear.cc>
 Date: Fri, 26 Feb 2016 18:20:10 +0800
 Subject: [PATCH 092/199] brcm: adds support for BCM43341 wifi
@@ -109151,7 +109151,7 @@ index f3556122c6ace17c419e13023057861957a507fa..f8d4647016a1cde3d51dd43da07a46ce
  	BRCMF_FW_NVRAM_ENTRY(BRCM_CC_43362_CHIP_ID, 0xFFFFFFFE, 43362),
  	BRCMF_FW_NVRAM_ENTRY(BRCM_CC_4339_CHIP_ID, 0xFFFFFFFF, 4339),
 
-From 226c2f122350faed258b25771bee1c67291f56fd Mon Sep 17 00:00:00 2001
+From 5461c6c71453f7674228ec60d38a3a181adc3964 Mon Sep 17 00:00:00 2001
 From: Phil Elwell <phil@raspberrypi.org>
 Date: Fri, 17 Feb 2017 15:26:13 +0000
 Subject: [PATCH 093/199] brcmfmac: Mute expected startup 'errors'
@@ -109178,7 +109178,7 @@ index 508cab2d0817914d454958f92167d350c74d9a5d..987b1f5b999b0ecb68b6ce741b8e3ddb
  				  req->alpha2[0], req->alpha2[1]);
  			return;
 
-From 8d02a39e97f408198f347647a1351b03c31b8bfa Mon Sep 17 00:00:00 2001
+From 443f7e71126f42b5033f3236d20c03cf1f51b65a Mon Sep 17 00:00:00 2001
 From: Phil Elwell <phil@raspberrypi.org>
 Date: Thu, 17 Dec 2015 13:37:07 +0000
 Subject: [PATCH 094/199] hci_h5: Don't send conf_req when ACTIVE
@@ -109204,7 +109204,7 @@ index c0e4e26dc30d7c3c6a771b7b86df88c8cf763646..7308287259eedcaf229f8a496a0e3826
  		if (H5_HDR_LEN(hdr) > 2)
  			h5->tx_win = (data[2] & 0x07);
 
-From 42d9325a007a9a4f166f22f9b09bf37afe6452e1 Mon Sep 17 00:00:00 2001
+From a889c72dbee32229a53ee87a5730c640b8deab30 Mon Sep 17 00:00:00 2001
 From: popcornmix <popcornmix@gmail.com>
 Date: Mon, 13 Apr 2015 17:16:29 +0100
 Subject: [PATCH 095/199] config: Add default configs
@@ -111859,7 +111859,7 @@ index 0000000000000000000000000000000000000000..29fd2abc2cbfcaed37cb630b5edffaa5
 +CONFIG_CRC_ITU_T=y
 +CONFIG_LIBCRC32C=y
 
-From ca58cd14d77105a95a2b7abf6660e9453e8a1333 Mon Sep 17 00:00:00 2001
+From 0c614d6ba3bdf1fade22f4f18c3a55654a73f023 Mon Sep 17 00:00:00 2001
 From: Michael Zoran <mzoran@crowfest.net>
 Date: Wed, 24 Aug 2016 03:35:56 -0700
 Subject: [PATCH 096/199] Add arm64 configuration and device tree differences.
@@ -113276,7 +113276,7 @@ index 0000000000000000000000000000000000000000..e6b09fafa27eed2b762e3d53b55041f7
 +CONFIG_LIBCRC32C=y
 +CONFIG_BCM2835_VCHIQ=n
 
-From c1b44639558d397e5c5efa884a69880ee64d5a5f Mon Sep 17 00:00:00 2001
+From 8a91e5edc927197cf1630416ec6dcc2f8f415840 Mon Sep 17 00:00:00 2001
 From: Electron752 <mzoran@crowfest.net>
 Date: Thu, 12 Jan 2017 07:07:08 -0800
 Subject: [PATCH 097/199] ARM64: Make it work again on 4.9 (#1790)
@@ -113688,7 +113688,7 @@ index e6b09fafa27eed2b762e3d53b55041f793683d27..c7e891d72969a388d9b135a36dbfc9c9
  CONFIG_LIBCRC32C=y
 -CONFIG_BCM2835_VCHIQ=n
 
-From 1e28e06eea4a398c7efd323e4c542aa0c74f8187 Mon Sep 17 00:00:00 2001
+From ba699d70dc35ab69b559362ee0f3ab72eafc5824 Mon Sep 17 00:00:00 2001
 From: Michael Zoran <mzoran@crowfest.net>
 Date: Thu, 12 Jan 2017 19:10:07 -0800
 Subject: [PATCH 098/199] ARM64: Enable HDMI audio and vc04_services in
@@ -113720,7 +113720,7 @@ index c7e891d72969a388d9b135a36dbfc9c9cb609bf8..4b90f9b64abe9f089ba56b13d5a00de3
  CONFIG_BCM2835_MBOX=y
  # CONFIG_IOMMU_SUPPORT is not set
 
-From 9415b9d030e48d72531f5427ffd2f6eef6a10cfc Mon Sep 17 00:00:00 2001
+From 4745f7114e0a766c19b60c8dbb75290fc9793532 Mon Sep 17 00:00:00 2001
 From: Michael Zoran <mzoran@crowfest.net>
 Date: Thu, 12 Jan 2017 19:14:03 -0800
 Subject: [PATCH 099/199] ARM64: Run bcmrpi3_defconfig through savedefconfig.
@@ -113768,7 +113768,7 @@ index 4b90f9b64abe9f089ba56b13d5a00de33343bfb9..dac962ca1634662ce7d966f1ffb53b5b
  CONFIG_FB_TFT_AGM1264K_FL=m
  CONFIG_FB_TFT_BD663474=m
 
-From 87cdf802723bc18edc7a23a498305a0c034fc7fa Mon Sep 17 00:00:00 2001
+From b1073189a8a4587bc0fc366ca84167202c8d5611 Mon Sep 17 00:00:00 2001
 From: Electron752 <mzoran@crowfest.net>
 Date: Sat, 14 Jan 2017 02:54:26 -0800
 Subject: [PATCH 100/199] ARM64: Enable Kernel Address Space Randomization
@@ -113803,7 +113803,7 @@ index dac962ca1634662ce7d966f1ffb53b5bfa27c506..aae33b4b3c3e736ea7cd3ca242158ad6
  CONFIG_BINFMT_MISC=y
  CONFIG_COMPAT=y
 
-From 5b36fd225f5b04ee9d01fa0d2b1a5be0b194e5a1 Mon Sep 17 00:00:00 2001
+From 4f9ae4d4070553f3600c1017add373cf60aa03b6 Mon Sep 17 00:00:00 2001
 From: Michael Zoran <mzoran@crowfest.net>
 Date: Sun, 15 Jan 2017 07:31:59 -0800
 Subject: [PATCH 101/199] ARM64: Enable RTL8187/RTL8192CU wifi in build config
@@ -113831,7 +113831,7 @@ index aae33b4b3c3e736ea7cd3ca242158ad6ba558aff..b7d762df19b85e369a32cd823dfd0621
  CONFIG_ZD1211RW=m
  CONFIG_MAC80211_HWSIM=m
 
-From c746af6cb3b2197c46621f2430c0ef6f2f9a49e1 Mon Sep 17 00:00:00 2001
+From 22b662614fdf0110e08c561af08eb01e20f90bb7 Mon Sep 17 00:00:00 2001
 From: Michael Zoran <mzoran@crowfest.net>
 Date: Sat, 14 Jan 2017 21:33:51 -0800
 Subject: [PATCH 102/199] ARM64/DWC_OTG: Port dwc_otg driver to ARM64
@@ -114177,7 +114177,7 @@ index 6b2c7d0c93f36a63863ff4b0ecc1f3eab77e058b..d7b700ff17821ad1944e36721fe6b2db
  /** The OS page size */
  #define DWC_OS_PAGE_SIZE	PAGE_SIZE
 
-From 7df3f200104eb850efc44d8637a8c3bfe9915b76 Mon Sep 17 00:00:00 2001
+From 084d9b5892b4378a088e96823e46050efc59f102 Mon Sep 17 00:00:00 2001
 From: Michael Zoran <mzoran@crowfest.net>
 Date: Sat, 14 Jan 2017 21:43:57 -0800
 Subject: [PATCH 103/199] ARM64: Round-Robin dispatch IRQs between CPUs.
@@ -114254,7 +114254,7 @@ index c4e151451cf8c8ebde5225515eac2786d6f61d46..9a7ee04ee0d9b7aa734cf3159ed59c19
  	.name		= "bcm2836-gpu",
  	.irq_mask	= bcm2836_arm_irqchip_mask_gpu_irq,
 
-From c70733205699a8736e3211e9fcc4252fa1c09182 Mon Sep 17 00:00:00 2001
+From e8c95b8b02b65eb5c3dbbea55415133d36014b7e Mon Sep 17 00:00:00 2001
 From: Michael Zoran <mzoran@crowfest.net>
 Date: Sat, 14 Jan 2017 21:45:03 -0800
 Subject: [PATCH 104/199] ARM64: Enable DWC_OTG Driver In ARM64 Build
@@ -114278,7 +114278,7 @@ index b7d762df19b85e369a32cd823dfd062145bdefa7..4d85c231c5ea0244e1b05fb4a5e3c8fd
  CONFIG_USB_STORAGE=y
  CONFIG_USB_STORAGE_REALTEK=m
 
-From 01a717501acaf2fa10a897780bc5ceadb90c6e42 Mon Sep 17 00:00:00 2001
+From 48468a21e50ad4bed91d82f8d003b23eb503b43e Mon Sep 17 00:00:00 2001
 From: Michael Zoran <mzoran@crowfest.net>
 Date: Sat, 11 Feb 2017 01:18:31 -0800
 Subject: [PATCH 105/199] ARM64: Force hardware emulation of deprecated
@@ -114309,7 +114309,7 @@ index f0e6d717885b1fcf3b22f64c10c38f19c25f809d..0cb830d30fb6d2bd26ab572efe893649
  	case INSN_OBSOLETE:
  		insn->current_mode = INSN_UNDEF;
 
-From a40a623fb150828587960a458d5359be72a5a47a Mon Sep 17 00:00:00 2001
+From e25377a56bf44f29cd8c1f0ce8cabb672c6957a8 Mon Sep 17 00:00:00 2001
 From: Khem Raj <raj.khem@gmail.com>
 Date: Fri, 10 Feb 2017 17:57:08 -0800
 Subject: [PATCH 106/199] build/arm64: Add rules for .dtbo files for dts
@@ -114337,7 +114337,7 @@ index 9b41f1e3b1a039cd45fe842e10abff0181186fdf..dc2859b8eed168ed52e95c503e7a5ce3
  
  dtbs: prepare scripts
 
-From c461e7d7be901677c7c644fd2cd9900c96d732d4 Mon Sep 17 00:00:00 2001
+From 6e4e26e2dad7cb32b71d00df6352d553c54d517a Mon Sep 17 00:00:00 2001
 From: Eric Anholt <eric@anholt.net>
 Date: Mon, 9 May 2016 17:28:18 -0700
 Subject: [PATCH 107/199] clk: bcm2835: Mark GPIO clocks enabled at boot as
@@ -114378,7 +114378,7 @@ index 336f8c9c44325d0a94e591a8557f7af246adc857..caa05e5ad0b7b5cd683e04fb3591a3df
  	 * rate changes on at least of the parents.
  	 */
 
-From 2707c76678d5f062a8bcc7bdcea2cc360012f95b Mon Sep 17 00:00:00 2001
+From 8ba1d51bc8cb9a1660ef5a16b89ece470f9a3f6a Mon Sep 17 00:00:00 2001
 From: Phil Elwell <phil@raspberrypi.org>
 Date: Tue, 24 Feb 2015 13:40:50 +0000
 Subject: [PATCH 108/199] pinctrl-bcm2835: Fix interrupt handling for GPIOs
@@ -114414,7 +114414,7 @@ index a9d480df32562defbf8be0faf0a39bfe06ff71f9..18c92bae3b2e7e9f8208ca0d4487b08b
  		.suppress_bind_attrs = true,
  	},
 
-From 59dac86438c76757e3486ed71ed0f3547ad2040f Mon Sep 17 00:00:00 2001
+From 7a1439b8ae71715ce37c8172bb02395a2195d917 Mon Sep 17 00:00:00 2001
 From: Phil Elwell <phil@raspberrypi.org>
 Date: Thu, 23 Mar 2017 10:06:56 +0000
 Subject: [PATCH 109/199] ASoC: Add prompt for ICS43432 codec
@@ -114442,7 +114442,7 @@ index aca3a53f08dba8762307f7c25a5d7c5561b9cf71..a3be6e005a895b995897cc007bb85c78
  config SND_SOC_INNO_RK3036
  	tristate "Inno codec driver for RK3036 SoC"
 
-From 6cfd9b45e95966f54ec1ddb7295add5d58eede7b Mon Sep 17 00:00:00 2001
+From a96b3ae65e7787e3aed57728790d890d01c91280 Mon Sep 17 00:00:00 2001
 From: Phil Elwell <phil@raspberrypi.org>
 Date: Thu, 23 Mar 2017 16:34:46 +0000
 Subject: [PATCH 110/199] bcm2835-aux: Add aux interrupt controller
@@ -114609,7 +114609,7 @@ index bd750cf2238d61489811e7d7bd3b5f9950ed53c8..41e0702fae4692221980b0d02aed1ba6
  			       BCM2835_AUX_CLOCK_COUNT, GFP_KERNEL);
  	if (!onecell)
 
-From 541b179130ab76694bf3d62f27c15146c2876f2f Mon Sep 17 00:00:00 2001
+From 41c0b2c6f9d170b84bb010fa176d8bad683bc452 Mon Sep 17 00:00:00 2001
 From: Stefan Agner <stefan@agner.ch>
 Date: Fri, 29 Apr 2016 10:32:17 -0700
 Subject: [PATCH 111/199] mmc: read mmc alias from device tree
@@ -114669,7 +114669,7 @@ index 1503412f826cd0e0e9ad37a0554b31596a49eb77..2f5b3cf86293b96b104eac7c6d48a583
  		kfree(host);
  		return NULL;
 
-From 27a313cf19bffa4d005c6f93db0b5e86425b51a6 Mon Sep 17 00:00:00 2001
+From e4a17cab1aaee3115790fd04fba8c800ef7352d2 Mon Sep 17 00:00:00 2001
 From: Phil Elwell <phil@raspberrypi.org>
 Date: Wed, 11 May 2016 12:50:33 +0100
 Subject: [PATCH 112/199] mmc: Add MMC_QUIRK_ERASE_BROKEN for some cards
@@ -114812,7 +114812,7 @@ index 46c73e97e61f08a41d9753079345f5965caebbc5..388c551ed11e9d06ea1c25b6553d47a8
  
  	unsigned int		erase_size;	/* erase size in sectors */
 
-From be214c817e1c8b75dae09c41df825be00a34a68d Mon Sep 17 00:00:00 2001
+From bc8a54e265eb99330b99592b0a2697527b419a14 Mon Sep 17 00:00:00 2001
 From: Yasunari Takiguchi <Yasunari.Takiguchi@sony.com>
 Date: Fri, 14 Apr 2017 10:43:57 +0100
 Subject: [PATCH 113/199] This is the driver for Sony CXD2880 DVB-T2/T tuner +
@@ -130947,7 +130947,7 @@ index 0000000000000000000000000000000000000000..82e122349055be817eb74ed5bbcd7560
 +MODULE_AUTHOR("Sony Semiconductor Solutions Corporation");
 +MODULE_LICENSE("GPL v2");
 
-From f84647ba6a7b448ac028b16837a4a233281d4c5b Mon Sep 17 00:00:00 2001
+From 98e3c0e9fb2766ef037ebe71559f5952f328849a Mon Sep 17 00:00:00 2001
 From: Eric Anholt <eric@anholt.net>
 Date: Wed, 14 Sep 2016 09:18:09 +0100
 Subject: [PATCH 114/199] raspberrypi-firmware: Define the MBOX channel in the
@@ -130972,7 +130972,7 @@ index c819c21b0158a59c1308882e5a40e3f3fe73cbdf..de2a3dcd562beb752266eaf0070e5586
  
  enum rpi_firmware_property_status {
 
-From 2cc8481ced77925ef4a150b368b33f35a453a55f Mon Sep 17 00:00:00 2001
+From 2e01d3c71c50672a9fcb0b18f1abf66ed22404b8 Mon Sep 17 00:00:00 2001
 From: Eric Anholt <eric@anholt.net>
 Date: Wed, 14 Sep 2016 09:16:19 +0100
 Subject: [PATCH 115/199] raspberrypi-firmware: Export the general transaction
@@ -131019,7 +131019,7 @@ index de2a3dcd562beb752266eaf0070e55861d553f5f..dc7fd58afd5dddebf9b17065bb069a1d
  
  #endif /* __SOC_RASPBERRY_FIRMWARE_H__ */
 
-From 444cc6c9a1a6245f41cd0d4ed517fb697c10a0bf Mon Sep 17 00:00:00 2001
+From 8504a4123116599240bd60725badc83c4124094a Mon Sep 17 00:00:00 2001
 From: Eric Anholt <eric@anholt.net>
 Date: Wed, 14 Sep 2016 08:39:33 +0100
 Subject: [PATCH 116/199] drm/vc4: Add a mode for using the closed firmware for
@@ -131794,7 +131794,7 @@ index 0000000000000000000000000000000000000000..7dd233eed677c1689492ab95bc864753
 +	},
 +};
 
-From 22eee465cf18360c31415a35bff8b991d7560223 Mon Sep 17 00:00:00 2001
+From 8974c502145b67e125c609be2e2ce833cbac8894 Mon Sep 17 00:00:00 2001
 From: Eric Anholt <eric@anholt.net>
 Date: Wed, 1 Feb 2017 17:09:18 -0800
 Subject: [PATCH 117/199] drm/vc4: Name the primary and cursor planes in fkms.
@@ -131821,7 +131821,7 @@ index 7dd233eed677c1689492ab95bc86475330d2d63b..e6097046fb25361bc61d657083d95b63
  	if (type == DRM_PLANE_TYPE_PRIMARY) {
  		vc4_plane->fbinfo =
 
-From e812ab5501b645d4a2939fd4c15eccf7f4c7cf10 Mon Sep 17 00:00:00 2001
+From 6aecce4695f3c447cee0fd40286a0a5cbf90a757 Mon Sep 17 00:00:00 2001
 From: Eric Anholt <eric@anholt.net>
 Date: Wed, 1 Feb 2017 17:10:09 -0800
 Subject: [PATCH 118/199] drm/vc4: Add DRM_DEBUG_ATOMIC for the insides of
@@ -131894,7 +131894,7 @@ index e6097046fb25361bc61d657083d95b634232aabc..72d0b9cffe3d2997d69040c46f4aee11
  				    RPI_FIRMWARE_SET_CURSOR_STATE,
  				    &packet_state,
 
-From bb2165fbe6a22c281525245f0c3f1cdfb62968e0 Mon Sep 17 00:00:00 2001
+From f7634a508d916ee80c2c5e13efe3bd0c8a150e01 Mon Sep 17 00:00:00 2001
 From: Eric Anholt <eric@anholt.net>
 Date: Thu, 2 Feb 2017 09:42:18 -0800
 Subject: [PATCH 119/199] drm/vc4: Fix sending of page flip completion events
@@ -131939,7 +131939,7 @@ index 72d0b9cffe3d2997d69040c46f4aee11e22aa213..185f9bd3c1b2d47d0c1fc5293db4199b
  
  static void vc4_crtc_handle_page_flip(struct vc4_crtc *vc4_crtc)
 
-From 296a55719cbd424eef3248de8c6845b1fe064150 Mon Sep 17 00:00:00 2001
+From 6f85a018909173940a13cc4c9f64ae9c247d2e6d Mon Sep 17 00:00:00 2001
 From: popcornmix <popcornmix@gmail.com>
 Date: Tue, 18 Apr 2017 21:43:46 +0100
 Subject: [PATCH 120/199] vc4_fkms: Apply firmware overscan offset to hardware
@@ -131999,7 +131999,7 @@ index 185f9bd3c1b2d47d0c1fc5293db4199bd8963023..072f377b7423ee603d73ace2bf6d620f
  
  	return 0;
 
-From b8c3bb12f30704ebe5737db5aaf0890e46b5584b Mon Sep 17 00:00:00 2001
+From ef1fd13268221caf2cf997ee3d66bb5d7b04201e Mon Sep 17 00:00:00 2001
 From: Phil Elwell <phil@raspberrypi.org>
 Date: Tue, 16 May 2017 14:39:49 +0100
 Subject: [PATCH 121/199] mmc: Change downstream MMC driver CONFIG option
@@ -132050,7 +132050,7 @@ index cd3a47d8965958ccf3ac3d186a05bbd437494154..9ba643d3b2e12960f5ce4b0eb5d75c1c
  obj-$(CONFIG_MMC_WBSD)		+= wbsd.o
  obj-$(CONFIG_MMC_AU1X)		+= au1xmmc.o
 
-From 1a6c973113643f8338a07c7e4df262e2bbc757d0 Mon Sep 17 00:00:00 2001
+From 9cd4ffbb09e60102daf319a8301806cc1025306f Mon Sep 17 00:00:00 2001
 From: popcornmix <popcornmix@gmail.com>
 Date: Tue, 16 May 2017 19:34:52 +0100
 Subject: [PATCH 122/199] config: Add CONFIG_I2C_ROBOTFUZZ_OSIF
@@ -132085,7 +132085,7 @@ index 29fd2abc2cbfcaed37cb630b5edffaa5b4994f6e..05d6d108cb2d013588ccc971c83dcd21
  CONFIG_SPI_BCM2835=m
  CONFIG_SPI_BCM2835AUX=m
 
-From d326f9cdd067fb314592215077193120fe5da082 Mon Sep 17 00:00:00 2001
+From dfcd6c4844d7d84e31ff8fc483e986d4a67f9c11 Mon Sep 17 00:00:00 2001
 From: popcornmix <popcornmix@gmail.com>
 Date: Thu, 18 May 2017 11:40:43 +0100
 Subject: [PATCH 123/199] config: Add FB_TFT_ST7789V module
@@ -132120,7 +132120,7 @@ index 05d6d108cb2d013588ccc971c83dcd212308f230..54175b3c558e89d56b7d65752bccc6bd
  CONFIG_FB_TFT_TLS8204=m
  CONFIG_FB_TFT_UC1701=m
 
-From ffa030ae69d9b214c58ea93a73738503db84c7fd Mon Sep 17 00:00:00 2001
+From 0bae2d1c40795865ccb314128e49f85af7b52dcb Mon Sep 17 00:00:00 2001
 From: Phil Elwell <phil@raspberrypi.org>
 Date: Thu, 18 May 2017 15:36:46 +0100
 Subject: [PATCH 124/199] staging: bcm2835-audio: Fix memory corruption
@@ -132158,7 +132158,7 @@ index 5f3d8f2339e34834d11edfa8de1d5819e3e32b4f..89f96f3c02805f4114ec9b488e18d00e
  	return ret;
  }
 
-From af4818a3d2a92c4d5494f0c2a89d79ea1d7554a0 Mon Sep 17 00:00:00 2001
+From f200034fec4863c4af91348dd99ca0a26e328ecc Mon Sep 17 00:00:00 2001
 From: popcornmix <popcornmix@gmail.com>
 Date: Mon, 15 May 2017 16:40:05 +0100
 Subject: [PATCH 125/199] config: Add CONFIG_TOUCHSCREEN_GOODIX
@@ -132193,7 +132193,7 @@ index 54175b3c558e89d56b7d65752bccc6bdaebcfd5a..1d2d27cb950b5e799370b7ca557f4bcb
  CONFIG_TOUCHSCREEN_RPI_FT5406=m
  CONFIG_TOUCHSCREEN_USB_COMPOSITE=m
 
-From 0000bac8a1278b1a1b78a938e3fb5e97cc194822 Mon Sep 17 00:00:00 2001
+From 4af04e40619bf2cbc3d51925d782e584c4b2cfd6 Mon Sep 17 00:00:00 2001
 From: popcornmix <popcornmix@gmail.com>
 Date: Tue, 16 May 2017 15:58:00 +0100
 Subject: [PATCH 126/199] config: Add CONFIG_TOUCHSCREEN_EDT_FT5X06
@@ -132228,7 +132228,7 @@ index 1d2d27cb950b5e799370b7ca557f4bcb2508169b..de0b998202e23eec39fafce0e8cd346e
  CONFIG_TOUCHSCREEN_USB_COMPOSITE=m
  CONFIG_TOUCHSCREEN_STMPE=m
 
-From 0304459815418228cc15a0645598c2da3c063b68 Mon Sep 17 00:00:00 2001
+From c3bb07909a287fb80ae3c0ed356c589b9fa5f4ed Mon Sep 17 00:00:00 2001
 From: popcornmix <popcornmix@gmail.com>
 Date: Mon, 22 May 2017 13:35:28 +0100
 Subject: [PATCH 127/199] config: Add CONFIG_IPV6_SIT_6RD
@@ -132263,7 +132263,7 @@ index de0b998202e23eec39fafce0e8cd346e68817f6c..c4d82bec0aefc191c6049500fbeda6ea
  CONFIG_IPV6_MULTIPLE_TABLES=y
  CONFIG_IPV6_SUBTREES=y
 
-From 6aaea037ba350b3fe30184f480e65c53a1dba06f Mon Sep 17 00:00:00 2001
+From cf46fca414a06bf4afc633d2759295983f32b52b Mon Sep 17 00:00:00 2001
 From: popcornmix <popcornmix@gmail.com>
 Date: Mon, 22 May 2017 15:28:27 +0100
 Subject: [PATCH 128/199] config: Add CONFIG_IPV6_ROUTE_INFO
@@ -132298,7 +132298,7 @@ index c4d82bec0aefc191c6049500fbeda6ea0a47f590..7d3522df2b28e53cb63a081316891879
  CONFIG_INET6_ESP=m
  CONFIG_INET6_IPCOMP=m
 
-From 800cbca9570bf663f007749736fabd127c713823 Mon Sep 17 00:00:00 2001
+From e10daa78716bca9ad5158baed4fd4227d0a5d1ec Mon Sep 17 00:00:00 2001
 From: P33M <p33m@github.com>
 Date: Thu, 25 May 2017 16:04:53 +0100
 Subject: [PATCH 129/199] dwc_otg: make periodic scheduling behave properly for
@@ -132472,7 +132472,7 @@ index 85a6d431ca54b47dc10573aa72d1ad69d06f2e36..4b1dd9de99e9e08b2e006fb5f8a7ef92
  	status = check_max_xfer_size(hcd, qh);
  	if (status) {
 
-From a3e19ec5100f95382f64a318192f2d1496f1b2b0 Mon Sep 17 00:00:00 2001
+From bb023a9ad949c9cd663edfe38722b29ba44ffb57 Mon Sep 17 00:00:00 2001
 From: P33M <p33m@github.com>
 Date: Fri, 26 May 2017 12:50:31 +0100
 Subject: [PATCH 130/199] dwc_otg: fiq_fsm: Make isochronous compatibility
@@ -132539,7 +132539,7 @@ index 38bf5fc792d32352f9e208e0e90f968599b9bc31..71834cf365e67d7ad995bba7869216c4
  			return 1;
  		}
 
-From ee3c56dd38f4d066164704ec499346955312b9d4 Mon Sep 17 00:00:00 2001
+From 4cfbb24e2238bb51f10fa60bc822f6bbf1925cab Mon Sep 17 00:00:00 2001
 From: popcornmix <popcornmix@gmail.com>
 Date: Mon, 12 Jun 2017 13:05:43 +0100
 Subject: [PATCH 131/199] config: Add CONFIG_CAN_GS_USB
@@ -132574,7 +132574,7 @@ index 7d3522df2b28e53cb63a0813168918792b65becb..bf0d3fd830a0a0cc9443ef52e7f167eb
  CONFIG_IRLAN=m
  CONFIG_IRNET=m
 
-From 07b47fafda89cdf5a75e97c51737a8b1ab486b69 Mon Sep 17 00:00:00 2001
+From 3c9883d6f804e2587367849e3933d61a5602b0a6 Mon Sep 17 00:00:00 2001
 From: P33M <p33m@github.com>
 Date: Mon, 12 Jun 2017 16:10:03 +0100
 Subject: [PATCH 132/199] dwc_otg: add module parameter int_ep_interval_min
@@ -132659,7 +132659,7 @@ index 4b1dd9de99e9e08b2e006fb5f8a7ef92f20c2553..fe8e8f841f03660c2ad49ab8e66193be
  
  	DWC_DEBUGPL(DBG_HCD, "DWC OTG HCD QH Initialized\n");
 
-From 4c549a2c20952bf101f0668aab839c78abd4684b Mon Sep 17 00:00:00 2001
+From 1d6e58ced8a05ed7164cb9716c51ba016fb16191 Mon Sep 17 00:00:00 2001
 From: P33M <p33m@github.com>
 Date: Tue, 20 Jun 2017 13:44:01 +0100
 Subject: [PATCH 133/199] dwc_otg: fiq_fsm: Add non-periodic TT exclusivity
@@ -132829,7 +132829,7 @@ index 71834cf365e67d7ad995bba7869216c4091c3a74..7710370b30363e3170bf9bf522597c5f
  					st->fsm = FIQ_PER_SSPLIT_STARTED;
  			} else {
 
-From 46faca77a318b878f85497c0c00ba58fc7ca6872 Mon Sep 17 00:00:00 2001
+From a345856a599d7b5cdb9269843d39a54628948590 Mon Sep 17 00:00:00 2001
 From: Phil Elwell <phil@raspberrypi.org>
 Date: Fri, 26 May 2017 13:03:41 +0100
 Subject: [PATCH 134/199] BCM270X_DT: Add midi-uart1 overlay
@@ -132930,7 +132930,7 @@ index 0000000000000000000000000000000000000000..e0bc410acbff3a7a175dd5d53b3ab0d0
 +	};
 +};
 
-From 3fcb98a4d1c28d554f7af00692e0b6d975f1ccfc Mon Sep 17 00:00:00 2001
+From d33071b43b6688a09e4c62697ed1c345ca6e3f13 Mon Sep 17 00:00:00 2001
 From: Phil Elwell <phil@raspberrypi.org>
 Date: Sat, 20 May 2017 22:10:14 +0100
 Subject: [PATCH 135/199] overlays: README: remove vestigial SDIO parameters
@@ -132987,7 +132987,7 @@ index ec9e7b1941678796facf625b3770c20ed0b15b25..499cd1920fd373702cfbc9f6e0fcaebc
                                  (default on: polling once at boot-time)
  
 
-From b595deb87a6c6fe627083d27e9770fd78d084709 Mon Sep 17 00:00:00 2001
+From c405f6be721dfb65855b0d4ab53404e06bd55342 Mon Sep 17 00:00:00 2001
 From: Phil Elwell <phil@raspberrypi.org>
 Date: Tue, 27 Jun 2017 15:07:14 +0100
 Subject: [PATCH 136/199] SQUASH: mmc: Apply ERASE_BROKEN quirks correctly
@@ -133020,7 +133020,7 @@ index 05c8d7381fff5ae88531129d9a5ddd554bddb43e..c9d5d644688c1509d7febcff0322fbab
  	END_FIXUP
  };
 
-From 148f74b9bd4ddb53da30cc68483cda09f3141128 Mon Sep 17 00:00:00 2001
+From bb939d3addc2a8f7b00594d505d5bcd55d937efc Mon Sep 17 00:00:00 2001
 From: Matthias Reichl <hias@horus.com>
 Date: Sun, 7 May 2017 11:34:26 +0200
 Subject: [PATCH 137/199] ASoC: bcm2835: Add support for TDM modes
@@ -133425,7 +133425,7 @@ index 56df7d8a43d0aac055a91b0d24aca8e1b4e308e4..dcacf7f83c9371df539a788ea33fedcf
  	dev->dev = &pdev->dev;
  	dev_set_drvdata(&pdev->dev, dev);
 
-From ed59e6a2dcabd5acbcd729f41e89883903db5f3c Mon Sep 17 00:00:00 2001
+From 434bd197a2ff514fec1b6b586a917c6e456ac677 Mon Sep 17 00:00:00 2001
 From: Matthias Reichl <hias@horus.com>
 Date: Sun, 7 May 2017 15:30:50 +0200
 Subject: [PATCH 138/199] ASoC: bcm2835: Support left/right justified and DSP
@@ -133674,7 +133674,7 @@ index dcacf7f83c9371df539a788ea33fedcf97d64690..3a706fda4f39e42efbe12f19d87af9b1
  }
  
 
-From 1d0d7a35213b5f4c125ee3b8ad2683d6bc0416dd Mon Sep 17 00:00:00 2001
+From e8496ced09fb935883a10511297df0824c119a56 Mon Sep 17 00:00:00 2001
 From: Matthias Reichl <hias@horus.com>
 Date: Sun, 7 May 2017 16:19:54 +0200
 Subject: [PATCH 139/199] ASoC: bcm2835: Support additional samplerates up to
@@ -133720,7 +133720,7 @@ index 3a706fda4f39e42efbe12f19d87af9b100a348a5..43f5715a0d5dda851731ecf7ff27e76c
  				| SNDRV_PCM_FMTBIT_S24_LE
  				| SNDRV_PCM_FMTBIT_S32_LE
 
-From 8c57e176565695388f73a7b32fb03cbd5c3057a8 Mon Sep 17 00:00:00 2001
+From 80825cda0b5cddc0748e4905215516d2e8f107e3 Mon Sep 17 00:00:00 2001
 From: Matthias Reichl <hias@horus.com>
 Date: Sun, 7 May 2017 16:24:57 +0200
 Subject: [PATCH 140/199] ASoC: bcm2835: Enforce full symmetry
@@ -133759,7 +133759,7 @@ index 43f5715a0d5dda851731ecf7ff27e76c48fb6e57..2e449d7173fcecbcd647f90a26bd58b6
  
  static bool bcm2835_i2s_volatile_reg(struct device *dev, unsigned int reg)
 
-From e48bde7e25413678347f7df5e7f8c6f7a800414f Mon Sep 17 00:00:00 2001
+From 998ecd6e3522528d2f1bcae09e3d999ee7b9dc3c Mon Sep 17 00:00:00 2001
 From: Matthias Reichl <hias@horus.com>
 Date: Thu, 6 Jul 2017 18:52:16 +0200
 Subject: [PATCH 141/199] config: add missing arizona regulator modules
@@ -133812,7 +133812,7 @@ index bf0d3fd830a0a0cc9443ef52e7f167eb704ed152..06d0520e332f21afaa27ac112c0eee6c
  CONFIG_MEDIA_CAMERA_SUPPORT=y
  CONFIG_MEDIA_ANALOG_TV_SUPPORT=y
 
-From 90114950656a0d9296e94dbf8a94fffc0446b88a Mon Sep 17 00:00:00 2001
+From 43ecf468282a9d298028b5a46012e7d4e08fc74d Mon Sep 17 00:00:00 2001
 From: Matt Flax <flatmax@flatmax.org>
 Date: Tue, 4 Apr 2017 19:20:59 +1000
 Subject: [PATCH 142/199] Audioinjector : make the octo and pi sound cards have
@@ -133852,7 +133852,7 @@ index ef54e0f07ea03f59e9957b5d98f3e7fdc998e469..491906bbf446826e55dd843f28e4860f
  		.of_match_table = audioinjector_pi_soundcard_of_match,
         },
 
-From 25a06d83084ed15b81d56b85174a50192709e86c Mon Sep 17 00:00:00 2001
+From 393c2e823828b6bf72e97ba1fa406eed2f2c3db6 Mon Sep 17 00:00:00 2001
 From: Matt Flax <flatmax@flatmax.org>
 Date: Tue, 4 Apr 2017 19:23:04 +1000
 Subject: [PATCH 143/199] Audioinjector octo : Make the playback and capture
@@ -133878,7 +133878,7 @@ index 49115c8e20ce1a2ba5a99feb8983a1cafb052ca2..5e79f4eff93a21ed3495c77a90f73525
  };
  
 
-From b09654f8d85cb6c9fbc59279bd3f2a4564126b39 Mon Sep 17 00:00:00 2001
+From 5b1e8621f88fa6372610b7fbf723bf195fab00fc Mon Sep 17 00:00:00 2001
 From: Phil Elwell <phil@raspberrypi.org>
 Date: Sun, 23 Apr 2017 19:36:53 +0100
 Subject: [PATCH 144/199] BCM270X_DT: Add bme280 and bmp180 to i2c-sensor
@@ -133955,7 +133955,7 @@ index 606b2d5012abf2e85712be631c42ea40a0b512c5..e23e34b32a0a8927c14203d7384e8008
  		lm75 = <&lm75>,"status";
  		lm75addr = <&lm75>,"reg:0";
 
-From b7fc8e2213909c6d61e41b60ef4fc78f3bd89ead Mon Sep 17 00:00:00 2001
+From 837e2bea658bf521059f5a28b39a161aeb7087eb Mon Sep 17 00:00:00 2001
 From: Phil Elwell <phil@raspberrypi.org>
 Date: Sun, 23 Apr 2017 19:38:06 +0100
 Subject: [PATCH 145/199] config: Add CONFIG_BMP280 (and CONFIG_BMP280_I2C)
@@ -133991,7 +133991,7 @@ index 06d0520e332f21afaa27ac112c0eee6c36a9a9df..515f335d2a638de60d07a45df19ce52a
  CONFIG_PWM_PCA9685=m
  CONFIG_RASPBERRYPI_FIRMWARE=y
 
-From 4f1d23ff9a0a14fbf2917b305c3b0c858bdfaf18 Mon Sep 17 00:00:00 2001
+From b816acaa0d8fb53924639b6de9e59226b0044fc9 Mon Sep 17 00:00:00 2001
 From: Scott Ellis <scott@jumpnowtek.com>
 Date: Tue, 25 Apr 2017 10:46:09 -0400
 Subject: [PATCH 146/199] config: Enable TI TMP102 temp sensor module
@@ -134027,7 +134027,7 @@ index 515f335d2a638de60d07a45df19ce52a7579f9ca..bfda35e4c4bce99b5125eab80f97c73a
  CONFIG_BCM2835_THERMAL=y
  CONFIG_WATCHDOG=y
 
-From c26f16dc876ad99e7844cd4bf82d4d0f5bbf4f4c Mon Sep 17 00:00:00 2001
+From 71b830eabd648fde8ac9cf14158c667612fdd536 Mon Sep 17 00:00:00 2001
 From: Scott Ellis <scott@jumpnowtek.com>
 Date: Tue, 25 Apr 2017 13:05:42 -0400
 Subject: [PATCH 147/199] BCM270X_DT: Add tmp102 to i2c sensor overlay
@@ -134110,7 +134110,7 @@ index e23e34b32a0a8927c14203d7384e800878627347..e86a13f92c3f75c14fa4425cdfb081d6
  	};
  };
 
-From e1367891bcf2949e985ce41739c6809a3764ee36 Mon Sep 17 00:00:00 2001
+From 9cf926a180a5c1e2ddef1e012a3a6382eb0e6def Mon Sep 17 00:00:00 2001
 From: Phil Elwell <phil@raspberrypi.org>
 Date: Mon, 8 May 2017 16:43:40 +0100
 Subject: [PATCH 148/199] irq_bcm2836: Send event when onlining sleeping cores
@@ -134149,7 +134149,7 @@ index 9a7ee04ee0d9b7aa734cf3159ed59c19a338de0d..014f13f89eb896f5cfc75ed9891787d0
  }
  
 
-From c1096ba9690c05fe9a6cbea5eb3d9c72e6ee26b9 Mon Sep 17 00:00:00 2001
+From c1f656b7faa555665af9946bf3e586a66258213e Mon Sep 17 00:00:00 2001
 From: Ahmet Inan <inan@distec.de>
 Date: Mon, 15 May 2017 17:10:53 +0200
 Subject: [PATCH 149/199] overlays: Add Goodix overlay
@@ -134249,7 +134249,7 @@ index 0000000000000000000000000000000000000000..084f74042ed6379ebd9281374d5391a7
 +	};
 +};
 
-From e1c8d419eaa87b324f8faa4303b0a075054ce320 Mon Sep 17 00:00:00 2001
+From 7af08623c8ef0a98da5490a87d9cc1e3b4867614 Mon Sep 17 00:00:00 2001
 From: chenzhiwo <chenzhiwo@139.com>
 Date: Wed, 17 May 2017 16:34:57 +0800
 Subject: [PATCH 150/199] Add device tree overlay for GPIO connected rotary
@@ -134344,7 +134344,7 @@ index 0000000000000000000000000000000000000000..c0c6bccff60cc15d9a9bf59d2c7cba41
 +	};  
 +};
 
-From 1c93193e5e386627af60793a8d07fe1ace5dac69 Mon Sep 17 00:00:00 2001
+From 76196f40dbed74eac9240e52c4d91498442ea5c1 Mon Sep 17 00:00:00 2001
 From: Anton Onishchenko <tony.o.developer@gmail.com>
 Date: Tue, 23 May 2017 18:55:46 +0300
 Subject: [PATCH 151/199] mpu6050 device tree overlay (#2031)
@@ -134462,7 +134462,7 @@ index bfda35e4c4bce99b5125eab80f97c73a159de969..a9841b71a4b633a81392c533578845d6
  CONFIG_PWM_BCM2835=m
  CONFIG_PWM_PCA9685=m
 
-From e8fad7705817fb3df7cfea84330f44ec33a81e1f Mon Sep 17 00:00:00 2001
+From c97964c91a2bceeb94bdb8f63edf39ef67194808 Mon Sep 17 00:00:00 2001
 From: Phil Elwell <phil@raspberrypi.org>
 Date: Wed, 31 May 2017 09:33:55 +0100
 Subject: [PATCH 152/199] config: Adding SENSOR_JC42
@@ -134505,7 +134505,7 @@ index a9841b71a4b633a81392c533578845d62f6aa78f..2ba46a28c2e7b21a401cc3544353937e
  CONFIG_SENSORS_SHT21=m
  CONFIG_SENSORS_SHTC1=m
 
-From 26d098a745698f39dbb3d6b5c047f8ffd6850571 Mon Sep 17 00:00:00 2001
+From 3867f9c70395cfc2c33b0b7a23d80d64a5589b47 Mon Sep 17 00:00:00 2001
 From: Phil Elwell <phil@raspberrypi.org>
 Date: Wed, 31 May 2017 15:27:39 +0100
 Subject: [PATCH 153/199] BCM270X_DT: Improve i2c-sensor and i2c-rtc overlay
@@ -134873,7 +134873,7 @@ index e86a13f92c3f75c14fa4425cdfb081d6795ff76a..d2f0008addfadac8f6ed774a6e4f3f97
  	};
  };
 
-From 37967c394186b977fd8ded2df143c105346fbd29 Mon Sep 17 00:00:00 2001
+From 1c7571813a26ad03b886f2b0bf411f08a9892ac7 Mon Sep 17 00:00:00 2001
 From: Stefan Tatschner <rumpelsepp@sevenbyte.org>
 Date: Mon, 29 May 2017 21:46:16 +0200
 Subject: [PATCH 154/199] Add device tree config for htu21
@@ -134958,7 +134958,7 @@ index d2f0008addfadac8f6ed774a6e4f3f97871c0d61..17c27e3b666a7a83619471b50c63bb93
  	};
  };
 
-From 081570902a67ff8f1d521a669a31cf18a7de5ee3 Mon Sep 17 00:00:00 2001
+From 7f73bc13baca73c1428385dcfbdb72deffdac09f Mon Sep 17 00:00:00 2001
 From: sandeepal <alsandeep@cem-solutions.net>
 Date: Fri, 2 Jun 2017 18:59:46 +0530
 Subject: [PATCH 155/199] Allo Digione Driver (#2048)
@@ -135392,7 +135392,7 @@ index 0000000000000000000000000000000000000000..e3664e44c699d0102120ecf99e8b780a
 +MODULE_DESCRIPTION("ASoC Driver for Allo DigiOne");
 +MODULE_LICENSE("GPL v2");
 
-From 9e07aa4160a12bbe686fa3d8363c90b2d9a0201c Mon Sep 17 00:00:00 2001
+From a936a089e96c837040d822eae274739ea46dd323 Mon Sep 17 00:00:00 2001
 From: Andrei Gherzan <andrei@gherzan.com>
 Date: Mon, 5 Jun 2017 16:40:38 +0100
 Subject: [PATCH 156/199] dma-bcm2708: Fix module compilation of
@@ -135438,7 +135438,7 @@ index c5bfff2765be4606077e6c8af73040ec13ee8974..6ca874d332a8bc666b1c9576ac51f479
  
  #endif /* _PLAT_BCM2708_DMA_H */
 
-From 3fc44a2838a8ec6407db3952ba1abeab96cdc280 Mon Sep 17 00:00:00 2001
+From d3b2f6efa2d4f208a401f331e7d1ee1313ee7b32 Mon Sep 17 00:00:00 2001
 From: popcornmix <popcornmix@gmail.com>
 Date: Tue, 20 Jun 2017 17:51:47 +0100
 Subject: [PATCH 157/199] bcm2835-cpufreq: Change licence to GPLv2
@@ -135494,7 +135494,7 @@ index 414fbdc10dfbfc6e4bb47870a7af3fd5780f9c9a..99345969b0e4d651fd9033d67de2febb
  /* ---------- INCLUDES ---------- */
  #include <linux/kernel.h>
 
-From 195119d1056c9ade9c1e515ec76a841246950439 Mon Sep 17 00:00:00 2001
+From 4ce3dfd1ea9a66cc9f1582a43db0fef011c6309a Mon Sep 17 00:00:00 2001
 From: Eric Anholt <eric@anholt.net>
 Date: Wed, 21 Jun 2017 09:03:51 -0700
 Subject: [PATCH 158/199] bcm2708: Drop CMA alignment from FKMS mode as well.
@@ -135553,7 +135553,7 @@ index 95a595a35cb4fbb707bf4b18161f6a46860aa4ae..36fbf6c8c2e612a6dc5aa02d77cc8173
  	};
  
 
-From b237eda1698d0f8b3d7f301a19bcd22c5a022e02 Mon Sep 17 00:00:00 2001
+From c7ab84da6b4e2bc7257567b056247fed250a1c4b Mon Sep 17 00:00:00 2001
 From: Steve Conner <connermcsteve@gmail.com>
 Date: Thu, 29 Jun 2017 15:56:19 +0100
 Subject: [PATCH 159/199] New i2c-rtc-gpio device overlay (#2092)
@@ -135820,7 +135820,7 @@ index 0000000000000000000000000000000000000000..8415e6081428fba9a47682964174fc02
 +	};
 +};
 
-From 1c2f537195ee1225872b67f9e590f018a31458cc Mon Sep 17 00:00:00 2001
+From 547e83222054f994be34a521a2792944576a9930 Mon Sep 17 00:00:00 2001
 From: Allo <sparky-dev@allo.com>
 Date: Mon, 3 Jul 2017 15:45:20 +0530
 Subject: [PATCH 160/199] PianoPlus: Dual Mono & Dual Stereo features added
@@ -136112,7 +136112,7 @@ index 56e43f98846b41e487b3089813f7edc3c08517eb..d4e99e3c6a383d92fb0cf9e8c1cd1e76
  }
  
 
-From d53373d18c9457b4b568a5c677f99948bf168c9b Mon Sep 17 00:00:00 2001
+From 9c8b2225d69f22e5362891045b4490c2c8fa6b47 Mon Sep 17 00:00:00 2001
 From: Matthijs Kooijman <matthijs@stdin.nl>
 Date: Sun, 9 Jul 2017 15:15:22 +0200
 Subject: [PATCH 161/199] overlays: Add gpio-shutdown overlay (#2103)
@@ -136271,7 +136271,7 @@ index 0000000000000000000000000000000000000000..863fb395c8539734b658682b900e1fbd
 +
 +};
 
-From b3e2ae06f89faa852481a752f72ad723b9c2872d Mon Sep 17 00:00:00 2001
+From 21d1516665338a99d6decc6fe70c5ed47058818c Mon Sep 17 00:00:00 2001
 From: Matthias Reichl <github@hias.horus.com>
 Date: Mon, 10 Jul 2017 11:05:17 +0200
 Subject: [PATCH 162/199] config: enable generic S/PDIF codec drivers (#2104)
@@ -136331,7 +136331,7 @@ index efdb0fbc1b07c7b679cb20d8c1270c77d5d3c684..472a330439a19ac5d4f70c22059f0158
  CONFIG_SND_SIMPLE_CARD=m
  CONFIG_HIDRAW=y
 
-From a3c828c08394e2b4c2dbd383f14a02a5c4a6fd36 Mon Sep 17 00:00:00 2001
+From 542f21c01f0f3e5427ec08548f452eced6ec500b Mon Sep 17 00:00:00 2001
 From: Bilal Amarni <bamarni@users.noreply.github.com>
 Date: Wed, 24 May 2017 10:52:50 +0200
 Subject: [PATCH 163/199] [ARM64] enable drivers for GPIO expander and vcio
@@ -136362,7 +136362,7 @@ index 4d85c231c5ea0244e1b05fb4a5e3c8fd3e651ddf..9dcb58a519d041fadae99c81a7bda621
  CONFIG_GPIO_ARIZONA=m
  CONFIG_GPIO_STMPE=y
 
-From 2e172ac9071f7f9bada854ebdf5c0d2b4d83058d Mon Sep 17 00:00:00 2001
+From 73345bb3d3cd24d3e80531e6be7c05eb123f1655 Mon Sep 17 00:00:00 2001
 From: Phil Elwell <phil@raspberrypi.org>
 Date: Fri, 14 Jul 2017 12:59:55 +0100
 Subject: [PATCH 164/199] bcm2835-mmc: Fix DMA usage
@@ -136400,7 +136400,7 @@ index 4fe8d1fe44578fbefcd48f8c327ba3d03f3d0a2a..981db05de1ff52a83550e41ab362eecf
  	}
  #endif
 
-From 3306429bf95ee0c901200f0b2d9d48ab0da71670 Mon Sep 17 00:00:00 2001
+From fb6e916972bc742b21a85990d7500046eab1eb17 Mon Sep 17 00:00:00 2001
 From: popcornmix <popcornmix@gmail.com>
 Date: Sun, 16 Jul 2017 21:39:16 +0100
 Subject: [PATCH 165/199] BCM270X_DT: Use the upstream thermal-zones DT node
@@ -136456,7 +136456,7 @@ index 29dde110e769082a24640d3c7284afb8e99b226c..8cc83a350d02bb485f7a4fcb129df9e0
 +	/delete-node/ trips;
 +};
 
-From 1387c9b1eaa70ec95ee23541a00558c35290c418 Mon Sep 17 00:00:00 2001
+From 65c5ea6e4cb5b2950f0c27ed8b772e9137c35975 Mon Sep 17 00:00:00 2001
 From: Conn <connogriofa@gmail.com>
 Date: Mon, 17 Jul 2017 03:25:43 +0100
 Subject: [PATCH 166/199] config: enhance DualShock3 controller support
@@ -136508,7 +136508,7 @@ index 472a330439a19ac5d4f70c22059f015816823694..e0dd8723047ff488e81a03ef42fdbc68
  CONFIG_HID_SUNPLUS=m
  CONFIG_HID_GREENASIA=m
 
-From bc31dbda132e79151d52eb4bf1cc394579e01636 Mon Sep 17 00:00:00 2001
+From feb8aaa3a587b0d0586da870c2e3a36bd6b94ad7 Mon Sep 17 00:00:00 2001
 From: Phil Elwell <phil@raspberrypi.org>
 Date: Wed, 19 Jul 2017 15:20:50 +0100
 Subject: [PATCH 167/199] overlays: i2c1-bcm2708: Don't overwrite i2c1 pins
@@ -136556,7 +136556,7 @@ index e303b9c61c82a28eab7b48f6b085661574d5a849..7c69047bcd88a5c900dddd08e60ad075
     };
  };
 
-From ce85845a5685a4434480ad5dfd40db9874f6420e Mon Sep 17 00:00:00 2001
+From 9bc65e4fd1f183b88b75b8f39b75dc1a67c9fcf6 Mon Sep 17 00:00:00 2001
 From: Phil Elwell <phil@raspberrypi.org>
 Date: Tue, 18 Jul 2017 15:30:48 +0100
 Subject: [PATCH 168/199] bcm2835-mmc: Prevent DMA race condition
@@ -136626,7 +136626,7 @@ index 981db05de1ff52a83550e41ab362eecf99cafa29..c4a5e992c6fb4a40b933239350ed4bfc
  
  static void bcm2835_mmc_finish_command(struct bcm2835_host *host)
 
-From 15a60a588cd4c94bdc2a64b299022a87b026492a Mon Sep 17 00:00:00 2001
+From 4e41bebdfecead7b710734c79718629edd6a9ba7 Mon Sep 17 00:00:00 2001
 From: =?UTF-8?q?Sven=20K=C3=B6hler?= <sven.koehler@gmail.com>
 Date: Mon, 7 Aug 2017 18:49:20 +0200
 Subject: [PATCH 169/199] Fix dependencies broken since driver was renamed
@@ -136649,7 +136649,7 @@ index d47cce77c0551d78fa51f50e2c8086f26c7b9e56..dc41121c101e2ac6fe000fe2ab556561
  	default 2
  	help
 
-From 654e2f24028ac2d6e77a73a721abef0370d97e0e Mon Sep 17 00:00:00 2001
+From 0ffd02d1a31a96cf40000d077a80d32cd0a35ead Mon Sep 17 00:00:00 2001
 From: Eric Anholt <eric@anholt.net>
 Date: Thu, 18 Dec 2014 16:07:15 -0800
 Subject: [PATCH 170/199] mm: Remove the PFN busy warning
@@ -136677,7 +136677,7 @@ index 1423da8dd16f5bdc83e20ddf6665b2022a9a6492..6ce930c02160d55dc4eee1e7197a5efa
  		goto done;
  	}
 
-From 8b77f5ca66868bf1818caa3fe5e82da9ed865ab4 Mon Sep 17 00:00:00 2001
+From efc0b3db0e9f0358308a9cfd121282d2d4b3057d Mon Sep 17 00:00:00 2001
 From: popcornmix <popcornmix@gmail.com>
 Date: Fri, 25 Aug 2017 19:18:13 +0100
 Subject: [PATCH 171/199] cache: export clean and invalidate
@@ -136732,7 +136732,7 @@ index de78109d002db1a5e7c94a6c1bc8bb94161d07b8..4c850aa3af2b2439fced4e130441329a
  	sub	r3, r2, #1
  	bic	r0, r0, r3
 
-From f323840a871fd84eef5874ed9c5022f7a56e9d63 Mon Sep 17 00:00:00 2001
+From d3c2586371e3d21fa37fc6a5ed62041769ceea9a Mon Sep 17 00:00:00 2001
 From: Olivier Schonken <olivier.schonken@gmail.com>
 Date: Mon, 28 Aug 2017 10:52:32 +0200
 Subject: [PATCH 172/199] Fix DTB overlay compilation for arm64 broadcom
@@ -136760,7 +136760,7 @@ index 97af2ececc52ca3aad7b84dc2fdb5c269a45bde0..3b76320112196a1fce7a0941c696fd1e
  subdir-y	:= $(dts-dirs)
  clean-files	:= *.dtb
 
-From bc2614057d17b6376b461795493a9bc4f504c0f6 Mon Sep 17 00:00:00 2001
+From f3a57e732ea6da07452519cee968db4f1bc5820f Mon Sep 17 00:00:00 2001
 From: popcornmix <popcornmix@gmail.com>
 Date: Fri, 25 Aug 2017 19:18:26 +0100
 Subject: [PATCH 173/199] vcsm: Provide new ioctl to clean/invalidate a 2D
@@ -136946,7 +136946,7 @@ index 334f36d0d697b047df2922b5f2db67f38cf76564..2de7f1f41070689c99cad3bd43d11745
  #define VMCS_SM_IOCTL_SIZE_USR_HDL\
  	_IOR(VMCS_SM_MAGIC_TYPE, VMCS_SM_CMD_SIZE_USR_HANDLE,\
 
-From d174670aa6c4cd1b1d2aba4562c1d8af40858cc5 Mon Sep 17 00:00:00 2001
+From b9111ab4c7fe798b294e9485630750431b5dd5fa Mon Sep 17 00:00:00 2001
 From: Dave Stevenson <dave.stevenson@raspberrypi.org>
 Date: Wed, 15 Feb 2017 11:16:05 +0000
 Subject: [PATCH 174/199] VCSM: Specify pointers in IPC msgs as uint32_t
@@ -137183,7 +137183,7 @@ index d49e39566d521c95a96375c556516e444d52b6a0..1afea701625157e9d9bc9570240c0b1a
  
  error:
 
-From 3236e9ea6a3af523b256026f0c78e9a5e9d1e986 Mon Sep 17 00:00:00 2001
+From 27e934896b9c0685c6d49f8d3f4fac692bcd6cb5 Mon Sep 17 00:00:00 2001
 From: Dave Stevenson <dave.stevenson@raspberrypi.org>
 Date: Fri, 19 May 2017 14:29:12 +0100
 Subject: [PATCH 175/199] vcsm: code-style: Fix comment indentation
@@ -137296,7 +137296,7 @@ index 5e279f5a95fac7227cea15941bf0570ddc2b0886..f8e555dc30074e7ff226cf34a96aa30a
  			VC_SM_ACTION_CLEAN_T *action_clean);
  
 
-From 68bbef13e2711d22165067282f7443c73f968114 Mon Sep 17 00:00:00 2001
+From 4d48640616c8d5f0f7800ea60fd427dacef89c3e Mon Sep 17 00:00:00 2001
 From: Dave Stevenson <dave.stevenson@raspberrypi.org>
 Date: Fri, 25 Aug 2017 15:58:57 +0100
 Subject: [PATCH 176/199] vcsm: Convert to loading via device tree.
@@ -137438,7 +137438,7 @@ index 1afea701625157e9d9bc9570240c0b1afb186f56..eb0d3f8a8c27863a5469d0ac224aab65
  MODULE_AUTHOR("Broadcom");
  MODULE_DESCRIPTION("VideoCore SharedMemory Driver");
 
-From 21fe405f7bab7c5c07c80ffa82458562dc10a1ce Mon Sep 17 00:00:00 2001
+From b99343baef75676dc3192f9fc71eb6a703cbb4ae Mon Sep 17 00:00:00 2001
 From: Dave Stevenson <dave.stevenson@raspberrypi.org>
 Date: Wed, 15 Feb 2017 11:17:44 +0000
 Subject: [PATCH 177/199] VCSM: New option to import a DMABUF for VPU use
@@ -138043,7 +138043,7 @@ index 2de7f1f41070689c99cad3bd43d117458549cb51..b75729d762f25aace133f7a008633b40
  
  /* ---- Function Prototypes ---------------------------------------------- */
 
-From f74c08227346d8a282e2fdc804310b24317c1ca6 Mon Sep 17 00:00:00 2001
+From eb3b64dfcae6eb6adcbbd2c9f8292faa967cc129 Mon Sep 17 00:00:00 2001
 From: Dave Stevenson <dave.stevenson@raspberrypi.org>
 Date: Fri, 1 Sep 2017 16:26:12 +0100
 Subject: [PATCH 178/199] vcsm: Remove all typedefs from vc_sm_defs.h and
@@ -138550,7 +138550,7 @@ index 520f343f3f4b828f3045fc4ff3fb0d8a68bb1f9d..e67d96d54ad82bd51393268c830a5116
  	struct vmcs_sm_ioctl_alloc ioparam = { 0 };
  	int ret;
 
-From f9e9c821229711f4590f93592825948f39b24045 Mon Sep 17 00:00:00 2001
+From e590f31b520dd4cac2556c30ae4f7cce04415894 Mon Sep 17 00:00:00 2001
 From: Dave Stevenson <dave.stevenson@raspberrypi.org>
 Date: Fri, 1 Sep 2017 16:29:53 +0100
 Subject: [PATCH 179/199] vcsm: Correct block comment style on licence headers.
@@ -138745,7 +138745,7 @@ index e67d96d54ad82bd51393268c830a51169f62b097..b121de3c2502e3d7fb6ef1c1b5e4d797
  /* ---- Include Files ----------------------------------------------------- */
  
 
-From b891a362c3e1ea487b0561b4bfe0c21d44343337 Mon Sep 17 00:00:00 2001
+From 8319293c88f09bc266aee8e0451a5e7934587903 Mon Sep 17 00:00:00 2001
 From: Dave Stevenson <dave.stevenson@raspberrypi.org>
 Date: Fri, 1 Sep 2017 16:34:13 +0100
 Subject: [PATCH 180/199] vcsm: Fix block comment formatting
@@ -138823,7 +138823,7 @@ index 110db20ef517af9589616e5892c5b48681e62966..48e721c7f2e4ac5abe376a8481e01b0b
  
  /*
 
-From 9cfc23038c5df5316a860ff911caafa0f9d407f7 Mon Sep 17 00:00:00 2001
+From e5473bf342fcd4a4e3b3fd80c057d21a41f84c98 Mon Sep 17 00:00:00 2001
 From: Dave Stevenson <dave.stevenson@raspberrypi.org>
 Date: Fri, 1 Sep 2017 16:50:29 +0100
 Subject: [PATCH 181/199] vcsm: Remove typedef of VC_VCHI_SM_HANDLE_T
@@ -139042,7 +139042,7 @@ index b121de3c2502e3d7fb6ef1c1b5e4d797d1f5d233..8c13dab0f59c959226194214d36d9b5c
  	struct dentry *dir_alloc;  /* Debug fs entries allocations. */
  	struct SM_PDE_T dir_stats; /* Debug fs entries statistics sub-tree. */
 
-From f790babcb244d493b2988b4d3528acc1232ce01d Mon Sep 17 00:00:00 2001
+From 4ca3276fb4a30f6c1f44d41faa1769cef1e3c90c Mon Sep 17 00:00:00 2001
 From: Dave Stevenson <dave.stevenson@raspberrypi.org>
 Date: Fri, 1 Sep 2017 16:55:08 +0100
 Subject: [PATCH 182/199] vcsm: "unsigned int" preferred over "unsigned" fixed.
@@ -139081,7 +139081,7 @@ index 8c13dab0f59c959226194214d36d9b5c8c6b1818..8bea643957622cb19b9daac124447fe9
  	unsigned long pfn = vc_addr & 0x3FFFFFFF;
  	pfn += mm_vc_mem_phys_addr;
 
-From a7348ba2deb173782cb1d132ef88fb7773bbfc04 Mon Sep 17 00:00:00 2001
+From 2d10ce1a39ed212bf01e9431578d970874607bdb Mon Sep 17 00:00:00 2001
 From: Dave Stevenson <dave.stevenson@raspberrypi.org>
 Date: Fri, 1 Sep 2017 16:59:49 +0100
 Subject: [PATCH 183/199] vcsm: Fix blank lines after declarations.
@@ -139161,7 +139161,7 @@ index 8bea643957622cb19b9daac124447fe90558e47c..abee526d6fbbddb8c31096cafdcd6981
  
  
 
-From 5b9dcc594c4c11855547e61b9ab1a97a85962b9a Mon Sep 17 00:00:00 2001
+From be8605f2967a6a59ae6b32a9381717240980616a Mon Sep 17 00:00:00 2001
 From: Dave Stevenson <dave.stevenson@raspberrypi.org>
 Date: Fri, 1 Sep 2017 17:01:11 +0100
 Subject: [PATCH 184/199] vcsm: Fix erroneous space in 'if' statement.
@@ -139185,7 +139185,7 @@ index abee526d6fbbddb8c31096cafdcd69814590d750..6d4729980ebf7dd7b76444dcabf3c854
  		cached &= ~0x80;
  	}
 
-From f42f0921569abb774b3d3b0afade8fc9502d7891 Mon Sep 17 00:00:00 2001
+From 520fa3d662564695842f90684b77e5de587e90b8 Mon Sep 17 00:00:00 2001
 From: Dave Stevenson <dave.stevenson@raspberrypi.org>
 Date: Fri, 1 Sep 2017 17:21:09 +0100
 Subject: [PATCH 185/199] vcsm: Fix lots of block quote formatting issues
@@ -140742,7 +140742,7 @@ index 6d4729980ebf7dd7b76444dcabf3c85477b51fd4..f93f18d3c24e43c9cf79e33f11cba9d1
  		pr_err("[%s]: invalid input\n", __func__);
  		return -EPERM;
 
-From 1425d69839100270659e2c8d634afba48d5bd57c Mon Sep 17 00:00:00 2001
+From c706af18d535efef6c572e801db4cb2e4626afe7 Mon Sep 17 00:00:00 2001
 From: Dave Stevenson <dave.stevenson@raspberrypi.org>
 Date: Fri, 1 Sep 2017 17:29:37 +0100
 Subject: [PATCH 186/199] vcsm: Fix indentation of switch/case statement.
@@ -140818,7 +140818,7 @@ index f93f18d3c24e43c9cf79e33f11cba9d1806f3124..9627a2b187130a68a15ea6fe46a72cf6
  				}
  			}
 
-From 0825e0228c00a66d6a553467ffbdab50f4fe6763 Mon Sep 17 00:00:00 2001
+From 4acacac866fa956ca26124fbc01784e9e19445d2 Mon Sep 17 00:00:00 2001
 From: Dave Stevenson <dave.stevenson@raspberrypi.org>
 Date: Fri, 1 Sep 2017 17:24:48 +0100
 Subject: [PATCH 187/199] vcsm: Fix spaces around operators.
@@ -140865,7 +140865,7 @@ index 9627a2b187130a68a15ea6fe46a72cf6cb5fe27e..2b29c1f1ad611fe5ad04d0cf7c757370
  
  					for (j = 0; j < op->block_count; ++j) {
 
-From e156456b178b2b43d6db635da7953612720e4569 Mon Sep 17 00:00:00 2001
+From 931ff674af5765891fd59828562907a4ef0a3e72 Mon Sep 17 00:00:00 2001
 From: Dave Stevenson <dave.stevenson@raspberrypi.org>
 Date: Fri, 1 Sep 2017 17:33:49 +0100
 Subject: [PATCH 188/199] vcsm: Fix use of S_IRUGO and use 0444 instead
@@ -140913,7 +140913,7 @@ index 2b29c1f1ad611fe5ad04d0cf7c757370c850a5e9..25dc958a35bac88e5ec6e0865d7cf359
  
  	/* Create the proc entry children. */
 
-From 7bd1557a90736e09b4c8ee4e2c9ef5577da1b641 Mon Sep 17 00:00:00 2001
+From fdd78a027d14bf60b26f8e89d8c8391c08b27bfc Mon Sep 17 00:00:00 2001
 From: Dave Stevenson <dave.stevenson@raspberrypi.org>
 Date: Fri, 1 Sep 2017 17:36:11 +0100
 Subject: [PATCH 189/199] vcsm: Correct "long unsigned int" to "unsigned long"
@@ -141023,7 +141023,7 @@ index 25dc958a35bac88e5ec6e0865d7cf35953d1b70b..8244b365b690f8e2d00a8fae3754ce1f
  	struct vmcs_sm_ioctl_lock_unlock ioparam;
  	int ret;
 
-From 93cfd41b8dde48c4abb4d54a27e85ee44a5544ca Mon Sep 17 00:00:00 2001
+From efa2798b15577ed3143bc36cb63f75c66e986f6b Mon Sep 17 00:00:00 2001
 From: Dave Stevenson <dave.stevenson@raspberrypi.org>
 Date: Fri, 1 Sep 2017 17:38:27 +0100
 Subject: [PATCH 190/199] vcsm: Fix "struct vm_operations_struct should
@@ -141048,7 +141048,7 @@ index 8244b365b690f8e2d00a8fae3754ce1f8bc23fbf..d8fe579a999d011d0af986a88398ac8b
  	.close = vcsm_vma_close,
  	.fault = vcsm_vma_fault,
 
-From bb96bdcc4eb7d03a61a32256471c52d137297bdb Mon Sep 17 00:00:00 2001
+From 7ade658e79c8be6151b3354f99efe3644318b26d Mon Sep 17 00:00:00 2001
 From: Dave Stevenson <dave.stevenson@raspberrypi.org>
 Date: Fri, 1 Sep 2017 17:45:34 +0100
 Subject: [PATCH 191/199] vcsm: Fix "void function return statements are not
@@ -141082,7 +141082,7 @@ index d8fe579a999d011d0af986a88398ac8b0947b7f3..ecff69dce678b5125b81ed82b74b9507
  
  /* Create support for private data tracking. */
 
-From 4e47c87c05563c652cb1510b8184833aaf48e0df Mon Sep 17 00:00:00 2001
+From fdba256e8df20dfb09579518f1eba063aab829e1 Mon Sep 17 00:00:00 2001
 From: Dave Stevenson <dave.stevenson@raspberrypi.org>
 Date: Fri, 1 Sep 2017 17:47:32 +0100
 Subject: [PATCH 192/199] vcsm: Fix "Prefer kcalloc over kzalloc with multiply"
@@ -141108,7 +141108,7 @@ index ecff69dce678b5125b81ed82b74b950720c472b0..ea82a374a5e2ad51cefcfc20ea4265c4
  					ret = -EFAULT;
  					goto out;
 
-From 8d28d3df62ba49f039a998e2eca7bbc3235864ec Mon Sep 17 00:00:00 2001
+From 90f02b6982a289ed24252d07be2918e23e8fe891 Mon Sep 17 00:00:00 2001
 From: Dave Stevenson <dave.stevenson@raspberrypi.org>
 Date: Fri, 1 Sep 2017 17:55:07 +0100
 Subject: [PATCH 193/199] vcsm: Remove VC_SM_LOCK_CACHE_MODE_T typedef.
@@ -141182,7 +141182,7 @@ index ea82a374a5e2ad51cefcfc20ea4265c436258646..b2452f3d0dfc207deed3703cb3ad4322
  	struct vmcs_sm_ioctl_lock_unlock ioparam;
  	int ret;
 
-From 7aff1a4e86c2aa8af1e5b29162ba2a78e638bcf2 Mon Sep 17 00:00:00 2001
+From d9b278599bab9340b5218c78f8183a0fc577f889 Mon Sep 17 00:00:00 2001
 From: Dave Stevenson <dave.stevenson@raspberrypi.org>
 Date: Tue, 5 Sep 2017 10:12:21 +0100
 Subject: [PATCH 194/199] vcsm: Replace SM_RESOURCE_T with sm_resource_t
@@ -141478,7 +141478,7 @@ index b2452f3d0dfc207deed3703cb3ad43221af50b46..59e1239b42ba139e29b22017a1b2a669
  	/* Validate we can work with this device. */
  	if (!sm_state || !dmabuf || !handle) {
 
-From 600dd0a90e3e54e9635d60750dfe69621c645288 Mon Sep 17 00:00:00 2001
+From ec71f864e5976f147727465843d2a46836aaed1e Mon Sep 17 00:00:00 2001
 From: Dave Stevenson <dave.stevenson@raspberrypi.org>
 Date: Tue, 5 Sep 2017 10:15:25 +0100
 Subject: [PATCH 195/199] vcsm: Replace SM_STATS_T with sm_stats_t
@@ -141524,7 +141524,7 @@ index 59e1239b42ba139e29b22017a1b2a669bec6b884..08567b018a63cb783d1e66056f64b2d8
  	uint32_t res_terminated_cnt;	      /* Forced termination counter. */
  
 
-From e81fef4ddc170835dc35a05d8015569bd3f84250 Mon Sep 17 00:00:00 2001
+From e481434fe4b5187aad8f25257fcc16fbf30b569e Mon Sep 17 00:00:00 2001
 From: Dave Stevenson <dave.stevenson@raspberrypi.org>
 Date: Tue, 5 Sep 2017 10:16:07 +0100
 Subject: [PATCH 196/199] vcsm: Replace SM_STATE_T with sm_state_t
@@ -141577,7 +141577,7 @@ index 08567b018a63cb783d1e66056f64b2d888f10315..39c64c38ce7638592eeb98583fdb2dde
  			       struct sm_mmap *map)
  {
 
-From 34628edd77ed91d466cf9e790158d13a9f37224d Mon Sep 17 00:00:00 2001
+From 7268cef4b7ded9a72301d42efc6c8449b12be89b Mon Sep 17 00:00:00 2001
 From: Dave Stevenson <dave.stevenson@raspberrypi.org>
 Date: Tue, 5 Sep 2017 10:17:18 +0100
 Subject: [PATCH 197/199] vcsm: Replace SM_PRIV_DATA_T with sm_priv_data_t
@@ -141804,7 +141804,7 @@ index 39c64c38ce7638592eeb98583fdb2ddee981a9ec..9f1ea8269385b9c2cf4f7ab0ca6ba99b
  
  	/* Validate we can work with this device. */
 
-From 690f12efc4e225040a0512c60ae14025883e18df Mon Sep 17 00:00:00 2001
+From 68735673c349b79d33822bfe91fc98e54b99f3b9 Mon Sep 17 00:00:00 2001
 From: Dave Stevenson <dave.stevenson@raspberrypi.org>
 Date: Tue, 5 Sep 2017 10:18:33 +0100
 Subject: [PATCH 198/199] vcsm: Replace SM_PDE_T with sm_pde_t
@@ -141888,7 +141888,7 @@ index 9f1ea8269385b9c2cf4f7ab0ca6ba99b3ca12b6c..160e109d780a7badda9e5474a9d38fa9
  	if (sm_pde && sm_pde->show)
  		sm_pde->show(s, v);
 
-From 30db193f6e05590ca820269fd68d4ac19016ebbc Mon Sep 17 00:00:00 2001
+From 09d3e47d84e7ac57fac2c90607e8a6dda0b82c40 Mon Sep 17 00:00:00 2001
 From: popcornmix <popcornmix@gmail.com>
 Date: Tue, 5 Sep 2017 16:24:03 +0100
 Subject: [PATCH 199/199] vcsm: Handle the clean+invalidate case directly
