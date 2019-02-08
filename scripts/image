@@ -97,14 +97,14 @@ mkdir -p $INSTALL
 for directory in etc dev proc run sys tmp usr var flash storage; do
   mkdir -p $INSTALL/$directory
 done
-ln -sf /var/media $INSTALL/media
-ln -sf /usr/lib $INSTALL/lib
-ln -sf /usr/bin $INSTALL/bin
-ln -sf /usr/sbin $INSTALL/sbin
+ln -sfn /var/media $INSTALL/media
+ln -sfn /usr/lib $INSTALL/lib
+ln -sfn /usr/bin $INSTALL/bin
+ln -sfn /usr/sbin $INSTALL/sbin
 
 if [ "$TARGET_ARCH" = "x86_64" ]; then
-  ln -s /usr/lib $INSTALL/lib64
-  ln -s /usr/lib $INSTALL/usr/lib64
+  ln -sfn /usr/lib $INSTALL/lib64
+  ln -sfn /usr/lib $INSTALL/usr/lib64
 fi
 
 echo "$TARGET_VERSION" > $INSTALL/etc/release
