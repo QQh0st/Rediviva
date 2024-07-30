@@ -11,42 +11,44 @@ diff --git a/arch/arm64/boot/dts/freescale/imx8mq-pico-pi.dts b/arch/arm64/boot/
 index 89cbec5c41b2..03734145c50e 100644
 --- a/arch/arm64/boot/dts/freescale/imx8mq-pico-pi.dts
 +++ b/arch/arm64/boot/dts/freescale/imx8mq-pico-pi.dts
-@@ -37,6 +37,16 @@ reg_usb_otg_vbus: regulator-usb-otg-vbus {
+@@ -54,6 +54,37 @@
+ 			reg = <1>;
+ 		};
  	};
- };
- 
-+&dcss {
-+	status = "okay";
 +
-+	port {
-+		dcss_out: endpoint {
-+			remote-endpoint = <&hdmi_in>;
++	hdmi_connector: connector {
++		compatible = "hdmi-connector";
++		label = "X11";
++		type = "a";
++
++		port {
++			hdmi_connector_in: endpoint {
++			};
 +		};
 +	};
 +};
 +
- &fec1 {
- 	pinctrl-names = "default";
- 	pinctrl-0 = <&pinctrl_fec1 &pinctrl_enet_3v3>;
-@@ -56,6 +66,18 @@ ethphy0: ethernet-phy@1 {
- 	};
- };
- 
-+&hdmi {
-+    compatible = "cdn,imx8mq-hdmi";
-+    lane-mapping = <0xe4>;
-+    status = "okay";
-+
-+    port {
-+        hdmi_in: endpoint {
-+            remote-endpoint = <&dcss_out>;
-+        };
-+    };
++&dcss {
++	status = "okay";
 +};
 +
++&hdmi_connector {
++	port {
++		hdmi_connector_in: endpoint {
++			remote-endpoint = <&mhdp_out>;
++		};
++	};
++};
++
++&mhdp {
++	status = "okay";
++};
++
++&mhdp_out {
++	remote-endpoint = <&hdmi_connector_in>;
+ };
+ 
  &i2c1 {
- 	clock-frequency = <100000>;
- 	pinctrl-names = "default";
 -- 
 2.29.2
 

@@ -12,37 +12,46 @@ diff --git a/arch/arm64/boot/dts/freescale/imx8mq-evk.dts b/arch/arm64/boot/dts/
 index 2418cca00bc5..71eeda6de3d7 100644
 --- a/arch/arm64/boot/dts/freescale/imx8mq-evk.dts
 +++ b/arch/arm64/boot/dts/freescale/imx8mq-evk.dts
-@@ -132,6 +132,16 @@ opp-800M {
+@@ -139,6 +139,17 @@
+ 		spdif-controller = <&spdif2>;
+ 		spdif-in;
+ 	};
++
++	hdmi_connector: connector {
++		compatible = "hdmi-connector";
++		label = "X11";
++		type = "a";
++
++		port {
++			hdmi_connector_in: endpoint {
++			};
++		};
++	};
+ };
+ 
+ &A53_0 {
+@@ -226,6 +237,26 @@
  	};
  };
  
 +&dcss {
 +	status = "okay";
++};
 +
++&hdmi_connector {
 +	port {
-+		dcss_out: endpoint {
-+			remote-endpoint = <&hdmi_in>;
++		hdmi_connector_in: endpoint {
++			remote-endpoint = <&mhdp_out>;
 +		};
 +	};
 +};
 +
- &dphy {
- 	status = "okay";
- };
-@@ -168,6 +178,18 @@ wl-reg-on-hog {
- 	};
- };
- 
-+&hdmi {
-+	compatible = "cdn,imx8mq-hdmi";
-+	lane-mapping = <0xe4>;
++&mhdp {
 +	status = "okay";
++};
 +
-+	port {
-+		hdmi_in: endpoint {
-+			remote-endpoint = <&dcss_out>;
-+		};
-+	};
++&mhdp_out {
++	remote-endpoint = <&hdmi_connector_in>;
 +};
 +
  &i2c1 {
