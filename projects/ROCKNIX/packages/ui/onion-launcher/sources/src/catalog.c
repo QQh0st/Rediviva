@@ -1,0 +1,657 @@
+#include "catalog.h"
+
+#include "util.h"
+
+#include <ctype.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <dirent.h>
+#include <sys/stat.h>
+
+void catalog_init(Catalog *catalog)
+{
+    memset(catalog, 0, sizeof(*catalog));
+}
+
+void catalog_free(Catalog *catalog)
+{
+    free(catalog->games);
+    catalog->games = NULL;
+    catalog->game_count = 0;
+    catalog->game_cap = 0;
+}
+
+static const char *bounded_strstr(const char *start, const char *end, const char *needle)
+{
+    size_t needle_len = strlen(needle);
+    const char *p;
+    if (!start || !end || start >= end || needle_len == 0)
+        return NULL;
+    for (p = start; p + needle_len <= end; p++) {
+        if (memcmp(p, needle, needle_len) == 0)
+            return p;
+    }
+    return NULL;
+}
+
+static void trim_copy(char *dst, size_t dst_len, const char *start, const char *end)
+{
+    while (start < end && isspace((unsigned char)*start))
+        start++;
+    while (end > start && isspace((unsigned char)end[-1]))
+        end--;
+    size_t len = (size_t)(end - start);
+    if (len >= dst_len)
+        len = dst_len - 1;
+    memcpy(dst, start, len);
+    dst[len] = '\0';
+}
+
+static int tag_text(const char *block, const char *end, const char *tag, char *dst, size_t dst_len)
+{
+    char open[72];
+    char close[72];
+    const char *start;
+    const char *stop;
+    snprintf(open, sizeof(open), "<%s>", tag);
+    snprintf(close, sizeof(close), "</%s>", tag);
+    start = bounded_strstr(block, end, open);
+    if (!start)
+        return 0;
+    start += strlen(open);
+    stop = bounded_strstr(start, end, close);
+    if (!stop)
+        return 0;
+    trim_copy(dst, dst_len, start, stop);
+    return dst[0] != '\0' || 1;
+}
+
+static void rewrite_rom_prefix(char *path, size_t path_len, const char *rom_prefix)
+{
+    const char *marker = "/storage/roms";
+    size_t marker_len = strlen(marker);
+    char rewritten[384];
+    if (!rom_prefix || !rom_prefix[0])
+        return;
+    if (strncmp(path, marker, marker_len) != 0)
+        return;
+    snprintf(rewritten, sizeof(rewritten), "%s%s", rom_prefix, path + marker_len);
+    str_copy(path, path_len, rewritten);
+}
+
+static void parse_default_core(const char *block, const char *end, char *emulator, size_t emulator_len,
+                               char *core, size_t core_len)
+{
+    const char *cursor = block;
+    const char *chosen = NULL;
+    const char *chosen_end = NULL;
+    int chosen_default = 0;
+
+    emulator[0] = '\0';
+    core[0] = '\0';
+
+    while ((cursor = bounded_strstr(cursor, end, "<core")) != NULL) {
+        const char *gt;
+        const char *close;
+        int is_default = 0;
+        /* <cores> contains the letters "<core" but is not a core element. */
+        if (cursor[5] != '>' && cursor[5] != ' ' && cursor[5] != '\t' && cursor[5] != '\n' && cursor[5] != '\r') {
+            cursor += 5;
+            continue;
+        }
+        gt = memchr(cursor, '>', (size_t)(end - cursor));
+        if (!gt)
+            break;
+        if (bounded_strstr(cursor, gt, "default=\"true\"") ||
+            bounded_strstr(cursor, gt, "default='true'"))
+            is_default = 1;
+        close = bounded_strstr(gt + 1, end, "</core>");
+        if (!close)
+            break;
+        if (!chosen || (is_default && !chosen_default)) {
+            chosen = gt + 1;
+            chosen_end = close;
+            chosen_default = is_default;
+        }
+        cursor = close + 7;
+        if (chosen_default)
+            break;
+    }
+
+    if (chosen && chosen_end)
+        trim_copy(core, core_len, chosen, chosen_end);
+
+    if (chosen) {
+        const char *emu = block;
+        const char *last = NULL;
+        while ((emu = bounded_strstr(emu, chosen, "<emulator")) != NULL) {
+            last = emu;
+            emu += 9;
+        }
+        if (last) {
+            const char *name = bounded_strstr(last, chosen, "name=\"");
+            if (name) {
+                const char *value = name + 6;
+                const char *stop = memchr(value, '"', (size_t)(chosen - value));
+                if (stop)
+                    trim_copy(emulator, emulator_len, value, stop);
+            }
+        }
+    }
+}
+
+static void parse_system(Catalog *catalog, const char *block, const char *end, const char *rom_prefix)
+{
+    System *system;
+    if (catalog->system_count >= CATALOG_MAX_SYSTEMS)
+        return;
+    system = &catalog->systems[catalog->system_count];
+    memset(system, 0, sizeof(*system));
+    tag_text(block, end, "name", system->name, sizeof(system->name));
+    tag_text(block, end, "fullname", system->fullname, sizeof(system->fullname));
+    tag_text(block, end, "path", system->path, sizeof(system->path));
+    tag_text(block, end, "extension", system->extensions, sizeof(system->extensions));
+    tag_text(block, end, "command", system->command, sizeof(system->command));
+    tag_text(block, end, "theme", system->theme, sizeof(system->theme));
+    if (!system->name[0] || !system->path[0])
+        return;
+    if (!system->fullname[0])
+        str_copy(system->fullname, sizeof(system->fullname), system->name);
+    if (!system->theme[0])
+        str_copy(system->theme, sizeof(system->theme), system->name);
+    parse_default_core(block, end, system->emulator, sizeof(system->emulator), system->core, sizeof(system->core));
+    if (!system->emulator[0])
+        str_copy(system->emulator, sizeof(system->emulator), "retroarch");
+    rewrite_rom_prefix(system->path, sizeof(system->path), rom_prefix);
+    catalog->system_count++;
+}
+
+int catalog_load(Catalog *catalog, const char *es_systems_path, const char *rom_prefix)
+{
+    char *xml;
+    const char *cursor;
+    catalog->system_count = 0;
+    xml = read_file(es_systems_path, NULL);
+    if (!xml)
+        return -1;
+    cursor = xml;
+    while ((cursor = strstr(cursor, "<system>")) != NULL) {
+        const char *end = strstr(cursor, "</system>");
+        if (!end)
+            break;
+        parse_system(catalog, cursor, end, rom_prefix);
+        cursor = end + 9;
+    }
+    free(xml);
+    return catalog->system_count;
+}
+
+int catalog_extension_matches(const char *extensions, const char *filename)
+{
+    char token[64];
+    const char *p = extensions;
+    if (!extensions || !filename)
+        return 0;
+    while (*p) {
+        size_t n = 0;
+        while (*p && isspace((unsigned char)*p))
+            p++;
+        if (!*p)
+            break;
+        while (*p && !isspace((unsigned char)*p) && n + 1 < sizeof(token))
+            token[n++] = *p++;
+        token[n] = '\0';
+        if (token[0] && str_ends_with_ci(filename, token))
+            return 1;
+    }
+    return 0;
+}
+
+static int shell_quote(char *dst, size_t dst_len, const char *src)
+{
+    size_t i = 0;
+    if (!dst || dst_len < 3)
+        return -1;
+    dst[i++] = '\'';
+    while (*src) {
+        if (*src == '\'') {
+            if (i + 5 >= dst_len)
+                return -1;
+            dst[i++] = '\'';
+            dst[i++] = '\\';
+            dst[i++] = '\'';
+            dst[i++] = '\'';
+            src++;
+        } else {
+            if (i + 2 >= dst_len)
+                return -1;
+            dst[i++] = *src++;
+        }
+    }
+    dst[i++] = '\'';
+    dst[i] = '\0';
+    return 0;
+}
+
+static int replace_token(char *dst, size_t dst_len, const char *src, const char *token, const char *value)
+{
+    const char *found = strstr(src, token);
+    size_t head;
+    size_t token_len;
+    size_t value_len;
+    if (!found) {
+        str_copy(dst, dst_len, src);
+        return 0;
+    }
+    head = (size_t)(found - src);
+    token_len = strlen(token);
+    value_len = strlen(value);
+    if (head + value_len + strlen(found + token_len) + 1 > dst_len)
+        return -1;
+    memcpy(dst, src, head);
+    memcpy(dst + head, value, value_len);
+    strcpy(dst + head + value_len, found + token_len);
+    return 1;
+}
+
+int catalog_build_command(const System *system, const char *rom_path, char *dst, size_t dst_len)
+{
+    char quoted[512];
+    char step[768];
+    char next[768];
+    const char *cursor;
+    if (!system || !rom_path || !dst || dst_len == 0)
+        return -1;
+    if (shell_quote(quoted, sizeof(quoted), rom_path) != 0)
+        return -1;
+    cursor = system->command[0] ? system->command
+                                 : "/usr/bin/runemu.sh %ROM% -P%SYSTEM% --core=%CORE% --emulator=%EMULATOR% --controllers=\"%CONTROLLERSCONFIG%\"";
+    str_copy(step, sizeof(step), cursor);
+    if (replace_token(next, sizeof(next), step, "%CONTROLLERSCONFIG%", "") < 0)
+        return -1;
+    if (replace_token(step, sizeof(step), next, "%ROM%", quoted) < 0)
+        return -1;
+    if (replace_token(next, sizeof(next), step, "%SYSTEM%", system->name) < 0)
+        return -1;
+    if (replace_token(step, sizeof(step), next, "%CORE%", system->core) < 0)
+        return -1;
+    if (replace_token(next, sizeof(next), step, "%EMULATOR%", system->emulator) < 0)
+        return -1;
+    if (!strstr(system->command, "%ROM%") && !strstr(next, quoted)) {
+        if (strlen(next) + strlen(quoted) + 2 >= sizeof(next))
+            return -1;
+        strcat(next, " ");
+        strcat(next, quoted);
+    }
+    str_copy(dst, dst_len, next);
+    return 0;
+}
+
+const System *catalog_find_system(const Catalog *catalog, const char *name)
+{
+    int i;
+    if (!catalog || !name)
+        return NULL;
+    for (i = 0; i < catalog->system_count; i++) {
+        if (strcmp(catalog->systems[i].name, name) == 0)
+            return &catalog->systems[i];
+    }
+    return NULL;
+}
+
+const System *catalog_system_for_path(const Catalog *catalog, const char *path)
+{
+    const System *best = NULL;
+    size_t best_len = 0;
+    int i;
+    if (!catalog || !path)
+        return NULL;
+    for (i = 0; i < catalog->system_count; i++) {
+        size_t len = strlen(catalog->systems[i].path);
+        if (len == 0 || len < best_len)
+            continue;
+        if (strncmp(path, catalog->systems[i].path, len) != 0)
+            continue;
+        if (path[len] != '\0' && path[len] != '/')
+            continue;
+        best = &catalog->systems[i];
+        best_len = len;
+    }
+    return best;
+}
+
+typedef struct IconMap {
+    const char *from;
+    const char *to;
+} IconMap;
+
+static const IconMap ICON_MAP[] = {
+    {"nes", "fc"},
+    {"famicom", "fc"},
+    {"snes", "sfc"},
+    {"sneshd", "sfc"},
+    {"megadrive", "md"},
+    {"genesis", "md"},
+    {"genesis-h", "md"},
+    {"mastersystem", "ms"},
+    {"gamegear", "gg"},
+    {"psx", "ps"},
+    {"playstation", "ps"},
+    {"pcengine", "pce"},
+    {"pcenginecd", "pcecd"},
+    {"tg16", "pce"},
+    {"tg16cd", "pcecd"},
+    {"neogeo", "neogeo"},
+    {"neogeocd", "neocd"},
+    {"ngp", "ngp"},
+    {"ngpc", "ngpc"},
+    {"wonderswan", "ws"},
+    {"wonderswancolor", "ws"},
+    {"atari2600", "atari"},
+    {"atari7800", "7800"},
+    {"atari5200", "5200"},
+    {"atari800", "atari"},
+    {"atarilynx", "lynx"},
+    {"atarist", "atarist"},
+    {"c64", "c64"},
+    {"amiga", "amiga"},
+    {"amigacd32", "amiga"},
+    {"amstradcpc", "cpc"},
+    {"fds", "fds"},
+    {"msx", "msx"},
+    {"msx2", "msx"},
+    {"colecovision", "col"},
+    {"vectrex", "vectrex"},
+    {"videopac", "ody"},
+    {"odyssey2", "ody"},
+    {"scummvm", "scummvm"},
+    {"dos", "dos"},
+    {"ports", "ports"},
+    {"arcade", "arcade"},
+    {"mame", "arcade"},
+    {"fbneo", "arcade"},
+    {"cps1", "cps1"},
+    {"cps2", "cps2"},
+    {"cps3", "cps3"},
+    {"segacd", "segacd"},
+    {"sega32x", "32X"},
+    {"saturn", "satella"},
+    {"pico8", "pico"},
+    {"tic80", "tic"},
+    {"pokemini", "poke"},
+    {"supervision", "supervision"},
+    {"megaduck", "megaduck"},
+    {"virtualboy", "vb"},
+    {"gw", "gw"},
+    {"gameandwatch", "gw"},
+    {"intellivision", "itv"},
+    {"channelf", "fairchild"},
+    {"n64", "n64"},
+    {"nds", "nds"},
+    {"gb", "gb"},
+    {"gbc", "gbc"},
+    {"gba", "gba"},
+    {"sgb", "sgb"},
+    {NULL, NULL}
+};
+
+void catalog_onion_icon(const char *theme_or_name, char *dst, size_t dst_len)
+{
+    const IconMap *item;
+    char folded[64];
+    str_tolower_copy(folded, sizeof(folded), theme_or_name ? theme_or_name : "");
+    for (item = ICON_MAP; item->from; item++) {
+        if (strcmp(folded, item->from) == 0) {
+            str_copy(dst, dst_len, item->to);
+            return;
+        }
+    }
+    str_copy(dst, dst_len, folded);
+}
+
+static int game_compare(const void *a, const void *b)
+{
+    const Game *left = a;
+    const Game *right = b;
+    if (left->is_dir != right->is_dir)
+        return right->is_dir - left->is_dir;
+    return strcasecmp(left->name, right->name);
+}
+
+static int ignored_dir(const char *name)
+{
+    static const char *skip[] = {
+        "images", "imgs", "media", "snaps", "manuals", "boxart", "thumbnails",
+        "videos", "downloaded_images", NULL
+    };
+    int i;
+    for (i = 0; skip[i]; i++) {
+        if (strcasecmp(name, skip[i]) == 0)
+            return 1;
+    }
+    return 0;
+}
+
+static void join_path(char *dst, size_t dst_len, const char *dir, const char *name)
+{
+    size_t len = strlen(dir);
+    if (len > 0 && dir[len - 1] == '/')
+        snprintf(dst, dst_len, "%s%s", dir, name);
+    else
+        snprintf(dst, dst_len, "%s/%s", dir, name);
+}
+
+static void basename_copy(char *dst, size_t dst_len, const char *path)
+{
+    const char *slash = strrchr(path, '/');
+    str_copy(dst, dst_len, slash ? slash + 1 : path);
+}
+
+typedef struct ArtName {
+    char path[384];
+    char name[192];
+    char image[384];
+} ArtName;
+
+static int load_gamelist(const char *directory, ArtName **out_items, int *out_count)
+{
+    char gamelist_path[512];
+    char *xml;
+    const char *cursor;
+    ArtName *items = NULL;
+    int count = 0;
+    int cap = 0;
+
+    *out_items = NULL;
+    *out_count = 0;
+    snprintf(gamelist_path, sizeof(gamelist_path), "%s/gamelist.xml", directory);
+    xml = read_file(gamelist_path, NULL);
+    if (!xml) {
+        snprintf(gamelist_path, sizeof(gamelist_path), "%s/miyoogamelist.xml", directory);
+        xml = read_file(gamelist_path, NULL);
+    }
+    if (!xml)
+        return 0;
+
+    cursor = xml;
+    while (cursor && *cursor) {
+        const char *plain = strstr(cursor, "<game>");
+        const char *attr = strstr(cursor, "<game ");
+        const char *end;
+        char rel_path[384];
+        char name[192];
+        char image[384];
+        char base[192];
+        if (plain && (!attr || plain <= attr))
+            cursor = plain;
+        else
+            cursor = attr;
+        if (!cursor)
+            break;
+        if (strncmp(cursor, "<gameList", 9) == 0) {
+            cursor += 9;
+            continue;
+        }
+        end = strstr(cursor, "</game>");
+        if (!end)
+            break;
+        rel_path[0] = name[0] = image[0] = '\0';
+        tag_text(cursor, end, "path", rel_path, sizeof(rel_path));
+        tag_text(cursor, end, "name", name, sizeof(name));
+        tag_text(cursor, end, "image", image, sizeof(image));
+        if (rel_path[0]) {
+            if (count == cap) {
+                cap = cap ? cap * 2 : 32;
+                ArtName *grown = realloc(items, (size_t)cap * sizeof(*items));
+                if (!grown)
+                    break;
+                items = grown;
+            }
+            basename_copy(base, sizeof(base), rel_path);
+            memset(&items[count], 0, sizeof(items[count]));
+            str_copy(items[count].path, sizeof(items[count].path), base);
+            str_copy(items[count].name, sizeof(items[count].name), name);
+            if (image[0]) {
+                if (image[0] == '/')
+                    str_copy(items[count].image, sizeof(items[count].image), image);
+                else if (strncmp(image, "./", 2) == 0)
+                    join_path(items[count].image, sizeof(items[count].image), directory, image + 2);
+                else
+                    join_path(items[count].image, sizeof(items[count].image), directory, image);
+            }
+            count++;
+        }
+        cursor = end + 7;
+    }
+    free(xml);
+    *out_items = items;
+    *out_count = count;
+    return 0;
+}
+
+static const ArtName *find_art(const ArtName *items, int count, const char *filename)
+{
+    int i;
+    for (i = 0; i < count; i++) {
+        if (strcasecmp(items[i].path, filename) == 0)
+            return &items[i];
+    }
+    return NULL;
+}
+
+static void guess_image(char *dst, size_t dst_len, const char *directory, const char *filename)
+{
+    char stem[192];
+    char candidate[512];
+    const char *dot;
+    static const char *folders[] = {"images", "Imgs", "media/box2d", "media/screenshot", "media/boxart", NULL};
+    static const char *exts[] = {".png", ".jpg", ".jpeg", NULL};
+    int f, e;
+
+    dst[0] = '\0';
+    str_copy(stem, sizeof(stem), filename);
+    dot = strrchr(stem, '.');
+    if (dot && dot != stem)
+        stem[dot - stem] = '\0';
+
+    for (f = 0; folders[f]; f++) {
+        for (e = 0; exts[e]; e++) {
+            snprintf(candidate, sizeof(candidate), "%s/%s/%s%s", directory, folders[f], stem, exts[e]);
+            if (file_exists(candidate)) {
+                str_copy(dst, dst_len, candidate);
+                return;
+            }
+        }
+    }
+}
+
+static int ensure_game_cap(Catalog *catalog)
+{
+    if (catalog->game_count < catalog->game_cap)
+        return 0;
+    int cap = catalog->game_cap ? catalog->game_cap * 2 : 64;
+    if (cap > CATALOG_MAX_GAMES)
+        cap = CATALOG_MAX_GAMES;
+    if (catalog->game_count >= cap)
+        return -1;
+    Game *grown = realloc(catalog->games, (size_t)cap * sizeof(Game));
+    if (!grown)
+        return -1;
+    catalog->games = grown;
+    catalog->game_cap = cap;
+    return 0;
+}
+
+int catalog_scan(Catalog *catalog, const System *system, const char *directory)
+{
+    DIR *dir;
+    struct dirent *entry;
+    ArtName *arts = NULL;
+    int art_count = 0;
+
+    catalog->game_count = 0;
+    if (!directory || !dir_exists(directory))
+        return 0;
+    load_gamelist(directory, &arts, &art_count);
+    dir = opendir(directory);
+    if (!dir) {
+        free(arts);
+        return -1;
+    }
+
+    while ((entry = readdir(dir)) != NULL) {
+        char full[512];
+        struct stat st;
+        Game *game;
+        if (entry->d_name[0] == '.')
+            continue;
+        join_path(full, sizeof(full), directory, entry->d_name);
+        if (stat(full, &st) != 0)
+            continue;
+        if (S_ISDIR(st.st_mode)) {
+            if (ignored_dir(entry->d_name))
+                continue;
+            if (ensure_game_cap(catalog) != 0)
+                break;
+            game = &catalog->games[catalog->game_count++];
+            memset(game, 0, sizeof(*game));
+            str_copy(game->name, sizeof(game->name), entry->d_name);
+            str_copy(game->path, sizeof(game->path), full);
+            game->is_dir = 1;
+            if (system)
+                str_copy(game->system, sizeof(game->system), system->name);
+            continue;
+        }
+        if (!S_ISREG(st.st_mode))
+            continue;
+        if (system && !catalog_extension_matches(system->extensions, entry->d_name))
+            continue;
+        if (ensure_game_cap(catalog) != 0)
+            break;
+        game = &catalog->games[catalog->game_count++];
+        memset(game, 0, sizeof(*game));
+        str_copy(game->name, sizeof(game->name), entry->d_name);
+        str_copy(game->path, sizeof(game->path), full);
+        if (system) {
+            str_copy(game->system, sizeof(game->system), system->name);
+            catalog_build_command(system, full, game->command, sizeof(game->command));
+        }
+        {
+            const ArtName *art = find_art(arts, art_count, entry->d_name);
+            if (art) {
+                if (art->name[0])
+                    str_copy(game->name, sizeof(game->name), art->name);
+                if (art->image[0] && file_exists(art->image))
+                    str_copy(game->image, sizeof(game->image), art->image);
+            }
+        }
+        if (!game->image[0])
+            guess_image(game->image, sizeof(game->image), directory, entry->d_name);
+    }
+    closedir(dir);
+    free(arts);
+    if (catalog->game_count > 1)
+        qsort(catalog->games, (size_t)catalog->game_count, sizeof(Game), game_compare);
+    return catalog->game_count;
+}

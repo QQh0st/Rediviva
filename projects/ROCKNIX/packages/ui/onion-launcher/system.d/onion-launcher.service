@@ -1,0 +1,19 @@
+[Unit]
+Description=Onion launcher
+Requires=sway.service
+After=sway.service rocknix-automount.service
+
+[Service]
+Environment=HOME=/storage
+Environment=XDG_RUNTIME_DIR=/var/run/0-runtime-dir
+Environment=SDL_VIDEODRIVER=wayland
+Environment=SDL_AUDIODRIVER=pulseaudio
+EnvironmentFile=/etc/profile
+ExecStart=/usr/bin/onion-launcher
+WorkingDirectory=/storage
+Restart=always
+RestartSec=2
+StartLimitInterval=0
+
+[Install]
+WantedBy=rocknix.target

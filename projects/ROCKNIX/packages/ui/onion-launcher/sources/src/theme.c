@@ -1,0 +1,248 @@
+#include "theme.h"
+
+#include "json.h"
+#include "util.h"
+
+#include <dirent.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static void color_set(ThemeColor *color, unsigned char r, unsigned char g, unsigned char b)
+{
+    color->r = r;
+    color->g = g;
+    color->b = b;
+    color->set = 1;
+}
+
+void theme_defaults(Theme *theme)
+{
+    memset(theme, 0, sizeof(*theme));
+    str_copy(theme->name, sizeof(theme->name), "Builtin");
+    theme->title_size = 28;
+    theme->list_size = 24;
+    theme->hint_size = 16;
+    theme->grid1x4 = 22;
+    theme->grid3x4 = 16;
+    theme->battery_size = 14;
+    theme->battery_visible = 1;
+    color_set(&theme->title_color, 255, 255, 255);
+    color_set(&theme->hint_color, 255, 255, 255);
+    color_set(&theme->list_color, 255, 255, 255);
+    color_set(&theme->grid_color, 255, 255, 255);
+    color_set(&theme->grid_selected, 255, 244, 214);
+    color_set(&theme->page_color, 255, 255, 255);
+    color_set(&theme->total_color, 180, 186, 196);
+    color_set(&theme->battery_color, 255, 255, 255);
+}
+
+int theme_parse_color(const char *text, ThemeColor *color)
+{
+    unsigned int r, g, b;
+    if (!text || text[0] != '#')
+        return -1;
+    if (strlen(text) == 7 && sscanf(text, "#%02x%02x%02x", &r, &g, &b) == 3) {
+        color_set(color, (unsigned char)r, (unsigned char)g, (unsigned char)b);
+        return 0;
+    }
+    if (strlen(text) == 4 && sscanf(text, "#%1x%1x%1x", &r, &g, &b) == 3) {
+        color_set(color, (unsigned char)(r * 17), (unsigned char)(g * 17), (unsigned char)(b * 17));
+        return 0;
+    }
+    return -1;
+}
+
+static void apply_color(const Json *object, const char *key, ThemeColor *color)
+{
+    const char *text = json_as_string(json_object_get(object, key));
+    if (text)
+        theme_parse_color(text, color);
+}
+
+static void resolve_font(const Theme *theme, const char *ref, char *dst, size_t dst_len)
+{
+    char candidate[512];
+    dst[0] = '\0';
+    if (!ref || !ref[0])
+        return;
+    if (ref[0] == '/' && file_exists(ref)) {
+        str_copy(dst, dst_len, ref);
+        return;
+    }
+    snprintf(candidate, sizeof(candidate), "%s/%s", theme->dir, ref);
+    if (file_exists(candidate)) {
+        str_copy(dst, dst_len, candidate);
+        return;
+    }
+    snprintf(candidate, sizeof(candidate), "%s/skin/%s", theme->dir, ref);
+    if (file_exists(candidate)) {
+        str_copy(dst, dst_len, candidate);
+        return;
+    }
+    str_copy(dst, dst_len, ref);
+}
+
+int theme_load(Theme *theme, const char *dir)
+{
+    char config_path[576];
+    char *text;
+    Json *root;
+    const Json *battery;
+    const Json *title;
+    const Json *hint;
+    const Json *grid;
+    const Json *list;
+    const Json *hide;
+    const char *name;
+    const char *font;
+
+    theme_defaults(theme);
+    if (!dir || !dir[0])
+        return -1;
+    str_copy(theme->dir, sizeof(theme->dir), dir);
+    snprintf(config_path, sizeof(config_path), "%s/config.json", dir);
+    text = read_file(config_path, NULL);
+    if (!text)
+        return -1;
+    root = json_parse(text);
+    free(text);
+    if (!root || root->type != JSON_OBJECT) {
+        json_free(root);
+        return -1;
+    }
+
+    name = json_as_string(json_object_get(root, "name"));
+    if (name && name[0])
+        str_copy(theme->name, sizeof(theme->name), name);
+
+    battery = json_object_get(root, "batteryPercentage");
+    if (battery && battery->type == JSON_OBJECT) {
+        theme->battery_visible = json_as_bool(json_object_get(battery, "visible"), theme->battery_visible);
+        theme->battery_size = json_as_int(json_object_get(battery, "size"), theme->battery_size);
+        apply_color(battery, "color", &theme->battery_color);
+    }
+
+    title = json_object_get(root, "title");
+    if (title && title->type == JSON_OBJECT) {
+        theme->title_size = json_as_int(json_object_get(title, "size"), theme->title_size);
+        apply_color(title, "color", &theme->title_color);
+        font = json_as_string(json_object_get(title, "font"));
+        resolve_font(theme, font, theme->title_font, sizeof(theme->title_font));
+    }
+
+    hint = json_object_get(root, "hint");
+    if (hint && hint->type == JSON_OBJECT) {
+        theme->hint_size = json_as_int(json_object_get(hint, "size"), theme->hint_size);
+        apply_color(hint, "color", &theme->hint_color);
+        font = json_as_string(json_object_get(hint, "font"));
+        resolve_font(theme, font, theme->hint_font, sizeof(theme->hint_font));
+    }
+
+    list = json_object_get(root, "list");
+    if (list && list->type == JSON_OBJECT) {
+        theme->list_size = json_as_int(json_object_get(list, "size"), theme->list_size);
+        apply_color(list, "color", &theme->list_color);
+        font = json_as_string(json_object_get(list, "font"));
+        resolve_font(theme, font, theme->list_font, sizeof(theme->list_font));
+    }
+
+    grid = json_object_get(root, "grid");
+    if (grid && grid->type == JSON_OBJECT) {
+        theme->grid1x4 = json_as_int(json_object_get(grid, "grid1x4"), theme->grid1x4);
+        theme->grid3x4 = json_as_int(json_object_get(grid, "grid3x4"), theme->grid3x4);
+        apply_color(grid, "color", &theme->grid_color);
+        apply_color(grid, "selectedcolor", &theme->grid_selected);
+        font = json_as_string(json_object_get(grid, "font"));
+        if (!theme->list_font[0])
+            resolve_font(theme, font, theme->list_font, sizeof(theme->list_font));
+    }
+
+    apply_color(json_object_get(root, "currentpage"), "color", &theme->page_color);
+    apply_color(json_object_get(root, "total"), "color", &theme->total_color);
+
+    hide = json_object_get(root, "hideLabels");
+    if (hide && hide->type == JSON_OBJECT) {
+        theme->hide_icon_labels = json_as_bool(json_object_get(hide, "icons"), 0);
+        theme->hide_hints = json_as_bool(json_object_get(hide, "hints"), 0);
+    }
+
+    if (!theme->font_file[0]) {
+        if (theme->list_font[0])
+            str_copy(theme->font_file, sizeof(theme->font_file), theme->list_font);
+        else if (theme->title_font[0])
+            str_copy(theme->font_file, sizeof(theme->font_file), theme->title_font);
+    }
+    json_free(root);
+    return 0;
+}
+
+int theme_asset(const Theme *theme, const char *name, char *dst, size_t dst_len)
+{
+    char candidate[576];
+    if (!theme || !name || !dst)
+        return 0;
+    snprintf(candidate, sizeof(candidate), "%s/skin/%s", theme->dir, name);
+    if (file_exists(candidate)) {
+        str_copy(dst, dst_len, candidate);
+        return 1;
+    }
+    snprintf(candidate, sizeof(candidate), "%s/%s", theme->dir, name);
+    if (file_exists(candidate)) {
+        str_copy(dst, dst_len, candidate);
+        return 1;
+    }
+    snprintf(candidate, sizeof(candidate), "%s/icons/%s", theme->dir, name);
+    if (file_exists(candidate)) {
+        str_copy(dst, dst_len, candidate);
+        return 1;
+    }
+    dst[0] = '\0';
+    return 0;
+}
+
+static int discover_root(const char *root, ThemeInfo *out, int max_out, int count)
+{
+    DIR *dir;
+    struct dirent *entry;
+    if (!root || !dir_exists(root))
+        return count;
+    {
+        char config[576];
+        snprintf(config, sizeof(config), "%s/config.json", root);
+        if (file_exists(config) && count < max_out) {
+            str_copy(out[count].dir, sizeof(out[count].dir), root);
+            str_copy(out[count].name, sizeof(out[count].name), root);
+            count++;
+        }
+    }
+    dir = opendir(root);
+    if (!dir)
+        return count;
+    while ((entry = readdir(dir)) != NULL && count < max_out) {
+        char child[512];
+        char config[576];
+        if (entry->d_name[0] == '.')
+            continue;
+        snprintf(child, sizeof(child), "%s/%s", root, entry->d_name);
+        if (!dir_exists(child))
+            continue;
+        snprintf(config, sizeof(config), "%s/config.json", child);
+        if (!file_exists(config))
+            continue;
+        str_copy(out[count].dir, sizeof(out[count].dir), child);
+        str_copy(out[count].name, sizeof(out[count].name), entry->d_name);
+        count++;
+    }
+    closedir(dir);
+    return count;
+}
+
+int theme_discover(const char *const *roots, int root_count, ThemeInfo *out, int max_out)
+{
+    int count = 0;
+    int i;
+    for (i = 0; i < root_count; i++)
+        count = discover_root(roots[i], out, max_out, count);
+    return count;
+}

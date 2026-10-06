@@ -1,0 +1,55 @@
+#ifndef ONION_CATALOG_H
+#define ONION_CATALOG_H
+
+#include <stddef.h>
+
+#define CATALOG_MAX_SYSTEMS 160
+#define CATALOG_MAX_GAMES 4096
+
+typedef struct System {
+    char name[64];
+    char fullname[128];
+    char path[384];
+    char extensions[256];
+    char command[512];
+    char theme[64];
+    char emulator[64];
+    char core[64];
+} System;
+
+typedef struct Game {
+    char name[192];
+    char path[384];
+    char image[384];
+    char command[768];
+    char system[64];
+    int is_dir;
+} Game;
+
+typedef struct Catalog {
+    System systems[CATALOG_MAX_SYSTEMS];
+    int system_count;
+    Game *games;
+    int game_count;
+    int game_cap;
+} Catalog;
+
+void catalog_init(Catalog *catalog);
+void catalog_free(Catalog *catalog);
+
+/* rom_prefix replaces a leading /storage/roms so tests can point at a fixture. */
+int catalog_load(Catalog *catalog, const char *es_systems_path, const char *rom_prefix);
+
+int catalog_scan(Catalog *catalog, const System *system, const char *directory);
+
+int catalog_build_command(const System *system, const char *rom_path, char *dst, size_t dst_len);
+
+const System *catalog_find_system(const Catalog *catalog, const char *name);
+const System *catalog_system_for_path(const Catalog *catalog, const char *path);
+
+/* Map a ROCKNIX theme/system id onto an Onion icons/<name>.png stem. */
+void catalog_onion_icon(const char *theme_or_name, char *dst, size_t dst_len);
+
+int catalog_extension_matches(const char *extensions, const char *filename);
+
+#endif
