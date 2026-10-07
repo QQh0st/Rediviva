@@ -31,10 +31,12 @@ void theme_defaults(Theme *theme)
     color_set(&theme->hint_color, 255, 255, 255);
     color_set(&theme->list_color, 255, 255, 255);
     color_set(&theme->grid_color, 255, 255, 255);
-    color_set(&theme->grid_selected, 255, 244, 214);
     color_set(&theme->page_color, 255, 255, 255);
     color_set(&theme->total_color, 180, 186, 196);
     color_set(&theme->battery_color, 255, 255, 255);
+    color_set(&theme->grid_selected, 255, 255, 255);
+    color_set(&theme->highlight, 122, 78, 214);
+    color_set(&theme->background, 18, 22, 32);
 }
 
 int theme_parse_color(const char *text, ThemeColor *color)
@@ -115,6 +117,14 @@ int theme_load(Theme *theme, const char *dir)
     name = json_as_string(json_object_get(root, "name"));
     if (name && name[0])
         str_copy(theme->name, sizeof(theme->name), name);
+    {
+        const char *highlight = json_as_string(json_object_get(root, "highlight"));
+        const char *background = json_as_string(json_object_get(root, "background"));
+        if (highlight)
+            theme_parse_color(highlight, &theme->highlight);
+        if (background)
+            theme_parse_color(background, &theme->background);
+    }
 
     battery = json_object_get(root, "batteryPercentage");
     if (battery && battery->type == JSON_OBJECT) {
@@ -201,6 +211,26 @@ int theme_asset(const Theme *theme, const char *name, char *dst, size_t dst_len)
     return 0;
 }
 
+static void theme_label(const char *dir, const char *fallback, char *dst, size_t dst_len)
+{
+    char config[576];
+    char *text;
+    Json *root;
+    const char *name;
+
+    str_copy(dst, dst_len, fallback ? fallback : "");
+    snprintf(config, sizeof(config), "%s/config.json", dir);
+    text = read_file(config, NULL);
+    if (!text)
+        return;
+    root = json_parse(text);
+    free(text);
+    name = json_as_string(json_object_get(root, "name"));
+    if (name && name[0])
+        str_copy(dst, dst_len, name);
+    json_free(root);
+}
+
 static int discover_root(const char *root, ThemeInfo *out, int max_out, int count)
 {
     DIR *dir;
@@ -211,8 +241,9 @@ static int discover_root(const char *root, ThemeInfo *out, int max_out, int coun
         char config[576];
         snprintf(config, sizeof(config), "%s/config.json", root);
         if (file_exists(config) && count < max_out) {
+            const char *base = strrchr(root, '/');
             str_copy(out[count].dir, sizeof(out[count].dir), root);
-            str_copy(out[count].name, sizeof(out[count].name), root);
+            theme_label(root, base && base[1] ? base + 1 : root, out[count].name, sizeof(out[count].name));
             count++;
         }
     }
@@ -231,7 +262,7 @@ static int discover_root(const char *root, ThemeInfo *out, int max_out, int coun
         if (!file_exists(config))
             continue;
         str_copy(out[count].dir, sizeof(out[count].dir), child);
-        str_copy(out[count].name, sizeof(out[count].name), entry->d_name);
+        theme_label(child, entry->d_name, out[count].name, sizeof(out[count].name));
         count++;
     }
     closedir(dir);

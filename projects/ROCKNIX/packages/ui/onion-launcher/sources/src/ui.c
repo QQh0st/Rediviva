@@ -9,7 +9,9 @@
 #include <SDL_image.h>
 #include <SDL_ttf.h>
 
+#include <ctype.h>
 #include <dirent.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -31,7 +33,8 @@ typedef enum View {
     VIEW_GAMES,
     VIEW_RECENTS,
     VIEW_FAVORITES,
-    VIEW_THEMES
+    VIEW_THEMES,
+    VIEW_SETTINGS
 } View;
 
 typedef enum ItemKind {
@@ -39,6 +42,8 @@ typedef enum ItemKind {
     KIND_FAVORITES,
     KIND_SYSTEM,
     KIND_THEMES,
+    KIND_SETTINGS,
+    KIND_POWER,
     KIND_GAME,
     KIND_INFO
 } ItemKind;
@@ -256,9 +261,16 @@ static void reset_selection(App *app)
     app->scroll = 0;
 }
 
+static int layout_grid(const App *app)
+{
+    if (app->view == VIEW_SETTINGS || app->view == VIEW_THEMES)
+        return 0;
+    return app->grid;
+}
+
 static int page_size(const App *app)
 {
-    if (app->grid)
+    if (layout_grid(app))
         return GRID_COLS * GRID_ROWS;
     return (SCREEN_H - TOP_H - BOTTOM_H) / LIST_ROW;
 }
@@ -272,7 +284,7 @@ static void ensure_visible(App *app)
         app->scroll = app->selected;
     if (app->selected >= app->scroll + page)
         app->scroll = app->selected - page + 1;
-    if (app->grid)
+    if (layout_grid(app))
         app->scroll = (app->scroll / GRID_COLS) * GRID_COLS;
 }
 
@@ -320,6 +332,7 @@ static void rebuild_home(App *app)
     if (!shown && app->catalog.system_count == 0)
         add_item(app, KIND_INFO, "No es_systems.cfg systems found", -1, NULL);
     add_item(app, KIND_THEMES, "Themes", -1, "themes");
+    add_item(app, KIND_SETTINGS, "Settings", -1, "settings");
     if (app->selected >= app->item_count)
         app->selected = app->item_count ? app->item_count - 1 : 0;
     ensure_visible(app);
@@ -433,7 +446,47 @@ static void open_themes(App *app)
     }
     if (app->item_count == 0)
         add_item(app, KIND_INFO, "Drop an Onion theme folder onto the card", -1, NULL);
+    else
+        add_item(app, KIND_INFO, "Card themes: /storage/roms/Themes", -1, NULL);
     reset_selection(app);
+}
+
+static void open_settings(App *app)
+{
+    app->view = VIEW_SETTINGS;
+    app->open_system = NULL;
+    app->open_dir[0] = '\0';
+    app->item_count = 0;
+    str_copy(app->title, sizeof(app->title), "Settings");
+    add_item(app, KIND_POWER, "Shutdown", -1, "shutdown");
+    add_item(app, KIND_POWER, "Restart", -1, "restart");
+    reset_selection(app);
+}
+
+static void request_power(const char *verb)
+{
+    pid_t pid = fork();
+    int status = 0;
+    if (pid < 0)
+        return;
+    if (pid == 0) {
+        pid_t worker = fork();
+        if (worker < 0)
+            _exit(127);
+        if (worker > 0)
+            _exit(0);
+        setsid();
+        if (verb && strcmp(verb, "reboot") == 0) {
+            execl("/usr/sbin/reboot", "reboot", (char *)NULL);
+            execlp("systemctl", "systemctl", "reboot", (char *)NULL);
+        } else {
+            execl("/usr/sbin/poweroff", "poweroff", (char *)NULL);
+            execlp("systemctl", "systemctl", "poweroff", (char *)NULL);
+        }
+        _exit(127);
+    }
+    while (waitpid(pid, &status, 0) < 0)
+        ;
 }
 
 static int load_theme_dir(App *app, const char *dir)
@@ -528,6 +581,7 @@ static int app_init(App *app, int dump_mode)
         import_onion_list(&app->favorites, "/storage/roms/favourite.json");
     catalog_load(&app->catalog, app->systems_path, app->rom_prefix[0] ? app->rom_prefix : NULL);
     load_saved_theme(app);
+    app->grid = 1;
     rebuild_home(app);
     return 0;
 }
@@ -626,11 +680,220 @@ static void icon_path_for_item(App *app, const Item *item, int selected, char *d
     }
 }
 
+static void ring(SDL_Renderer *renderer, int cx, int cy, int radius, int thick, int gap_up)
+{
+    int y;
+    int outer = radius * radius;
+    int inner_r = radius - thick;
+    int inner = inner_r > 0 ? inner_r * inner_r : 0;
+    for (y = -radius; y <= radius; y++) {
+        int x;
+        for (x = -radius; x <= radius; x++) {
+            int d = x * x + y * y;
+            if (d > outer || d < inner)
+                continue;
+            if (gap_up && y < -radius / 5 && abs(x) * 2 < -y)
+                continue;
+            SDL_RenderDrawPoint(renderer, cx + x, cy + y);
+        }
+    }
+}
+
+static void disc(SDL_Renderer *renderer, int cx, int cy, int radius)
+{
+    int y;
+    for (y = -radius; y <= radius; y++) {
+        int span = (int)(sqrt((double)radius * radius - (double)y * y) + 0.5);
+        SDL_RenderDrawLine(renderer, cx - span, cy + y, cx + span, cy + y);
+    }
+}
+
+static int inside_poly(int x, int y, const int *px, const int *py, int n)
+{
+    int inside = 0;
+    int i;
+    int j = n - 1;
+    for (i = 0; i < n; j = i++) {
+        if ((py[i] > y) != (py[j] > y)) {
+            double xcross = (double)(px[j] - px[i]) * (double)(y - py[i]) / (double)(py[j] - py[i]) + px[i];
+            if (x < xcross)
+                inside = !inside;
+        }
+    }
+    return inside;
+}
+
+static void fill_poly(SDL_Renderer *renderer, const int *px, const int *py, int n, int minx, int miny, int maxx, int maxy)
+{
+    int y;
+    int x;
+    for (y = miny; y <= maxy; y++) {
+        for (x = minx; x <= maxx; x++) {
+            if (inside_poly(x, y, px, py, n))
+                SDL_RenderDrawPoint(renderer, x, y);
+        }
+    }
+}
+
+static void star(SDL_Renderer *renderer, int cx, int cy, int outer)
+{
+    int px[10];
+    int py[10];
+    int i;
+    int inner = outer * 2 / 5;
+    for (i = 0; i < 10; i++) {
+        double ang = -1.57079632679 + i * 0.62831853071;
+        int rad = (i % 2 == 0) ? outer : inner;
+        px[i] = cx + (int)(cos(ang) * rad);
+        py[i] = cy + (int)(sin(ang) * rad);
+    }
+    fill_poly(renderer, px, py, 10, cx - outer, cy - outer, cx + outer, cy + outer);
+}
+
+static void thick_line(SDL_Renderer *renderer, int x1, int y1, int x2, int y2, int thick)
+{
+    int i;
+    for (i = -thick / 2; i <= thick / 2; i++)
+        SDL_RenderDrawLine(renderer, x1 + i, y1, x2 + i, y2);
+    for (i = -thick / 2; i <= thick / 2; i++)
+        SDL_RenderDrawLine(renderer, x1, y1 + i, x2, y2 + i);
+}
+
+static void abbreviate(const char *label, char *dst, size_t dst_len)
+{
+    char words[2];
+    int word_count = 0;
+    int fresh = 1;
+    const char *cursor;
+    if (!dst || dst_len == 0)
+        return;
+    dst[0] = '\0';
+    if (!label)
+        return;
+    for (cursor = label; *cursor && word_count < 2; cursor++) {
+        unsigned char c = (unsigned char)*cursor;
+        if (!isalnum(c)) {
+            fresh = 1;
+            continue;
+        }
+        if (fresh) {
+            words[word_count++] = (char)toupper(c);
+            fresh = 0;
+        }
+    }
+    if (word_count >= 2 && dst_len > 2) {
+        dst[0] = words[0];
+        dst[1] = words[1];
+        dst[2] = '\0';
+        return;
+    }
+    for (cursor = label; *cursor && strlen(dst) + 1 < dst_len && strlen(dst) < 2; cursor++) {
+        unsigned char c = (unsigned char)*cursor;
+        if (isalnum(c)) {
+            size_t n = strlen(dst);
+            dst[n] = (char)toupper(c);
+            dst[n + 1] = '\0';
+        }
+    }
+}
+
+static void draw_glyph(App *app, const char *stem, const char *label, SDL_Rect box)
+{
+    int cx = box.x + box.w / 2;
+    int cy = box.y + box.h / 2;
+    int side = box.w < box.h ? box.w : box.h;
+    int radius = side / 2 - 2;
+    int thick = side >= 48 ? 3 : 2;
+    if (radius < 6)
+        radius = 6;
+    SDL_SetRenderDrawColor(app->renderer, 236, 232, 255, 255);
+    if (strcmp(stem, "recent") == 0) {
+        ring(app->renderer, cx, cy, radius, thick, 0);
+        thick_line(app->renderer, cx, cy, cx, cy - radius + thick + 2, thick);
+        thick_line(app->renderer, cx, cy, cx + radius / 2, cy, thick);
+    } else if (strcmp(stem, "favorite") == 0) {
+        star(app->renderer, cx, cy + 1, radius);
+    } else if (strcmp(stem, "themes") == 0) {
+        int gap = thick + 1;
+        int cell = (radius * 2 - gap) / 2;
+        SDL_Rect tile;
+        tile.w = cell;
+        tile.h = cell;
+        tile.x = cx - gap / 2 - cell;
+        tile.y = cy - gap / 2 - cell;
+        SDL_RenderDrawRect(app->renderer, &tile);
+        tile.x = cx + gap / 2;
+        SDL_RenderDrawRect(app->renderer, &tile);
+        tile.y = cy + gap / 2;
+        SDL_RenderDrawRect(app->renderer, &tile);
+        tile.x = cx - gap / 2 - cell;
+        SDL_RenderDrawRect(app->renderer, &tile);
+    } else if (strcmp(stem, "settings") == 0) {
+        int i;
+        ring(app->renderer, cx, cy, radius * 2 / 3, thick, 0);
+        for (i = 0; i < 8; i++) {
+            double ang = i * 0.78539816339;
+            SDL_Rect tooth;
+            int reach = radius - thick;
+            tooth.w = thick + 3;
+            tooth.h = tooth.w;
+            tooth.x = cx + (int)(cos(ang) * reach) - tooth.w / 2;
+            tooth.y = cy + (int)(sin(ang) * reach) - tooth.h / 2;
+            SDL_RenderFillRect(app->renderer, &tooth);
+        }
+    } else if (strcmp(stem, "shutdown") == 0) {
+        ring(app->renderer, cx, cy, radius, thick, 1);
+        thick_line(app->renderer, cx, cy - radius - 1, cx, cy + 1, thick);
+    } else if (strcmp(stem, "restart") == 0) {
+        int px[3];
+        int py[3];
+        ring(app->renderer, cx, cy, radius, thick, 0);
+        px[0] = cx + radius - thick;
+        py[0] = cy - radius / 2;
+        px[1] = cx + radius + thick + 2;
+        py[1] = cy - radius / 5;
+        px[2] = cx + radius / 3;
+        py[2] = cy - thick;
+        fill_poly(app->renderer, px, py, 3, cx, cy - radius, cx + radius + thick + 2, cy);
+    } else if (strcmp(stem, "folder") == 0) {
+        SDL_Rect tab;
+        SDL_Rect body;
+        tab.x = cx - radius;
+        tab.y = cy - radius + 2;
+        tab.w = radius;
+        tab.h = radius / 2;
+        body.x = cx - radius;
+        body.y = cy - radius / 3;
+        body.w = radius * 2;
+        body.h = radius + radius / 3;
+        SDL_RenderDrawRect(app->renderer, &tab);
+        SDL_RenderDrawRect(app->renderer, &body);
+    } else {
+        SDL_Rect shell;
+        char abbrev[3];
+        int text_w = 0;
+        int text_h = 0;
+        shell.x = cx - radius;
+        shell.y = cy - radius + 2;
+        shell.w = radius * 2;
+        shell.h = radius * 2 - 4;
+        SDL_RenderDrawRect(app->renderer, &shell);
+        abbreviate(label && label[0] ? label : stem, abbrev, sizeof(abbrev));
+        if (abbrev[0] && app->font_small && TTF_SizeUTF8(app->font_small, abbrev, &text_w, &text_h) == 0) {
+            SDL_Color ink = {236, 232, 255, 255};
+            draw_text(app, app->font_small, abbrev, cx - text_w / 2, cy - text_h / 2, ink, shell.w - 4);
+        } else {
+            disc(app->renderer, cx, cy, thick + 1);
+        }
+    }
+}
+
 static void draw_background(App *app)
 {
     char path[576];
     SDL_Texture *texture;
-    SDL_SetRenderDrawColor(app->renderer, 18, 22, 32, 255);
+    SDL_Color bg = color_of(app->theme.background, 18, 22, 32);
+    SDL_SetRenderDrawColor(app->renderer, bg.r, bg.g, bg.b, 255);
     SDL_RenderClear(app->renderer);
     if (theme_asset(&app->theme, "background.png", path, sizeof(path))) {
         texture = cached_texture(app, path);
@@ -655,7 +918,7 @@ static void draw_list(App *app)
     struct tm *local = localtime(&now);
     const Item *selected_item = (app->item_count > 0) ? &app->items[app->selected] : NULL;
 
-    if (!app->grid && selected_item && selected_item->image[0] && app->view == VIEW_GAMES)
+    if (!layout_grid(app) && selected_item && selected_item->image[0] && app->view == VIEW_GAMES)
         art_reserve = 190;
 
     draw_background(app);
@@ -672,7 +935,7 @@ static void draw_list(App *app)
     draw_text(app, app->font, app->title, 18, 10, title, 360);
     draw_text(app, app->font_small, header_right, SCREEN_W - 140, 14, color_of(app->theme.battery_color, 255, 255, 255), 124);
 
-    if (app->grid) {
+    if (layout_grid(app)) {
         int cell_w = SCREEN_W / GRID_COLS;
         int cell_h = (SCREEN_H - TOP_H - BOTTOM_H) / GRID_ROWS;
         for (i = 0; i < page; i++) {
@@ -691,22 +954,26 @@ static void draw_list(App *app)
             cell.w = cell_w - 20;
             cell.h = cell_h - 12;
             if (index == app->selected) {
-                SDL_SetRenderDrawColor(app->renderer, 232, 168, 56, 255);
+                SDL_Color bar = color_of(app->theme.highlight, 122, 78, 214);
+                SDL_SetRenderDrawColor(app->renderer, bar.r, bar.g, bar.b, 255);
                 SDL_RenderFillRect(app->renderer, &cell);
             }
             icon_path_for_item(app, item, index == app->selected, icon, sizeof(icon));
             texture = cached_texture(app, icon);
-            if (texture) {
+            {
                 SDL_Rect dest;
                 dest.w = 64;
                 dest.h = 64;
                 dest.x = cell.x + (cell.w - dest.w) / 2;
                 dest.y = cell.y + 12;
-                SDL_RenderCopy(app->renderer, texture, NULL, &dest);
+                if (texture)
+                    SDL_RenderCopy(app->renderer, texture, NULL, &dest);
+                else if (item->icon_stem[0])
+                    draw_glyph(app, item->icon_stem, item->label, dest);
             }
             if (!app->theme.hide_icon_labels)
                 draw_text(app, app->font_small, item->label, cell.x + 8, cell.y + cell.h - 28,
-                          index == app->selected ? color_of(app->theme.grid_selected, 40, 32, 12) : color_of(app->theme.grid_color, 255, 255, 255),
+                          index == app->selected ? (SDL_Color){255, 255, 255, 255} : color_of(app->theme.grid_color, 255, 255, 255),
                           cell.w - 16);
         }
     } else {
@@ -732,24 +999,30 @@ static void draw_list(App *app)
                 if (texture)
                     SDL_RenderCopy(app->renderer, texture, NULL, &row);
             } else if (index == app->selected) {
-                SDL_SetRenderDrawColor(app->renderer, 232, 168, 56, 255);
+                SDL_Color bar = color_of(app->theme.highlight, 122, 78, 214);
+                SDL_SetRenderDrawColor(app->renderer, bar.r, bar.g, bar.b, 255);
                 SDL_RenderFillRect(app->renderer, &row);
             }
             icon_path_for_item(app, item, index == app->selected, icon, sizeof(icon));
             texture = cached_texture(app, icon);
             text_x = row.x + 14;
-            if (texture) {
+            {
                 SDL_Rect dest;
                 dest.w = 36;
                 dest.h = 36;
                 dest.x = row.x + 10;
                 dest.y = row.y + (row.h - dest.h) / 2;
-                SDL_RenderCopy(app->renderer, texture, NULL, &dest);
-                text_x = dest.x + dest.w + 12;
+                if (texture) {
+                    SDL_RenderCopy(app->renderer, texture, NULL, &dest);
+                    text_x = dest.x + dest.w + 12;
+                } else if (item->icon_stem[0]) {
+                    draw_glyph(app, item->icon_stem, item->label, dest);
+                    text_x = dest.x + dest.w + 12;
+                }
             }
             draw_text(app, app->font, item->label, text_x, row.y + 12,
                       index == app->selected && !theme_asset(&app->theme, "bg-game-item-f.png", row_bg, sizeof(row_bg))
-                          ? (SDL_Color){32, 24, 12, 255}
+                          ? (SDL_Color){255, 255, 255, 255}
                           : text,
                       row.x + row.w - text_x - 8);
         }
@@ -779,6 +1052,8 @@ static void draw_list(App *app)
             hints = "A Open    B Back    Y Favorite    Select Grid";
         else if (app->view == VIEW_THEMES)
             hints = "A Apply    B Back";
+        else if (app->view == VIEW_SETTINGS)
+            hints = "A Confirm    B Back";
         draw_text(app, app->font_small, hints, 16, SCREEN_H - 26, hint, 460);
     }
     if (app->item_count > 0)
@@ -881,6 +1156,16 @@ static void activate(App *app)
     }
     if (item->kind == KIND_THEMES && app->view == VIEW_HOME) {
         open_themes(app);
+        return;
+    }
+    if (item->kind == KIND_SETTINGS && app->view == VIEW_HOME) {
+        open_settings(app);
+        return;
+    }
+    if (item->kind == KIND_POWER) {
+        int reboot = strcmp(item->icon_stem, "restart") == 0;
+        str_copy(app->title, sizeof(app->title), reboot ? "Restarting" : "Shutting down");
+        request_power(reboot ? "reboot" : "poweroff");
         return;
     }
     if (app->view == VIEW_THEMES && item->theme_index >= 0) {
@@ -1062,13 +1347,13 @@ int ui_run(void)
                 if (key == SDLK_ESCAPE)
                     running = 0;
                 else if (key == SDLK_UP)
-                    move_selection(&app, app.grid ? -GRID_COLS : -1);
+                    move_selection(&app, layout_grid(&app) ? -GRID_COLS : -1);
                 else if (key == SDLK_DOWN)
-                    move_selection(&app, app.grid ? GRID_COLS : 1);
+                    move_selection(&app, layout_grid(&app) ? GRID_COLS : 1);
                 else if (key == SDLK_LEFT)
-                    move_selection(&app, app.grid ? -1 : -page_size(&app));
+                    move_selection(&app, layout_grid(&app) ? -1 : -page_size(&app));
                 else if (key == SDLK_RIGHT)
-                    move_selection(&app, app.grid ? 1 : page_size(&app));
+                    move_selection(&app, layout_grid(&app) ? 1 : page_size(&app));
                 else if (key == SDLK_PAGEUP)
                     move_selection(&app, -page_size(&app));
                 else if (key == SDLK_PAGEDOWN)
@@ -1086,13 +1371,13 @@ int ui_run(void)
             } else if (event.type == SDL_CONTROLLERBUTTONDOWN) {
                 SDL_GameControllerButton button = event.cbutton.button;
                 if (button == SDL_CONTROLLER_BUTTON_DPAD_UP)
-                    move_selection(&app, app.grid ? -GRID_COLS : -1);
+                    move_selection(&app, layout_grid(&app) ? -GRID_COLS : -1);
                 else if (button == SDL_CONTROLLER_BUTTON_DPAD_DOWN)
-                    move_selection(&app, app.grid ? GRID_COLS : 1);
+                    move_selection(&app, layout_grid(&app) ? GRID_COLS : 1);
                 else if (button == SDL_CONTROLLER_BUTTON_DPAD_LEFT)
-                    move_selection(&app, app.grid ? -1 : -page_size(&app));
+                    move_selection(&app, layout_grid(&app) ? -1 : -page_size(&app));
                 else if (button == SDL_CONTROLLER_BUTTON_DPAD_RIGHT)
-                    move_selection(&app, app.grid ? 1 : page_size(&app));
+                    move_selection(&app, layout_grid(&app) ? 1 : page_size(&app));
                 else if (button == SDL_CONTROLLER_BUTTON_B)
                     activate(&app);
                 else if (button == SDL_CONTROLLER_BUTTON_A)
@@ -1110,9 +1395,9 @@ int ui_run(void)
                        (event.caxis.axis == SDL_CONTROLLER_AXIS_LEFTY || event.caxis.axis == SDL_CONTROLLER_AXIS_LEFTX)) {
                 int delta = 0;
                 if (event.caxis.value > 16000)
-                    delta = event.caxis.axis == SDL_CONTROLLER_AXIS_LEFTY ? (app.grid ? GRID_COLS : 1) : 1;
+                    delta = event.caxis.axis == SDL_CONTROLLER_AXIS_LEFTY ? (layout_grid(&app) ? GRID_COLS : 1) : 1;
                 else if (event.caxis.value < -16000)
-                    delta = event.caxis.axis == SDL_CONTROLLER_AXIS_LEFTY ? (app.grid ? -GRID_COLS : -1) : -1;
+                    delta = event.caxis.axis == SDL_CONTROLLER_AXIS_LEFTY ? (layout_grid(&app) ? -GRID_COLS : -1) : -1;
                 if (delta && SDL_GetTicks() > next_repeat) {
                     move_selection(&app, delta);
                     next_repeat = SDL_GetTicks() + 180;
@@ -1162,6 +1447,8 @@ int ui_dump(const char *home_ppm, const char *roms_ppm)
             break;
         }
     }
+    app.grid = 0;
+    ensure_visible(&app);
     for (i = 0; i < app.item_count; i++) {
         if (app.items[i].image[0]) {
             app.selected = i;

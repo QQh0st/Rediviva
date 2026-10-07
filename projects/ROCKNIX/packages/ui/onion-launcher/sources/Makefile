@@ -5,7 +5,7 @@ PKG_CONFIG ?= pkg-config
 CFLAGS ?= -O2
 CFLAGS += -std=c11 -Wall -Wextra -D_GNU_SOURCE
 CPPFLAGS += $(shell $(PKG_CONFIG) --cflags sdl2 SDL2_image SDL2_ttf)
-LDLIBS += $(shell $(PKG_CONFIG) --libs sdl2 SDL2_image SDL2_ttf)
+LDLIBS += $(shell $(PKG_CONFIG) --libs sdl2 SDL2_image SDL2_ttf) -lm
 
 PREFIX ?= /usr
 DESTDIR ?=
@@ -36,8 +36,10 @@ install: onion-launcher
 	install -d $(DESTDIR)$(PREFIX)/bin
 	install -m 0755 onion-launcher $(DESTDIR)$(PREFIX)/bin
 	install -d $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/builtin
+	install -d $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/dusk
 	install -d $(DESTDIR)$(PREFIX)/share/onion-launcher/fonts
 	cp -a themes/builtin/. $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/builtin/
+	cp -a themes/dusk/. $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/dusk/
 	cp -a fonts/. $(DESTDIR)$(PREFIX)/share/onion-launcher/fonts/
 
 clean:

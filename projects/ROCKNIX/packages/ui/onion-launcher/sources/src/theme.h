@@ -34,6 +34,8 @@ typedef struct Theme {
     ThemeColor page_color;
     ThemeColor total_color;
     ThemeColor battery_color;
+    ThemeColor highlight;
+    ThemeColor background;
 } Theme;
 
 typedef struct ThemeInfo {

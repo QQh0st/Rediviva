@@ -68,8 +68,61 @@ static void test_json_and_theme(const char *dir)
     expect(theme.battery_visible == 1 && theme.battery_size == 11, "battery block");
     expect(theme.battery_color.r == 0xAA && theme.battery_color.g == 0xBB && theme.battery_color.b == 0xCC, "short color");
     expect(theme.page_color.r == 1 && theme.page_color.g == 2 && theme.page_color.b == 3, "page color");
+    expect(theme.highlight.r == 122 && theme.highlight.g == 78 && theme.highlight.b == 214, "default highlight");
+    expect(theme.background.r == 18 && theme.background.g == 22 && theme.background.b == 32, "default background");
     expect(theme_parse_color("#FFFFFF", &color) == 0 && color.r == 255, "full color");
     expect(theme_asset(&theme, "nope.png", asset, sizeof(asset)) == 0, "missing asset");
+}
+
+static void test_theme_discover(const char *root)
+{
+    char themes[512];
+    char builtin[512];
+    char pack[512];
+    char lone[512];
+    ThemeInfo found[8];
+    const char *roots[1];
+    int n;
+    int i;
+    int saw_builtin = 0;
+    int saw_pack = 0;
+
+    snprintf(themes, sizeof(themes), "%s/picker", root);
+    snprintf(builtin, sizeof(builtin), "%s/builtin", themes);
+    snprintf(pack, sizeof(pack), "%s/pack", themes);
+    snprintf(lone, sizeof(lone), "%s/lone", root);
+    mkdir(themes, 0755);
+    mkdir(builtin, 0755);
+    mkdir(pack, 0755);
+    mkdir(lone, 0755);
+    {
+        char config[512];
+        snprintf(config, sizeof(config), "%s/config.json", builtin);
+        write_text(config, "{ \"name\": \"Builtin\", \"highlight\": \"#7A4ED6\", \"background\": \"#12141C\" }\n");
+        snprintf(config, sizeof(config), "%s/config.json", pack);
+        write_text(config, "{ \"name\": \"Super Pocket\" }\n");
+        snprintf(config, sizeof(config), "%s/config.json", lone);
+        write_text(config, "{ \"name\": \"Lone Pack\" }\n");
+    }
+    roots[0] = themes;
+    n = theme_discover(roots, 1, found, 8);
+    expect(n == 2, "two child themes");
+    for (i = 0; i < n; i++) {
+        if (strcmp(found[i].name, "Builtin") == 0)
+            saw_builtin = 1;
+        if (strcmp(found[i].name, "Super Pocket") == 0)
+            saw_pack = 1;
+    }
+    expect(saw_builtin && saw_pack, "theme names come from config.json");
+    roots[0] = lone;
+    n = theme_discover(roots, 1, found, 8);
+    expect(n == 1 && strcmp(found[0].name, "Lone Pack") == 0, "root theme uses config name");
+    {
+        Theme loaded;
+        expect(theme_load(&loaded, builtin) == 0, "highlight theme loads");
+        expect(loaded.highlight.r == 0x7A && loaded.highlight.g == 0x4E && loaded.highlight.b == 0xD6, "highlight color");
+        expect(loaded.background.r == 0x12 && loaded.background.g == 0x14 && loaded.background.b == 0x1C, "background color");
+    }
 }
 
 static void test_catalog_and_lists(const char *root)
@@ -225,6 +278,7 @@ int main(void)
     }
     snprintf(theme, sizeof(theme), "%s/theme", root);
     test_json_and_theme(theme);
+    test_theme_discover(root);
     test_catalog_and_lists(root);
     if (failures) {
         fprintf(stderr, "%d failure(s)\n", failures);

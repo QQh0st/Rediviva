@@ -44,7 +44,7 @@ def main():
     def icon(r, g, b):
         def pixel(x, y):
             border = x < 4 or y < 4 or x >= 60 or y >= 60
-            return bytes((240, 208, 96) if border else (r, g, b))
+            return bytes((220, 210, 255) if border else (r, g, b))
         return pixel
 
     write_png(skin / "background.png", 640, 480, background)
@@ -53,17 +53,21 @@ def main():
     write_png(images / "Tetris.png", 160, 220, icon(64, 120, 200))
     write_png(skin / "ic-recent-n.png", 64, 64, icon(90, 140, 210))
     write_png(skin / "ic-favorite-n.png", 64, 64, icon(210, 120, 70))
+    write_png(icons / "themes.png", 64, 64, icon(122, 78, 214))
+    write_png(icons / "settings.png", 64, 64, icon(90, 96, 140))
 
     font = Path(__file__).resolve().parents[1] / "fonts" / "Exo2-Bold.ttf"
     (theme / "config.json").write_text(
         "{\n"
         '  "name": "Demo",\n'
+        '  "highlight": "#7A4ED6",\n'
+        '  "background": "#12141C",\n'
         '  "batteryPercentage": { "visible": true, "size": 14, "color": "#FFFFFF" },\n'
         f'  "title": {{ "font": "{font}", "size": 28, "color": "#FFFFFF" }},\n'
         f'  "hint": {{ "font": "{font}", "size": 16, "color": "#E6E8EE" }},\n'
         '  "currentpage": { "color": "#FFFFFF" },\n'
         '  "total": { "color": "#C5CAD3" },\n'
-        f'  "grid": {{ "font": "{font}", "grid1x4": 22, "grid3x4": 16, "color": "#FFFFFF", "selectedcolor": "#241C0C" }},\n'
+        f'  "grid": {{ "font": "{font}", "grid1x4": 22, "grid3x4": 16, "color": "#FFFFFF", "selectedcolor": "#FFFFFF" }},\n'
         f'  "list": {{ "font": "{font}", "size": 24, "color": "#FFFFFF" }}\n'
         "}\n"
     )
