@@ -3,7 +3,7 @@
 
 #include <stddef.h>
 
-#define THEME_MAX_DISCOVERED 64
+#define THEME_MAX_DISCOVERED 256
 
 typedef struct ThemeColor {
     unsigned char r, g, b;

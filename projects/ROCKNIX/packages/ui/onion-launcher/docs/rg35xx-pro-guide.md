@@ -2,13 +2,13 @@
 
 This is for the Anbernic RG35XX Pro running the ROCKNIX H700 image with the Onion-style launcher. TF1 is the OS card. The screen is 640×480.
 
-The east button (printed A) confirms. The south button (printed B) goes back. Select toggles the icon grid and the text list.
+The east button (printed A) confirms. The south button (printed B) goes back. On the home screen the d-pad moves across Recents, Favorites, Games, and Settings. Select toggles the icon grid and the text list inside a game list.
 
 ## 1. Copy ROMs onto the card
 
 Windows Explorer only shows the small boot partition labeled **ROCKNIX**. That partition holds the boot files. ROM folders are not there. Putting games on that partition does nothing useful.
 
-The library lives under a `roms` folder. On the device that path is `/storage/roms`. Each system is one folder inside it. A system stays off the home screen until its folder contains at least one game.
+The library lives under a `roms` folder. On the device that path is `/storage/roms`. Each system is one folder inside it. The home screen is four icons: Recents, Favorites, Games, and Settings. Systems such as Game Boy Color are inside Games. A system stays out of that list until its folder contains at least one game.
 
 | System | Folder | Extensions the list accepts |
 | --- | --- | --- |
@@ -61,7 +61,7 @@ Find the handheld's address in your router's client list. In File Explorer's add
 \\192.168.x.x\games-roms
 ```
 
-That share is `/storage/roms`. Copy games into the system folders, then reboot the handheld so the home screen picks them up.
+That share is `/storage/roms`. Copy games into the system folders, then open Games on the handheld. New files show up the next time that list is opened.
 
 The same login works in WinSCP or with `scp` (port 22), which Windows 11 already includes.
 
@@ -110,33 +110,38 @@ A `gamelist.xml` (or Onion's `miyoogamelist.xml`) in the same folder can supply 
 
 A scraper that writes EmulationStation `gamelist.xml` files, such as [Skraper](https://www.skraper.net/), already matches this layout. An Onion card's `Imgs` folders and `miyoogamelist.xml` files can be copied across as they are.
 
-Reboot after you add pictures so the list reads them.
+Open the system again after you add pictures so the list reads them.
 
 ## 3. Themes
 
-A theme is a **folder**, not a zip left as a zip. Onion's own Theme Switcher unpacks a zip when you apply it. This launcher does not. Unzip on the computer first.
+Themes live in **Settings**, under Shutdown and Restart. A theme is a **folder**, not a zip left as a zip. Onion's own Theme Switcher unpacks a zip when you apply it. This launcher does not. Unzip on the computer first.
 
-The folder has to contain `config.json`. Art lives in `skin/` and `icons/` next to it:
+The folder has to contain `config.json`. Art lives in `skin/` and `icons/` next to it. Fonts sitting next to `config.json` are used as they are.
 
 ```text
-roms/Themes/Super Pocket/config.json
-roms/Themes/Super Pocket/skin/background.png
-roms/Themes/Super Pocket/icons/gb.png
+games-internal/roms/Themes/Super Pocket/config.json
+games-internal/roms/Themes/Super Pocket/skin/background.png
+games-internal/roms/Themes/Super Pocket/icons/gb.png
 ```
 
-Copy that folder to either of these places:
+`Themes` and `themes` are both accepted. Copy the folder to one of these:
 
-- `roms/Themes/<name>` on the games card (the usual place)
-- `/storage/.config/onion-launcher/themes/<name>` on the STORAGE partition
+- `games-internal/roms/Themes/<name>` on the STORAGE partition (the usual place when TF2 is empty)
+- `roms/Themes/<name>` on the TF2 card
+- `/storage/.config/onion-launcher/themes/<name>`
 
-Boot, open **Themes**, highlight the name from `config.json`, and press the east button. Builtin and Dusk are already installed, so the list is never empty. Builtin is the purple list. Dusk is the same layout with a blue bar.
+The folder Dolphin shows as `STORAGE/roms` is not the folder the handheld reads. At boot, ROCKNIX covers `/storage/roms` with `games-internal/roms` (or with the TF2 card). A theme copied straight into `STORAGE/roms/Themes` sits underneath that cover, so Settings never sees it. Move those folders into `games-internal/roms/Themes`.
 
-Themes drawn for 640×480 fit this panel. That is the Miyoo Mini / Mini Plus size used by the [Onion theme repository](https://github.com/OnionUI/Themes). Download a theme from that repo, unzip it, and copy the inner folder (the one that holds `config.json`) into `roms/Themes`.
+Open **Settings**, then **Themes**, highlight the name from `config.json`, and press the east button. Builtin and Dusk are already installed, so the list is never empty. Builtin is the purple list. Dusk is the same layout with a blue bar. Applying a theme returns to Settings.
+
+Settings also lists everything in the Tools folder, under Themes. A tool that is a script runs when you press the east button. A tool that is a folder opens, and Back returns to Settings. Music Player and PICO-8 stay in Games when ROCKNIX lists them as systems.
+
+Themes drawn for 640×480 fit this panel. That is the Miyoo Mini / Mini Plus size used by the [Onion theme repository](https://github.com/OnionUI/Themes). Download a theme from that repo, unzip it, and copy the inner folder (the one that holds `config.json`) into `games-internal/roms/Themes`.
 
 Two details that change how a theme looks here:
 
-- Home icons for a few systems use Onion's names. Super Nintendo art is `icons/sfc.png`, NES is `icons/fc.png`, Mega Drive is `icons/md.png`, and PlayStation is `icons/ps.png`.
-- Many themes point their fonts at `/mnt/SDCARD/miyoo/app/`, which does not exist on this handheld. The text then uses the built-in Exo 2 font. Backgrounds, icons, and the highlight color still come from the theme.
+- System icons use Onion's names, and the match ignores capitalization. Super Nintendo art is `icons/sfc.png`, NES is `icons/fc.png`, Mega Drive is `icons/md.png`, Game Boy Color is `icons/gbc.png`, and PlayStation is `icons/ps.png`.
+- Themes that name a font under `/mnt/SDCARD/miyoo/app/` resolve it from the fonts shipped with the launcher (Exo 2, Adobe Blank, BPreplay, WenQuanYi Micro Hei). The image also links that Onion path at the bundled font folder. Helvetica Neue and Microsoft YaHei are not included. If a theme still asks for one of those, copy the file into `games-internal/roms/miyoo/app/` and it will be picked up by name.
 
 ## 4. Back up saves
 

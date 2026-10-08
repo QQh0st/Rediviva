@@ -26,11 +26,11 @@ check: onion-launcher-tests
 onion-launcher-tests: src/tests.c $(CORE_SRC)
 	$(CC) $(CFLAGS) -o $@ src/tests.c $(CORE_SRC)
 
-demo:
+demo: onion-launcher
 	python3 tests/make_demo.py demo
 	ONION_SYSTEMS=demo/es_systems.cfg ONION_ROM_PREFIX=demo ONION_STATE_DIR=demo/state \
 		ONION_SHARE=$(CURDIR) SDL_VIDEODRIVER=offscreen \
-		./onion-launcher --dump-home demo/home.ppm --dump-roms demo/roms.ppm
+		./onion-launcher --dump-home demo/home.ppm --dump-systems demo/systems.ppm --dump-roms demo/roms.ppm
 
 install: onion-launcher
 	install -d $(DESTDIR)$(PREFIX)/bin
@@ -41,6 +41,8 @@ install: onion-launcher
 	cp -a themes/builtin/. $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/builtin/
 	cp -a themes/dusk/. $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/dusk/
 	cp -a fonts/. $(DESTDIR)$(PREFIX)/share/onion-launcher/fonts/
+	install -d $(DESTDIR)/mnt/SDCARD/miyoo
+	ln -sfn $(PREFIX)/share/onion-launcher/fonts $(DESTDIR)/mnt/SDCARD/miyoo/app
 
 clean:
 	rm -f onion-launcher onion-launcher-tests

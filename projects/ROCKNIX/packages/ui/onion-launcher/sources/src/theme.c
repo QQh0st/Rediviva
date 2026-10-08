@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 static void color_set(ThemeColor *color, unsigned char r, unsigned char g, unsigned char b)
 {
@@ -62,9 +63,23 @@ static void apply_color(const Json *object, const char *key, ThemeColor *color)
         theme_parse_color(text, color);
 }
 
+static int font_candidate(const char *dir, const char *base, char *dst, size_t dst_len)
+{
+    char candidate[576];
+    if (!dir || !dir[0] || !base || !base[0])
+        return 0;
+    snprintf(candidate, sizeof(candidate), "%s/%s", dir, base);
+    if (!file_exists(candidate))
+        return 0;
+    str_copy(dst, dst_len, candidate);
+    return 1;
+}
+
 static void resolve_font(const Theme *theme, const char *ref, char *dst, size_t dst_len)
 {
-    char candidate[512];
+    char bundled[576];
+    const char *base;
+    const char *share;
     dst[0] = '\0';
     if (!ref || !ref[0])
         return;
@@ -72,16 +87,40 @@ static void resolve_font(const Theme *theme, const char *ref, char *dst, size_t 
         str_copy(dst, dst_len, ref);
         return;
     }
-    snprintf(candidate, sizeof(candidate), "%s/%s", theme->dir, ref);
-    if (file_exists(candidate)) {
-        str_copy(dst, dst_len, candidate);
+    if (font_candidate(theme->dir, ref, dst, dst_len))
         return;
+    {
+        char skin[576];
+        snprintf(skin, sizeof(skin), "%s/skin", theme->dir);
+        if (font_candidate(skin, ref, dst, dst_len))
+            return;
     }
-    snprintf(candidate, sizeof(candidate), "%s/skin/%s", theme->dir, ref);
-    if (file_exists(candidate)) {
-        str_copy(dst, dst_len, candidate);
+    base = strrchr(ref, '/');
+    base = base ? base + 1 : ref;
+    if (font_candidate(theme->dir, base, dst, dst_len))
         return;
+    {
+        char skin[576];
+        snprintf(skin, sizeof(skin), "%s/skin", theme->dir);
+        if (font_candidate(skin, base, dst, dst_len))
+            return;
     }
+    share = getenv("ONION_SHARE");
+    if (share && share[0]) {
+        snprintf(bundled, sizeof(bundled), "%s/fonts", share);
+        if (font_candidate(bundled, base, dst, dst_len))
+            return;
+    }
+    if (font_candidate("/usr/share/onion-launcher/fonts", base, dst, dst_len))
+        return;
+    if (font_candidate("/mnt/SDCARD/miyoo/app", base, dst, dst_len))
+        return;
+    if (font_candidate("/storage/roms/miyoo/app", base, dst, dst_len))
+        return;
+    if (font_candidate("/storage/games-internal/roms/miyoo/app", base, dst, dst_len))
+        return;
+    if (font_candidate("/storage/games-external/roms/miyoo/app", base, dst, dst_len))
+        return;
     str_copy(dst, dst_len, ref);
 }
 
@@ -231,6 +270,22 @@ static void theme_label(const char *dir, const char *fallback, char *dst, size_t
     json_free(root);
 }
 
+static int theme_seen(const ThemeInfo *out, int count, const char *dir)
+{
+    struct stat st;
+    int i;
+    if (stat(dir, &st) != 0)
+        return 0;
+    for (i = 0; i < count; i++) {
+        struct stat other;
+        if (strcmp(out[i].dir, dir) == 0)
+            return 1;
+        if (stat(out[i].dir, &other) == 0 && other.st_dev == st.st_dev && other.st_ino == st.st_ino)
+            return 1;
+    }
+    return 0;
+}
+
 static int discover_root(const char *root, ThemeInfo *out, int max_out, int count)
 {
     DIR *dir;
@@ -240,7 +295,7 @@ static int discover_root(const char *root, ThemeInfo *out, int max_out, int coun
     {
         char config[576];
         snprintf(config, sizeof(config), "%s/config.json", root);
-        if (file_exists(config) && count < max_out) {
+        if (file_exists(config) && count < max_out && !theme_seen(out, count, root)) {
             const char *base = strrchr(root, '/');
             str_copy(out[count].dir, sizeof(out[count].dir), root);
             theme_label(root, base && base[1] ? base + 1 : root, out[count].name, sizeof(out[count].name));
@@ -259,7 +314,7 @@ static int discover_root(const char *root, ThemeInfo *out, int max_out, int coun
         if (!dir_exists(child))
             continue;
         snprintf(config, sizeof(config), "%s/config.json", child);
-        if (!file_exists(config))
+        if (!file_exists(config) || theme_seen(out, count, child))
             continue;
         str_copy(out[count].dir, sizeof(out[count].dir), child);
         theme_label(child, entry->d_name, out[count].name, sizeof(out[count].name));

@@ -27,6 +27,7 @@
 #define LIST_ROW 52
 #define GRID_COLS 4
 #define GRID_ROWS 3
+#define UI_MAX_ITEMS 512
 
 typedef enum View {
     VIEW_HOME = 0,
@@ -34,12 +35,14 @@ typedef enum View {
     VIEW_RECENTS,
     VIEW_FAVORITES,
     VIEW_THEMES,
-    VIEW_SETTINGS
+    VIEW_SETTINGS,
+    VIEW_SYSTEMS
 } View;
 
 typedef enum ItemKind {
     KIND_RECENTS = 0,
     KIND_FAVORITES,
+    KIND_GAMES,
     KIND_SYSTEM,
     KIND_THEMES,
     KIND_SETTINGS,
@@ -71,8 +74,10 @@ typedef struct App {
     ThemeInfo themes[THEME_MAX_DISCOVERED];
     int theme_count;
     View view;
+    View back_view;
+    int home_index;
     int grid;
-    Item items[CATALOG_MAX_SYSTEMS + 8];
+    Item items[UI_MAX_ITEMS];
     int item_count;
     int selected;
     int scroll;
@@ -263,16 +268,36 @@ static void reset_selection(App *app)
 
 static int layout_grid(const App *app)
 {
-    if (app->view == VIEW_SETTINGS || app->view == VIEW_THEMES)
+    if (app->view == VIEW_SYSTEMS)
+        return 1;
+    if (app->view == VIEW_HOME || app->view == VIEW_SETTINGS || app->view == VIEW_THEMES)
         return 0;
     return app->grid;
 }
 
 static int page_size(const App *app)
 {
+    if (app->view == VIEW_HOME)
+        return 4;
     if (layout_grid(app))
         return GRID_COLS * GRID_ROWS;
     return (SCREEN_H - TOP_H - BOTTOM_H) / LIST_ROW;
+}
+
+static int step_row(const App *app, int sign)
+{
+    if (app->view == VIEW_HOME)
+        return sign;
+    if (layout_grid(app))
+        return sign * GRID_COLS;
+    return sign;
+}
+
+static int step_col(const App *app, int sign)
+{
+    if (app->view == VIEW_HOME || layout_grid(app))
+        return sign;
+    return sign * page_size(app);
 }
 
 static void ensure_visible(App *app)
@@ -304,48 +329,80 @@ static void add_item(App *app, ItemKind kind, const char *label, int system_inde
         str_copy(item->icon_stem, sizeof(item->icon_stem), icon);
 }
 
+static int is_tools_system(const System *system)
+{
+    const char *base;
+    if (!system)
+        return 0;
+    if (strcasecmp(system->name, "tools") == 0 || strcasecmp(system->fullname, "tools") == 0)
+        return 1;
+    base = strrchr(system->path, '/');
+    base = base ? base + 1 : system->path;
+    return strcasecmp(base, "tools") == 0;
+}
+
 static void rebuild_home(App *app)
+{
+    int keep = app->home_index;
+    app->view = VIEW_HOME;
+    app->back_view = VIEW_HOME;
+    app->item_count = 0;
+    app->open_system = NULL;
+    app->open_dir[0] = '\0';
+    app->title[0] = '\0';
+    add_item(app, KIND_RECENTS, "Recents", -1, "recent");
+    add_item(app, KIND_FAVORITES, "Favorites", -1, "favorite");
+    add_item(app, KIND_GAMES, "Games", -1, "games");
+    add_item(app, KIND_SETTINGS, "Settings", -1, "settings");
+    if (keep < 0 || keep >= app->item_count)
+        keep = 0;
+    app->selected = keep;
+    app->home_index = keep;
+    app->scroll = 0;
+}
+
+static void open_systems(App *app)
 {
     int i;
     int populated = 0;
     int shown = 0;
-    app->view = VIEW_HOME;
+    app->view = VIEW_SYSTEMS;
+    app->back_view = VIEW_HOME;
     app->item_count = 0;
     app->open_system = NULL;
     app->open_dir[0] = '\0';
     str_copy(app->title, sizeof(app->title), "Games");
-    add_item(app, KIND_RECENTS, "Recents", -1, "recent");
-    add_item(app, KIND_FAVORITES, "Favorites", -1, "favorite");
     for (i = 0; i < app->catalog.system_count; i++) {
+        if (is_tools_system(&app->catalog.systems[i]))
+            continue;
         if (system_has_content(&app->catalog.systems[i]))
             populated++;
     }
     for (i = 0; i < app->catalog.system_count; i++) {
         const System *system = &app->catalog.systems[i];
         char stem[64];
+        if (is_tools_system(system))
+            continue;
         if (populated && !system_has_content(system))
             continue;
         catalog_onion_icon(system->theme[0] ? system->theme : system->name, stem, sizeof(stem));
-        add_item(app, KIND_SYSTEM, system->fullname, i, stem);
+        add_item(app, KIND_SYSTEM, system->fullname[0] ? system->fullname : system->name, i, stem);
         shown++;
     }
-    if (!shown && app->catalog.system_count == 0)
-        add_item(app, KIND_INFO, "No es_systems.cfg systems found", -1, NULL);
-    add_item(app, KIND_THEMES, "Themes", -1, "themes");
-    add_item(app, KIND_SETTINGS, "Settings", -1, "settings");
-    if (app->selected >= app->item_count)
-        app->selected = app->item_count ? app->item_count - 1 : 0;
-    ensure_visible(app);
+    if (!shown)
+        add_item(app, KIND_INFO,
+                 app->catalog.system_count == 0 ? "No es_systems.cfg systems found" : "No systems with games yet",
+                 -1, NULL);
+    reset_selection(app);
 }
 
-static void fill_from_games(App *app)
+static void append_scanned_games(App *app, int mark_files)
 {
     int i;
-    app->item_count = 0;
     for (i = 0; i < app->catalog.game_count; i++) {
         Item *item;
         const Game *game = &app->catalog.games[i];
-        if (app->item_count >= (int)(sizeof(app->items) / sizeof(app->items[0])))
+        if (app->item_count >= UI_MAX_ITEMS)
             break;
         item = &app->items[app->item_count++];
         memset(item, 0, sizeof(*item));
@@ -357,7 +414,15 @@ static void fill_from_games(App *app)
         str_copy(item->image, sizeof(item->image), game->image);
         if (game->is_dir)
             str_copy(item->icon_stem, sizeof(item->icon_stem), "folder");
+        else if (mark_files)
+            str_copy(item->icon_stem, sizeof(item->icon_stem), "tool");
     }
+}
+
+static void fill_from_games(App *app)
+{
+    app->item_count = 0;
+    append_scanned_games(app, app->back_view == VIEW_SETTINGS);
     if (app->item_count == 0)
         add_item(app, KIND_INFO, "Nothing in this list yet", -1, NULL);
     if (app->selected >= app->item_count)
@@ -417,25 +482,29 @@ static void reload_systems(App *app)
 
 static void open_themes(App *app)
 {
-    int i;
-    const char *roots[4];
+    char share_themes[576];
     char user_themes[576];
+    const char *roots[10];
+    int i;
     app->view = VIEW_THEMES;
+    app->open_system = NULL;
+    app->open_dir[0] = '\0';
     str_copy(app->title, sizeof(app->title), "Themes");
+    snprintf(share_themes, sizeof(share_themes), "%s/themes", app->share_dir);
     snprintf(user_themes, sizeof(user_themes), "%s/themes", app->state_dir);
-    roots[0] = user_themes;
-    roots[1] = "/storage/roms/Themes";
-    roots[2] = "/storage/Themes";
-    roots[3] = NULL;
-    app->theme_count = 0;
-    {
-        char share_themes[576];
-        snprintf(share_themes, sizeof(share_themes), "%s/themes", app->share_dir);
-        const char *share_roots[] = {share_themes, roots[0], roots[1], roots[2]};
-        app->theme_count = theme_discover(share_roots, 4, app->themes, THEME_MAX_DISCOVERED);
-    }
+    roots[0] = share_themes;
+    roots[1] = user_themes;
+    roots[2] = "/storage/roms/Themes";
+    roots[3] = "/storage/roms/themes";
+    roots[4] = "/storage/games-internal/roms/Themes";
+    roots[5] = "/storage/games-internal/roms/themes";
+    roots[6] = "/storage/games-external/roms/Themes";
+    roots[7] = "/storage/games-external/roms/themes";
+    roots[8] = "/storage/Themes";
+    roots[9] = "/storage/themes";
+    app->theme_count = theme_discover(roots, 10, app->themes, THEME_MAX_DISCOVERED);
     app->item_count = 0;
-    for (i = 0; i < app->theme_count; i++) {
+    for (i = 0; i < app->theme_count && app->item_count < UI_MAX_ITEMS; i++) {
         Item *item = &app->items[app->item_count++];
         memset(item, 0, sizeof(*item));
         item->kind = KIND_THEMES;
@@ -445,21 +514,51 @@ static void open_themes(App *app)
         str_copy(item->label, sizeof(item->label), app->themes[i].name);
     }
     if (app->item_count == 0)
-        add_item(app, KIND_INFO, "Drop an Onion theme folder onto the card", -1, NULL);
-    else
-        add_item(app, KIND_INFO, "Card themes: /storage/roms/Themes", -1, NULL);
+        add_item(app, KIND_INFO, "Copy theme folders to games-internal/roms/Themes", -1, NULL);
     reset_selection(app);
+}
+
+static const System *find_tools(const App *app)
+{
+    int i;
+    for (i = 0; i < app->catalog.system_count; i++) {
+        if (is_tools_system(&app->catalog.systems[i]))
+            return &app->catalog.systems[i];
+    }
+    return NULL;
+}
+
+static void select_kind(App *app, ItemKind kind)
+{
+    int i;
+    for (i = 0; i < app->item_count; i++) {
+        if (app->items[i].kind == kind) {
+            app->selected = i;
+            ensure_visible(app);
+            return;
+        }
+    }
 }
 
 static void open_settings(App *app)
 {
+    const System *tools;
     app->view = VIEW_SETTINGS;
+    app->back_view = VIEW_HOME;
+    app->item_count = 0;
     app->open_system = NULL;
     app->open_dir[0] = '\0';
-    app->item_count = 0;
     str_copy(app->title, sizeof(app->title), "Settings");
     add_item(app, KIND_POWER, "Shutdown", -1, "shutdown");
     add_item(app, KIND_POWER, "Restart", -1, "restart");
+    add_item(app, KIND_THEMES, "Themes", -1, "themes");
+    tools = find_tools(app);
+    if (tools) {
+        catalog_scan(&app->catalog, tools, tools->path);
+        app->open_system = tools;
+        str_copy(app->open_dir, sizeof(app->open_dir), tools->path);
+        append_scanned_games(app, 1);
+    }
     reset_selection(app);
 }
 
@@ -551,6 +650,19 @@ static void import_onion_list(GameList *list, const char *onion_path)
     memcpy(list->entries, imported.entries, (size_t)list->count * sizeof(ListEntry));
 }
 
+static void ensure_miyoo_font_link(const App *app)
+{
+    char target[576];
+    struct stat st;
+    snprintf(target, sizeof(target), "%s/fonts", app->share_dir);
+    if (!dir_exists(target))
+        str_copy(target, sizeof(target), "/usr/share/onion-launcher/fonts");
+    if (lstat("/mnt/SDCARD/miyoo/app", &st) == 0)
+        return;
+    mkdir_p("/mnt/SDCARD/miyoo");
+    symlink(target, "/mnt/SDCARD/miyoo/app");
+}
+
 static int app_init(App *app, int dump_mode)
 {
     char recent_path[576];
@@ -561,6 +673,7 @@ static int app_init(App *app, int dump_mode)
     theme_defaults(&app->theme);
     env_copy(app->state_dir, sizeof(app->state_dir), "ONION_STATE_DIR", "/storage/.config/onion-launcher");
     env_copy(app->share_dir, sizeof(app->share_dir), "ONION_SHARE", "/usr/share/onion-launcher");
+    ensure_miyoo_font_link(app);
     env_copy(app->systems_path, sizeof(app->systems_path), "ONION_SYSTEMS", "/storage/.config/emulationstation/es_systems.cfg");
     env_copy(app->rom_prefix, sizeof(app->rom_prefix), "ONION_ROM_PREFIX", "");
     if (!file_exists(app->systems_path)) {
@@ -657,6 +770,38 @@ static int battery_percent(void)
     return -1;
 }
 
+static int find_file_ci(const char *dir, const char *name, char *dst, size_t dst_len)
+{
+    DIR *folder;
+    struct dirent *entry;
+    if (!dir || !name || !name[0] || !dir_exists(dir))
+        return 0;
+    folder = opendir(dir);
+    if (!folder)
+        return 0;
+    while ((entry = readdir(folder)) != NULL) {
+        if (strcasecmp(entry->d_name, name) != 0)
+            continue;
+        snprintf(dst, dst_len, "%s/%s", dir, entry->d_name);
+        closedir(folder);
+        return file_exists(dst);
+    }
+    closedir(folder);
+    return 0;
+}
+
+static int icon_file_ci(const App *app, const char *filename, char *dst, size_t dst_len)
+{
+    char dir[576];
+    snprintf(dir, sizeof(dir), "%s/icons", app->theme.dir);
+    if (find_file_ci(dir, filename, dst, dst_len))
+        return 1;
+    snprintf(dir, sizeof(dir), "%s/skin", app->theme.dir);
+    if (find_file_ci(dir, filename, dst, dst_len))
+        return 1;
+    return find_file_ci(app->theme.dir, filename, dst, dst_len);
+}
+
 static void icon_path_for_item(App *app, const Item *item, int selected, char *dst, size_t dst_len)
 {
     char name[96];
@@ -674,8 +819,11 @@ static void icon_path_for_item(App *app, const Item *item, int selected, char *d
     else {
         snprintf(name, sizeof(name), "icons/%s.png", item->icon_stem);
         if (!theme_asset(&app->theme, name, dst, dst_len)) {
-            snprintf(name, sizeof(name), "icons/%s.png", item->label);
-            theme_asset(&app->theme, name, dst, dst_len);
+            snprintf(name, sizeof(name), "%s.png", item->icon_stem);
+            if (!icon_file_ci(app, name, dst, dst_len)) {
+                snprintf(name, sizeof(name), "icons/%s.png", item->label);
+                theme_asset(&app->theme, name, dst, dst_len);
+            }
         }
     }
 }
@@ -868,6 +1016,25 @@ static void draw_glyph(App *app, const char *stem, const char *label, SDL_Rect b
         body.h = radius + radius / 3;
         SDL_RenderDrawRect(app->renderer, &tab);
         SDL_RenderDrawRect(app->renderer, &body);
+    } else if (strcmp(stem, "games") == 0) {
+        SDL_Rect body;
+        SDL_Rect screen;
+        body.x = cx - radius;
+        body.y = cy - radius;
+        body.w = radius * 2;
+        body.h = radius * 2;
+        screen.x = body.x + thick + 2;
+        screen.y = body.y + thick + 2;
+        screen.w = body.w - (thick + 2) * 2;
+        screen.h = body.h / 2;
+        SDL_RenderDrawRect(app->renderer, &body);
+        SDL_RenderDrawRect(app->renderer, &screen);
+        disc(app->renderer, cx - radius / 2, cy + radius / 3, thick + 1);
+        disc(app->renderer, cx + radius / 3, cy + radius / 3, thick);
+    } else if (strcmp(stem, "tool") == 0) {
+        thick_line(app->renderer, cx - radius + 2, cy + radius - 2, cx + radius - 2, cy - radius + 2, thick);
+        disc(app->renderer, cx - radius / 2, cy + radius / 2, thick + 2);
+        disc(app->renderer, cx + radius / 2, cy - radius / 2, thick + 2);
     } else {
         SDL_Rect shell;
         char abbrev[3];
@@ -935,7 +1102,52 @@ static void draw_list(App *app)
     draw_text(app, app->font, app->title, 18, 10, title, 360);
     draw_text(app, app->font_small, header_right, SCREEN_W - 140, 14, color_of(app->theme.battery_color, 255, 255, 255), 124);
 
-    if (layout_grid(app)) {
+    if (app->view == VIEW_HOME) {
+        int cell_w = SCREEN_W / 4;
+        int cell_h = SCREEN_H - TOP_H - BOTTOM_H;
+        int shown = app->item_count < 4 ? app->item_count : 4;
+        for (i = 0; i < shown; i++) {
+            SDL_Rect cell;
+            SDL_Rect dest;
+            const Item *item = &app->items[i];
+            char icon[576];
+            SDL_Texture *texture;
+            int block_h = 96 + 28;
+            int top;
+            cell.x = i * cell_w + 6;
+            cell.y = TOP_H + 6;
+            cell.w = cell_w - 12;
+            cell.h = cell_h - 12;
+            if (i == app->selected) {
+                SDL_Color bar = color_of(app->theme.highlight, 122, 78, 214);
+                SDL_SetRenderDrawColor(app->renderer, bar.r, bar.g, bar.b, 255);
+                SDL_RenderFillRect(app->renderer, &cell);
+            }
+            top = cell.y + (cell.h - block_h) / 2;
+            dest.w = 96;
+            dest.h = 96;
+            dest.x = cell.x + (cell.w - dest.w) / 2;
+            dest.y = top;
+            icon_path_for_item(app, item, i == app->selected, icon, sizeof(icon));
+            texture = cached_texture(app, icon);
+            if (texture)
+                SDL_RenderCopy(app->renderer, texture, NULL, &dest);
+            else if (item->icon_stem[0])
+                draw_glyph(app, item->icon_stem, item->label, dest);
+            if (!app->theme.hide_icon_labels) {
+                int text_w = 0;
+                int text_h = 0;
+                int text_x = cell.x + 8;
+                SDL_Color ink = i == app->selected ? (SDL_Color){255, 255, 255, 255} : color_of(app->theme.grid_color, 255, 255, 255);
+                if (app->font_small && TTF_SizeUTF8(app->font_small, item->label, &text_w, &text_h) == 0) {
+                    text_x = cell.x + (cell.w - text_w) / 2;
+                    if (text_x < cell.x + 4)
+                        text_x = cell.x + 4;
+                }
+                draw_text(app, app->font_small, item->label, text_x, top + 100, ink, cell.w - 8);
+            }
+        }
+    } else if (layout_grid(app)) {
         int cell_w = SCREEN_W / GRID_COLS;
         int cell_h = (SCREEN_H - TOP_H - BOTTOM_H) / GRID_ROWS;
         for (i = 0; i < page; i++) {
@@ -1047,13 +1259,13 @@ static void draw_list(App *app)
     }
 
     if (!app->theme.hide_hints) {
-        const char *hints = "A Open    B Back    Select Grid";
-        if (app->view == VIEW_GAMES || app->view == VIEW_RECENTS || app->view == VIEW_FAVORITES)
+        const char *hints = "A Open    B Back";
+        if (app->view == VIEW_HOME)
+            hints = "A Open";
+        else if (app->view == VIEW_GAMES || app->view == VIEW_RECENTS || app->view == VIEW_FAVORITES)
             hints = "A Open    B Back    Y Favorite    Select Grid";
         else if (app->view == VIEW_THEMES)
             hints = "A Apply    B Back";
-        else if (app->view == VIEW_SETTINGS)
-            hints = "A Confirm    B Back";
         draw_text(app, app->font_small, hints, 16, SCREEN_H - 26, hint, 460);
     }
     if (app->item_count > 0)
@@ -1080,7 +1292,7 @@ static int current_game(const App *app, Game *out, ListEntry *saved)
     item = &app->items[app->selected];
     if (item->kind != KIND_GAME || item->game_index < 0)
         return 0;
-    if (app->view == VIEW_GAMES) {
+    if (app->view == VIEW_GAMES || app->view == VIEW_SETTINGS) {
         if (item->game_index >= app->catalog.game_count)
             return 0;
         if (out)
@@ -1144,6 +1356,12 @@ static void activate(App *app)
     item = &app->items[app->selected];
     if (item->kind == KIND_INFO)
         return;
+    if (app->view == VIEW_HOME)
+        app->home_index = app->selected;
+    if (item->kind == KIND_GAMES) {
+        open_systems(app);
+        return;
+    }
     if (item->kind == KIND_RECENTS) {
         reload_systems(app);
         open_saved_list(app, VIEW_RECENTS, &app->recents, "Recents");
@@ -1154,7 +1372,7 @@ static void activate(App *app)
         open_saved_list(app, VIEW_FAVORITES, &app->favorites, "Favorites");
         return;
     }
-    if (item->kind == KIND_THEMES && app->view == VIEW_HOME) {
+    if (item->kind == KIND_THEMES && (app->view == VIEW_HOME || app->view == VIEW_SETTINGS)) {
         open_themes(app);
         return;
     }
@@ -1170,11 +1388,14 @@ static void activate(App *app)
     }
     if (app->view == VIEW_THEMES && item->theme_index >= 0) {
         apply_theme_index(app, item->theme_index);
-        rebuild_home(app);
+        open_settings(app);
+        select_kind(app, KIND_THEMES);
         return;
     }
     if (item->kind == KIND_SYSTEM && item->system_index >= 0) {
         const System *system = &app->catalog.systems[item->system_index];
+        app->back_view = VIEW_SYSTEMS;
+        app->grid = 0;
         open_directory(app, system, system->path, system->fullname);
         return;
     }
@@ -1184,6 +1405,8 @@ static void activate(App *app)
         if (!current_game(app, &game, &entry))
             return;
         if (game.is_dir) {
+            if (app->view == VIEW_SETTINGS)
+                app->back_view = VIEW_SETTINGS;
             open_directory(app, app->open_system, game.path, game.name);
             return;
         }
@@ -1209,13 +1432,36 @@ static void go_back(App *app)
                 const char *title = strcmp(parent, app->open_system->path) == 0
                                         ? app->open_system->fullname
                                         : (base ? base + 1 : parent);
+                if (strcmp(parent, app->open_system->path) == 0 && app->back_view == VIEW_SETTINGS) {
+                    open_settings(app);
+                    return;
+                }
                 open_directory(app, app->open_system, parent, title);
                 return;
             }
         }
     }
+    if (app->view == VIEW_THEMES || (app->view == VIEW_GAMES && app->back_view == VIEW_SETTINGS)) {
+        int themes = app->view == VIEW_THEMES;
+        open_settings(app);
+        if (themes)
+            select_kind(app, KIND_THEMES);
+        return;
+    }
+    if (app->view == VIEW_GAMES) {
+        open_systems(app);
+        return;
+    }
     reload_systems(app);
     rebuild_home(app);
+}
+
+static void toggle_grid(App *app)
+{
+    if (app->view != VIEW_GAMES && app->view != VIEW_RECENTS && app->view != VIEW_FAVORITES)
+        return;
+    app->grid = !app->grid;
+    ensure_visible(app);
 }
 
 static void toggle_favorite(App *app)
@@ -1347,13 +1593,13 @@ int ui_run(void)
                 if (key == SDLK_ESCAPE)
                     running = 0;
                 else if (key == SDLK_UP)
-                    move_selection(&app, layout_grid(&app) ? -GRID_COLS : -1);
+                    move_selection(&app, step_row(&app, -1));
                 else if (key == SDLK_DOWN)
-                    move_selection(&app, layout_grid(&app) ? GRID_COLS : 1);
+                    move_selection(&app, step_row(&app, 1));
                 else if (key == SDLK_LEFT)
-                    move_selection(&app, layout_grid(&app) ? -1 : -page_size(&app));
+                    move_selection(&app, step_col(&app, -1));
                 else if (key == SDLK_RIGHT)
-                    move_selection(&app, layout_grid(&app) ? 1 : page_size(&app));
+                    move_selection(&app, step_col(&app, 1));
                 else if (key == SDLK_PAGEUP)
                     move_selection(&app, -page_size(&app));
                 else if (key == SDLK_PAGEDOWN)
@@ -1364,30 +1610,27 @@ int ui_run(void)
                     go_back(&app);
                 else if (key == SDLK_y)
                     toggle_favorite(&app);
-                else if (key == SDLK_g || key == SDLK_TAB) {
-                    app.grid = !app.grid;
-                    ensure_visible(&app);
-                }
+                else if (key == SDLK_g || key == SDLK_TAB)
+                    toggle_grid(&app);
             } else if (event.type == SDL_CONTROLLERBUTTONDOWN) {
                 SDL_GameControllerButton button = event.cbutton.button;
                 if (button == SDL_CONTROLLER_BUTTON_DPAD_UP)
-                    move_selection(&app, layout_grid(&app) ? -GRID_COLS : -1);
+                    move_selection(&app, step_row(&app, -1));
                 else if (button == SDL_CONTROLLER_BUTTON_DPAD_DOWN)
-                    move_selection(&app, layout_grid(&app) ? GRID_COLS : 1);
+                    move_selection(&app, step_row(&app, 1));
                 else if (button == SDL_CONTROLLER_BUTTON_DPAD_LEFT)
-                    move_selection(&app, layout_grid(&app) ? -1 : -page_size(&app));
+                    move_selection(&app, step_col(&app, -1));
                 else if (button == SDL_CONTROLLER_BUTTON_DPAD_RIGHT)
-                    move_selection(&app, layout_grid(&app) ? 1 : page_size(&app));
+                    move_selection(&app, step_col(&app, 1));
                 else if (button == SDL_CONTROLLER_BUTTON_B)
                     activate(&app);
                 else if (button == SDL_CONTROLLER_BUTTON_A)
                     go_back(&app);
                 else if (button == SDL_CONTROLLER_BUTTON_X)
                     toggle_favorite(&app);
-                else if (button == SDL_CONTROLLER_BUTTON_BACK || button == SDL_CONTROLLER_BUTTON_Y) {
-                    app.grid = !app.grid;
-                    ensure_visible(&app);
-                } else if (button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER)
+                else if (button == SDL_CONTROLLER_BUTTON_BACK || button == SDL_CONTROLLER_BUTTON_Y)
+                    toggle_grid(&app);
+                else if (button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER)
                     move_selection(&app, -page_size(&app));
                 else if (button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER)
                     move_selection(&app, page_size(&app));
@@ -1395,9 +1638,9 @@ int ui_run(void)
                        (event.caxis.axis == SDL_CONTROLLER_AXIS_LEFTY || event.caxis.axis == SDL_CONTROLLER_AXIS_LEFTX)) {
                 int delta = 0;
                 if (event.caxis.value > 16000)
-                    delta = event.caxis.axis == SDL_CONTROLLER_AXIS_LEFTY ? (layout_grid(&app) ? GRID_COLS : 1) : 1;
+                    delta = event.caxis.axis == SDL_CONTROLLER_AXIS_LEFTY ? step_row(&app, 1) : 1;
                 else if (event.caxis.value < -16000)
-                    delta = event.caxis.axis == SDL_CONTROLLER_AXIS_LEFTY ? (layout_grid(&app) ? -GRID_COLS : -1) : -1;
+                    delta = event.caxis.axis == SDL_CONTROLLER_AXIS_LEFTY ? step_row(&app, -1) : -1;
                 if (delta && SDL_GetTicks() > next_repeat) {
                     move_selection(&app, delta);
                     next_repeat = SDL_GetTicks() + 180;
@@ -1423,7 +1666,7 @@ int ui_run(void)
     return 0;
 }
 
-int ui_dump(const char *home_ppm, const char *roms_ppm)
+int ui_dump(const char *home_ppm, const char *systems_ppm, const char *roms_ppm)
 {
     App app;
     int i;
@@ -1439,6 +1682,17 @@ int ui_dump(const char *home_ppm, const char *roms_ppm)
     draw_list(&app);
     SDL_RenderPresent(app.renderer);
     if (home_ppm && save_ppm(app.renderer, home_ppm) != 0)
+        rc = 1;
+    for (i = 0; i < app.item_count; i++) {
+        if (app.items[i].kind == KIND_GAMES) {
+            app.selected = i;
+            activate(&app);
+            break;
+        }
+    }
+    draw_list(&app);
+    SDL_RenderPresent(app.renderer);
+    if (systems_ppm && save_ppm(app.renderer, systems_ppm) != 0)
         rc = 1;
     for (i = 0; i < app.item_count; i++) {
         if (app.items[i].kind == KIND_SYSTEM) {

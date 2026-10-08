@@ -114,6 +114,13 @@ static void test_theme_discover(const char *root)
             saw_pack = 1;
     }
     expect(saw_builtin && saw_pack, "theme names come from config.json");
+    {
+        const char *both[2];
+        both[0] = themes;
+        both[1] = themes;
+        n = theme_discover(both, 2, found, 8);
+        expect(n == 2, "the same theme folder is listed once");
+    }
     roots[0] = lone;
     n = theme_discover(roots, 1, found, 8);
     expect(n == 1 && strcmp(found[0].name, "Lone Pack") == 0, "root theme uses config name");

@@ -134,6 +134,18 @@ def restart(x, y, color):
     return None
 
 
+def games(x, y, color):
+    if 22 <= x <= 106 and 16 <= y <= 112 and min(x - 22, y - 16, 106 - x, 112 - y) <= 6:
+        return color
+    if 34 <= x <= 94 and 28 <= y <= 66 and min(x - 34, y - 28, 94 - x, 66 - y) <= 5:
+        return color
+    if on_segment(x, y, 38, 90, 62, 90, 6) or on_segment(x, y, 50, 78, 50, 102, 6):
+        return color
+    if in_disc(x, y, 82, 84, 5) or in_disc(x, y, 94, 96, 5):
+        return color
+    return None
+
+
 def folder(x, y, color):
     if 22 <= x <= 58 and 34 <= y <= 48 and min(x - 22, y - 34, 58 - x, 48 - y) <= 6:
         return color
@@ -173,6 +185,7 @@ def main():
         skin / "ic-favorite-n.png": (favorite, LAVENDER),
         skin / "ic-favorite-f.png": (favorite, WHITE),
         skin / "icon-folder.png": (folder, WHITE),
+        icons / "games.png": (games, WHITE),
         icons / "themes.png": (themes, WHITE),
         icons / "settings.png": (settings, WHITE),
         icons / "shutdown.png": (shutdown, WHITE),
