@@ -18,6 +18,7 @@ typedef struct Theme {
     char list_font[512];
     char hint_font[512];
     char grid_font[512];
+    char battery_font[512];
     int title_size;
     int list_size;
     int hint_size;
@@ -27,7 +28,7 @@ typedef struct Theme {
     int battery_visible;
     int battery_offset_x;
     int battery_offset_y;
-    int battery_align_right;
+    int battery_align;
     int hide_icon_labels;
     int hide_hints;
     ThemeColor title_color;
@@ -41,6 +42,11 @@ typedef struct Theme {
     ThemeColor highlight;
     ThemeColor background;
 } Theme;
+
+/* batteryPercentage textAlign. The percent is centered in the icon, then shifted. */
+#define BATTERY_ALIGN_LEFT 0
+#define BATTERY_ALIGN_CENTER 1
+#define BATTERY_ALIGN_RIGHT 2
 
 typedef struct ThemeInfo {
     char name[128];
