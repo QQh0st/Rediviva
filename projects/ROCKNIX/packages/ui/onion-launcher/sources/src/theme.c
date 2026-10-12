@@ -169,6 +169,12 @@ int theme_load(Theme *theme, const char *dir)
     if (battery && battery->type == JSON_OBJECT) {
         theme->battery_visible = json_as_bool(json_object_get(battery, "visible"), theme->battery_visible);
         theme->battery_size = json_as_int(json_object_get(battery, "size"), theme->battery_size);
+        theme->battery_offset_x = json_as_int(json_object_get(battery, "offsetX"), 0);
+        theme->battery_offset_y = json_as_int(json_object_get(battery, "offsetY"), 0);
+        {
+            const char *align = json_as_string(json_object_get(battery, "textAlign"));
+            theme->battery_align_right = align && strcasecmp(align, "right") == 0;
+        }
         apply_color(battery, "color", &theme->battery_color);
     }
 
@@ -203,6 +209,7 @@ int theme_load(Theme *theme, const char *dir)
         apply_color(grid, "color", &theme->grid_color);
         apply_color(grid, "selectedcolor", &theme->grid_selected);
         font = json_as_string(json_object_get(grid, "font"));
+        resolve_font(theme, font, theme->grid_font, sizeof(theme->grid_font));
         if (!theme->list_font[0])
             resolve_font(theme, font, theme->list_font, sizeof(theme->list_font));
     }
