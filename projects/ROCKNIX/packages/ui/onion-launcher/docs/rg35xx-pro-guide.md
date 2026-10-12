@@ -138,6 +138,8 @@ Settings also lists everything in the Tools folder, under Themes. A tool that is
 
 Themes drawn for 640×480 fit this panel. That is the Miyoo Mini / Mini Plus size used by the [Onion theme repository](https://github.com/OnionUI/Themes). Download a theme from that repo, unzip it, and copy the inner folder (the one that holds `config.json`) into `games-internal/roms/Themes`.
 
+The home screen uses the theme's own menu art when the pack includes `skin/ic-game-n.png`. Icons stay at their real size, in Onion's four slots, and the highlighted item is the `-f` picture rather than a solid bar. `skin/miyoo-topbar.png` is drawn the same way MainUI draws it, which is how packs such as CyberOnion put the circuit frame behind the icons.
+
 Two details that change how a theme looks here:
 
 - System icons use Onion's names, and the match ignores capitalization. Super Nintendo art is `icons/sfc.png`, NES is `icons/fc.png`, Mega Drive is `icons/md.png`, Game Boy Color is `icons/gbc.png`, and PlayStation is `icons/ps.png`.
