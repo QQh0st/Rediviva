@@ -17,6 +17,7 @@ typedef struct Theme {
     char title_font[512];
     char list_font[512];
     char hint_font[512];
+    char grid_font[512];
     int title_size;
     int list_size;
     int hint_size;
@@ -24,6 +25,9 @@ typedef struct Theme {
     int grid3x4;
     int battery_size;
     int battery_visible;
+    int battery_offset_x;
+    int battery_offset_y;
+    int battery_align_right;
     int hide_icon_labels;
     int hide_hints;
     ThemeColor title_color;
