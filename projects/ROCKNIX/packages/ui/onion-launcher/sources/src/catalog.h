@@ -44,6 +44,12 @@ int catalog_scan(Catalog *catalog, const System *system, const char *directory);
 
 int catalog_build_command(const System *system, const char *rom_path, char *dst, size_t dst_len);
 
+/* Tools are wrapped as `foot` or `run`. Those open a terminal, and foot
+   throws the program away when LANG is not UTF-8. A single script path
+   behind that wrapper is returned for a direct exec. Other commands stay
+   shell commands and this returns 0. */
+int catalog_direct_launch(const char *command, char *dst, size_t dst_len);
+
 const System *catalog_find_system(const Catalog *catalog, const char *name);
 const System *catalog_system_for_path(const Catalog *catalog, const char *path);
 
