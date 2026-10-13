@@ -1,0 +1,496 @@
+--- a/src/ui.c
++++ b/src/ui.c
+@@ -1481,43 +1481,8 @@
+         }
+     }
+ 
+-    if (asset_size(app, power_icon_name(battery), &batt_w, &batt_h)) {
+-        SDL_Rect dest;
+-        dest.w = batt_w;
+-        dest.h = batt_h;
+-        dest.x = 596 - batt_w / 2;
+-        dest.y = 30 - batt_h / 2;
+-        blit_asset(app, power_icon_name(battery), dest.x, dest.y, NULL, NULL);
+-        if (app->theme.battery_visible && battery >= 0 && app->font_small) {
+-            char pct[16];
+-            int text_w = 0;
+-            int text_h = 0;
+-            int text_x;
+-            snprintf(pct, sizeof(pct), "%d%%", battery);
+-            if (TTF_SizeUTF8(app->font_small, pct, &text_w, &text_h) == 0) {
+-                if (app->theme.battery_align_right)
+-                    text_x = dest.x + dest.w + app->theme.battery_offset_x - text_w;
+-                else
+-                    text_x = dest.x + app->theme.battery_offset_x;
+-                draw_text(app, app->font_small, pct, text_x, dest.y + app->theme.battery_offset_y,
+-                          color_of(app->theme.battery_color, 255, 255, 255), text_w + 8);
+-            }
+-        }
+-    }
+-
+-    if (!app->theme.hide_hints) {
+-        int text_w = 0;
+-        int text_h = 0;
+-        blit_asset(app, "tips-bar-bg.png", 0, 420, NULL, NULL);
+-        if (asset_size(app, "icon-A-54.png", &a_w, &a_h))
+-            blit_asset(app, "icon-A-54.png", 20, 450 - a_h / 2, NULL, NULL);
+-        if (asset_size(app, "icon-B-54.png", &b_w, &b_h))
+-            blit_asset(app, "icon-B-54.png", 158 + a_w, 450 - b_h / 2, NULL, NULL);
+-        if (app->font_small && TTF_SizeUTF8(app->font_small, "SELECT", &text_w, &text_h) == 0) {
+-            draw_text(app, app->font_small, "SELECT", 26 + a_w, 450 - text_h / 2, hint, 140);
+-            draw_text(app, app->font_small, "BACK", 164 + a_w + b_w, 450 - text_h / 2, hint, 120);
+-        }
+-    }
++    draw_battery_widget(app);
++    draw_onion_footer(app, NULL);
+ }
+ 
+ static void draw_list(App *app)
+@@ -1527,6 +1492,14 @@
+         draw_onion_home(app);
+         return;
+     }
++    if (app->view == VIEW_SYSTEMS && theme_has_system_icons(app)) {
++        draw_onion_systems(app);
++        return;
++    }
++    if (app->view == VIEW_KEYPAD) {
++        draw_keypad(app);
++        return;
++    }
+     page = page_size(app);
+     int i;
+     int art_reserve = 0;
+@@ -1804,14 +1777,432 @@
+     }
+ }
+ 
++static const char *keypad_row(int row)
++{
++    static const char *rows[] = {
++        "abcdefghij",
++        "klmnopqrst",
++        "uvwxyz0123",
++        "456789-_.@",
++        "ABCDEFGHIJ",
++        "KLMNOPQRST",
++        "UVWXYZ!#$%"
++    };
++    if (row < 0 || row >= 7)
++        return NULL;
++    return rows[row];
++}
++
++static int keypad_cols(int row)
++{
++    const char *text = keypad_row(row);
++    if (text)
++        return (int)strlen(text);
++    if (row == 7)
++        return 3;
++    return 0;
++}
++
++static void draw_keypad(App *app)
++{
++    int row;
++    SDL_Color ink = color_of(app->theme.list_color, 255, 255, 255);
++    SDL_Color title = color_of(app->theme.title_color, 255, 255, 255);
++    SDL_Color hint = color_of(app->theme.hint_color, 220, 224, 230);
++    const char *actions[] = {"Delete", "Space", "Connect"};
++    draw_background(app);
++    draw_text(app, app->font, app->pending_id, 16, 12, title, 400);
++    draw_text(app, app->font, app->secret[0] ? app->secret : "password", 16, 48, ink, 600);
++    for (row = 0; row < 7; row++) {
++        const char *text = keypad_row(row);
++        int col;
++        int len = text ? (int)strlen(text) : 0;
++        for (col = 0; col < len; col++) {
++            char letter[2];
++            SDL_Rect cell;
++            letter[0] = text[col];
++            letter[1] = '\0';
++            cell.x = 16 + col * 60;
++            cell.y = 96 + row * 36;
++            cell.w = 52;
++            cell.h = 32;
++            if (row == app->keypad_y && col == app->keypad_x) {
++                SDL_Color bar = color_of(app->theme.highlight, 122, 78, 214);
++                SDL_SetRenderDrawColor(app->renderer, bar.r, bar.g, bar.b, 255);
++                SDL_RenderFillRect(app->renderer, &cell);
++            }
++            draw_text(app, app->font_small ? app->font_small : app->font, letter, cell.x + 16, cell.y + 6,
++                      (SDL_Color){255, 255, 255, 255}, 40);
++        }
++    }
++    for (row = 0; row < 3; row++) {
++        SDL_Rect cell;
++        cell.x = 16 + row * 200;
++        cell.y = 96 + 7 * 36;
++        cell.w = 180;
++        cell.h = 32;
++        if (app->keypad_y == 7 && app->keypad_x == row) {
++            SDL_Color bar = color_of(app->theme.highlight, 122, 78, 214);
++            SDL_SetRenderDrawColor(app->renderer, bar.r, bar.g, bar.b, 255);
++            SDL_RenderFillRect(app->renderer, &cell);
++        }
++        draw_text(app, app->font_small ? app->font_small : app->font, actions[row], cell.x + 12, cell.y + 6, ink, 160);
++    }
++    draw_text(app, app->font_small, "A Type    B Back", 16, SCREEN_H - 26, hint, 460);
++}
++
++static int run_wait(char *const argv[])
++{
++    pid_t pid;
++    int status = 0;
++    if (!argv || !argv[0])
++        return -1;
++    pid = fork();
++    if (pid < 0)
++        return -1;
++    if (pid == 0) {
++        execvp(argv[0], argv);
++        _exit(127);
++    }
++    while (waitpid(pid, &status, 0) < 0)
++        ;
++    return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
++}
++
++static int run_capture(char *const argv[], char *dst, size_t dst_len)
++{
++    int fds[2];
++    pid_t pid;
++    size_t used = 0;
++    int status = 0;
++    if (!dst || dst_len == 0)
++        return -1;
++    dst[0] = '\0';
++    if (pipe(fds) != 0)
++        return -1;
++    pid = fork();
++    if (pid < 0) {
++        close(fds[0]);
++        close(fds[1]);
++        return -1;
++    }
++    if (pid == 0) {
++        dup2(fds[1], STDOUT_FILENO);
++        dup2(fds[1], STDERR_FILENO);
++        close(fds[0]);
++        close(fds[1]);
++        execvp(argv[0], argv);
++        _exit(127);
++    }
++    close(fds[1]);
++    while (used + 1 < dst_len) {
++        ssize_t n = read(fds[0], dst + used, dst_len - 1 - used);
++        if (n <= 0)
++            break;
++        used += (size_t)n;
++    }
++    dst[used] = '\0';
++    close(fds[0]);
++    while (waitpid(pid, &status, 0) < 0)
++        ;
++    return 0;
++}
++
++static void rocknix_set(const char *key, const char *value)
++{
++    char *argv[] = {"sh", "-c", ". /etc/profile >/dev/null 2>&1; set_setting \"$1\" \"$2\"", "set", NULL, NULL, NULL};
++    argv[4] = (char *)(key ? key : "");
++    argv[5] = (char *)(value ? value : "");
++    run_wait(argv);
++}
++
++static void add_net(App *app, const char *label, const char *action, const char *id)
++{
++    Item *item;
++    if (app->item_count >= UI_MAX_ITEMS)
++        return;
++    item = &app->items[app->item_count++];
++    memset(item, 0, sizeof(*item));
++    item->kind = KIND_NET;
++    item->system_index = -1;
++    item->game_index = -1;
++    item->theme_index = -1;
++    str_copy(item->label, sizeof(item->label), label);
++    str_copy(item->icon_stem, sizeof(item->icon_stem), action);
++    if (id)
++        str_copy(item->image, sizeof(item->image), id);
++}
++
++static void open_wifi(App *app)
++{
++    char buf[4096];
++    char *argv[] = {"wifictl", "list", NULL};
++    char *cursor;
++    app->view = VIEW_WIFI;
++    app->back_view = VIEW_SETTINGS;
++    app->item_count = 0;
++    app->open_system = NULL;
++    str_copy(app->title, sizeof(app->title), "Wi-Fi");
++    add_net(app, "Enable Wi-Fi", "wifi-on", "");
++    add_net(app, "Disable Wi-Fi", "wifi-off", "");
++    add_net(app, "Scan again", "wifi-scan", "");
++    if (run_capture(argv, buf, sizeof(buf)) == 0) {
++        for (cursor = buf; cursor && *cursor && app->item_count < 40; ) {
++            char *nl = strchr(cursor, '\n');
++            if (nl)
++                *nl = '\0';
++            while (*cursor == ' ' || *cursor == '\t')
++                cursor++;
++            if (cursor[0] && strcmp(cursor, "--") != 0 && strncmp(cursor, "Error:", 6) != 0 &&
++                strncmp(cursor, "Usage:", 6) != 0)
++                add_net(app, cursor, "ssid", cursor);
++            if (!nl)
++                break;
++            cursor = nl + 1;
++        }
++    }
++    if (app->item_count == 3)
++        add_item(app, KIND_INFO, "No networks yet. Enable Wi-Fi, then scan.", -1, NULL);
++    reset_selection(app);
++}
++
++static void open_bluetooth(App *app)
++{
++    char buf[4096];
++    char *argv[] = {"rocknix-bluetooth", "list", NULL};
++    char *cursor;
++    app->view = VIEW_BLUETOOTH;
++    app->back_view = VIEW_SETTINGS;
++    app->item_count = 0;
++    app->open_system = NULL;
++    str_copy(app->title, sizeof(app->title), "Bluetooth");
++    add_net(app, "Enable Bluetooth", "bt-on", "");
++    add_net(app, "Disable Bluetooth", "bt-off", "");
++    add_net(app, "Scan for devices", "bt-scan", "");
++    if (run_capture(argv, buf, sizeof(buf)) == 0) {
++        for (cursor = buf; cursor && *cursor; ) {
++            char *nl = strchr(cursor, '\n');
++            char *id;
++            char *name;
++            char *end;
++            if (nl)
++                *nl = '\0';
++            id = strstr(cursor, "id=\"");
++            name = strstr(cursor, "name=\"");
++            if (id && name) {
++                char mac[32];
++                char label[160];
++                id += 4;
++                end = strchr(id, '"');
++                if (end && (size_t)(end - id) < sizeof(mac)) {
++                    memcpy(mac, id, (size_t)(end - id));
++                    mac[end - id] = '\0';
++                    name += 6;
++                    end = strchr(name, '"');
++                    if (end) {
++                        *end = '\0';
++                        snprintf(label, sizeof(label), "%s", name[0] ? name : mac);
++                        add_net(app, label, "btdev", mac);
++                    }
++                }
++            }
++            if (!nl)
++                break;
++            cursor = nl + 1;
++        }
++    }
++    if (app->item_count == 3)
++        add_item(app, KIND_INFO, "No paired devices yet.", -1, NULL);
++    reset_selection(app);
++}
++
++static void open_keypad(App *app, const char *ssid)
++{
++    app->view = VIEW_KEYPAD;
++    app->secret[0] = '\0';
++    app->keypad_x = 0;
++    app->keypad_y = 0;
++    str_copy(app->pending_id, sizeof(app->pending_id), ssid ? ssid : "");
++    str_copy(app->title, sizeof(app->title), "Wi-Fi password");
++}
++
++static void keypad_type(App *app, char letter)
++{
++    size_t n = strlen(app->secret);
++    if (n + 1 >= sizeof(app->secret))
++        return;
++    app->secret[n] = letter;
++    app->secret[n + 1] = '\0';
++}
++
++static void show_status(App *app, const char *text)
++{
++    draw_background(app);
++    draw_text(app, app->font, text, 24, 200, color_of(app->theme.title_color, 255, 255, 255), 580);
++    SDL_RenderPresent(app->renderer);
++}
++
++static void wifi_connect_now(App *app)
++{
++    char *enable[] = {"wifictl", "enable", NULL};
++    char *connect[] = {"wifictl", "connect", app->pending_id, app->secret, NULL};
++    show_status(app, "Connecting");
++    rocknix_set("wifi.enabled", "1");
++    rocknix_set("wifi.ssid", app->pending_id);
++    rocknix_set("wifi.key", app->secret);
++    run_wait(enable);
++    run_wait(connect);
++    open_wifi(app);
++}
++
++static void bluetooth_scan(App *app)
++{
++    char buf[8192];
++    char *enable[] = {"rocknix-bluetooth", "enable", NULL};
++    char *scan[] = {"bluetoothctl", "--timeout", "6", "scan", "on", NULL};
++    char *devices[] = {"bluetoothctl", "devices", NULL};
++    char *cursor;
++    show_status(app, "Scanning");
++    run_wait(enable);
++    run_wait(scan);
++    app->view = VIEW_BLUETOOTH;
++    app->item_count = 0;
++    str_copy(app->title, sizeof(app->title), "Bluetooth");
++    add_net(app, "Enable Bluetooth", "bt-on", "");
++    add_net(app, "Disable Bluetooth", "bt-off", "");
++    add_net(app, "Scan for devices", "bt-scan", "");
++    if (run_capture(devices, buf, sizeof(buf)) == 0) {
++        for (cursor = buf; cursor && *cursor && app->item_count < 40; ) {
++            char *nl = strchr(cursor, '\n');
++            if (nl)
++                *nl = '\0';
++            if (strncmp(cursor, "Device ", 7) == 0) {
++                char *mac = cursor + 7;
++                char *name = strchr(mac, ' ');
++                if (name) {
++                    *name++ = '\0';
++                    add_net(app, name[0] ? name : mac, "btdev", mac);
++                }
++            }
++            if (!nl)
++                break;
++            cursor = nl + 1;
++        }
++    }
++    if (app->item_count == 3)
++        add_item(app, KIND_INFO, "No devices found.", -1, NULL);
++    reset_selection(app);
++}
++
++static void activate_net(App *app, const Item *item)
++{
++    char stem[64];
++    char id[160];
++    char label[160];
++    /* Copy first. Enabling or scanning replaces the item list under this pointer. */
++    str_copy(stem, sizeof(stem), item->icon_stem);
++    str_copy(id, sizeof(id), item->image);
++    str_copy(label, sizeof(label), item->label);
++    if (strcmp(stem, "wifi-on") == 0) {
++        char *argv[] = {"wifictl", "enable", NULL};
++        show_status(app, "Enabling Wi-Fi");
++        rocknix_set("wifi.enabled", "1");
++        run_wait(argv);
++        open_wifi(app);
++    } else if (strcmp(stem, "wifi-off") == 0) {
++        char *argv[] = {"wifictl", "disable", NULL};
++        rocknix_set("wifi.enabled", "0");
++        run_wait(argv);
++        open_wifi(app);
++    } else if (strcmp(stem, "wifi-scan") == 0) {
++        char *argv[] = {"wifictl", "scan", NULL};
++        show_status(app, "Scanning");
++        run_wait(argv);
++        open_wifi(app);
++    } else if (strcmp(stem, "ssid") == 0) {
++        open_keypad(app, id[0] ? id : label);
++    } else if (strcmp(stem, "bt-on") == 0) {
++        char *argv[] = {"rocknix-bluetooth", "enable", NULL};
++        show_status(app, "Enabling Bluetooth");
++        run_wait(argv);
++        open_bluetooth(app);
++    } else if (strcmp(stem, "bt-off") == 0) {
++        char *argv[] = {"rocknix-bluetooth", "disable", NULL};
++        run_wait(argv);
++        open_bluetooth(app);
++    } else if (strcmp(stem, "bt-scan") == 0) {
++        bluetooth_scan(app);
++    } else if (strcmp(stem, "btdev") == 0 && id[0]) {
++        char *trust[] = {"rocknix-bluetooth", "trust", id, NULL};
++        char *connect[] = {"rocknix-bluetooth", "connect", id, NULL};
++        show_status(app, "Pairing");
++        run_wait(trust);
++        run_wait(connect);
++        open_bluetooth(app);
++    }
++}
++
++static void keypad_press(App *app)
++{
++    if (app->keypad_y < 7) {
++        const char *text = keypad_row(app->keypad_y);
++        if (text && app->keypad_x >= 0 && app->keypad_x < (int)strlen(text))
++            keypad_type(app, text[app->keypad_x]);
++        return;
++    }
++    if (app->keypad_x == 0) {
++        size_t n = strlen(app->secret);
++        if (n > 0)
++            app->secret[n - 1] = '\0';
++    } else if (app->keypad_x == 1) {
++        keypad_type(app, ' ');
++    } else if (app->keypad_x == 2) {
++        wifi_connect_now(app);
++    }
++}
++
++static void keypad_move(App *app, int dx, int dy)
++{
++    int cols;
++    app->keypad_y += dy;
++    if (app->keypad_y < 0)
++        app->keypad_y = 0;
++    if (app->keypad_y > 7)
++        app->keypad_y = 7;
++    cols = keypad_cols(app->keypad_y);
++    if (cols < 1)
++        cols = 1;
++    app->keypad_x += dx;
++    if (app->keypad_x < 0)
++        app->keypad_x = 0;
++    if (app->keypad_x >= cols)
++        app->keypad_x = cols - 1;
++}
++
+ static void activate(App *app)
+ {
+     const Item *item;
++    if (app->view == VIEW_KEYPAD) {
++        keypad_press(app);
++        return;
++    }
+     if (app->item_count <= 0)
+         return;
+     item = &app->items[app->selected];
+     if (item->kind == KIND_INFO)
+         return;
++    if (item->kind == KIND_WIFI) {
++        open_wifi(app);
++        return;
++    }
++    if (item->kind == KIND_BLUETOOTH) {
++        open_bluetooth(app);
++        return;
++    }
++    if (item->kind == KIND_NET) {
++        activate_net(app, item);
++        return;
++    }
+     if (app->view == VIEW_HOME)
+         app->home_index = app->selected;
+     if (item->kind == KIND_GAMES) {
