@@ -50,6 +50,9 @@ const System *catalog_system_for_path(const Catalog *catalog, const char *path);
 /* Map a ROCKNIX theme/system id onto an Onion icons/<name>.png stem. */
 void catalog_onion_icon(const char *theme_or_name, char *dst, size_t dst_len);
 
+/* Short console name drawn under that icon. Unknown stems keep fallback. */
+void catalog_onion_label(const char *stem, const char *fallback, char *dst, size_t dst_len);
+
 int catalog_extension_matches(const char *extensions, const char *filename);
 
 #endif
