@@ -1,0 +1,99 @@
+--- a/src/theme.c
++++ b/src/theme.c
+@@ -28,6 +28,7 @@
+     theme->grid3x4 = 16;
+     theme->battery_size = 14;
+     theme->battery_visible = 1;
++    theme->battery_align = BATTERY_ALIGN_CENTER;
+     color_set(&theme->title_color, 255, 255, 255);
+     color_set(&theme->hint_color, 255, 255, 255);
+     color_set(&theme->list_color, 255, 255, 255);
+@@ -173,8 +174,16 @@
+         theme->battery_offset_y = json_as_int(json_object_get(battery, "offsetY"), 0);
+         {
+             const char *align = json_as_string(json_object_get(battery, "textAlign"));
+-            theme->battery_align_right = align && strcasecmp(align, "right") == 0;
++            if (align && strcasecmp(align, "right") == 0)
++                theme->battery_align = BATTERY_ALIGN_RIGHT;
++            else if (align && strcasecmp(align, "left") == 0)
++                theme->battery_align = BATTERY_ALIGN_LEFT;
++            else if (align && strcasecmp(align, "center") == 0)
++                theme->battery_align = BATTERY_ALIGN_CENTER;
+         }
++        font = json_as_string(json_object_get(battery, "font"));
++        if (font && font[0])
++            resolve_font(theme, font, theme->battery_font, sizeof(theme->battery_font));
+         apply_color(battery, "color", &theme->battery_color);
+     }
+ 
+--- a/src/catalog.c
++++ b/src/catalog.c
+@@ -410,6 +410,45 @@
+     str_copy(dst, dst_len, folded);
+ }
+ 
++void catalog_onion_label(const char *stem, const char *fallback, char *dst, size_t dst_len)
+{
++    static const IconMap labels[] = {
++        {"gb", "GB"},
++        {"gbc", "GBC"},
++        {"gba", "GBA"},
++        {"sgb", "SGB"},
++        {"fc", "NES"},
++        {"sfc", "SNES"},
++        {"md", "Genesis"},
++        {"gg", "Game Gear"},
++        {"ms", "Master System"},
++        {"ngp", "NG Pocket"},
++        {"neogeo", "Neo Geo"},
++        {"pce", "PC Engine"},
++        {"pcecd", "PC Engine CD"},
++        {"pico", "PICO-8"},
++        {"7800", "Atari 7800"},
++        {"ps", "PS"},
++        {"n64", "N64"},
++        {"nds", "NDS"},
++        {"arcade", "Arcade"},
++        {"lynx", "Lynx"},
++        {"ws", "WonderSwan"},
++        {"atari", "Atari"},
++        {"dos", "DOS"},
++        {"ports", "Ports"},
++        {NULL, NULL}
++    };
++    const IconMap *item;
++    for (item = labels; item->from; item++) {
++        if (stem && strcmp(stem, item->from) == 0) {
++            str_copy(dst, dst_len, item->to);
++            return;
++        }
++    }
++    str_copy(dst, dst_len, fallback ? fallback : "");
++}
++
+ static int game_compare(const void *a, const void *b)
+ {
+     const Game *left = a;
+--- a/src/tests.c
++++ b/src/tests.c
+@@ -66,6 +66,7 @@
+     expect(theme.grid1x4 == 25 && theme.grid3x4 == 18, "grid sizes");
+     expect(theme.hide_hints == 1 && theme.hide_icon_labels == 0, "hide labels");
+     expect(theme.battery_visible == 1 && theme.battery_size == 11, "battery block");
++    expect(theme.battery_align == BATTERY_ALIGN_CENTER, "battery align defaults to center");
+     expect(theme.battery_color.r == 0xAA && theme.battery_color.g == 0xBB && theme.battery_color.b == 0xCC, "short color");
+     expect(theme.page_color.r == 1 && theme.page_color.g == 2 && theme.page_color.b == 3, "page color");
+     expect(theme.highlight.r == 122 && theme.highlight.g == 78 && theme.highlight.b == 214, "default highlight");
+@@ -218,6 +219,12 @@
+     expect(strcmp(icon, "gb") == 0, "gb icon");
+     catalog_onion_icon("unknownsys", icon, sizeof(icon));
+     expect(strcmp(icon, "unknownsys") == 0, "unknown icon");
++    catalog_onion_label("gb", "Game Boy", icon, sizeof(icon));
++    expect(strcmp(icon, "GB") == 0, "gb label");
++    catalog_onion_label("md", "Mega Drive", icon, sizeof(icon));
++    expect(strcmp(icon, "Genesis") == 0, "genesis label");
++    catalog_onion_label("music", "Music Player", icon, sizeof(icon));
++    expect(strcmp(icon, "Music Player") == 0, "unknown label stays");
+ 
+     expect(catalog_build_command(system, rom, command, sizeof(command)) == 0, "command builds");
+     expect(strstr(command, "gambatte") != NULL, "command core");
