@@ -1,0 +1,114 @@
+--- a/src/ui.c
++++ b/src/ui.c
+@@ -2267,6 +2267,20 @@
+ {
+     if (app->view == VIEW_HOME)
+         return;
++    if (app->view == VIEW_KEYPAD) {
++        open_wifi(app);
++        return;
++    }
++    if (app->view == VIEW_WIFI) {
++        open_settings(app);
++        select_kind(app, KIND_WIFI);
++        return;
++    }
++    if (app->view == VIEW_BLUETOOTH) {
++        open_settings(app);
++        select_kind(app, KIND_BLUETOOTH);
++        return;
++    }
+     if (app->view == VIEW_GAMES && app->open_system && strcmp(app->open_dir, app->open_system->path) != 0) {
+         char parent[384];
+         char *slash;
+@@ -2418,6 +2432,7 @@
+     int running = 1;
+     Uint32 next_repeat = 0;
+     int repeat_delta = 0;
++    int repeat_keypad = 0;
+ 
+     if (app_init(&app, 0) != 0)
+         return 1;
+@@ -2439,7 +2454,20 @@
+                 SDL_Keycode key = event.key.keysym.sym;
+                 if (key == SDLK_ESCAPE)
+                     running = 0;
+-                else if (key == SDLK_UP)
++                else if (app.view == VIEW_KEYPAD) {
++                    if (key == SDLK_UP)
++                        keypad_move(&app, 0, -1);
++                    else if (key == SDLK_DOWN)
++                        keypad_move(&app, 0, 1);
++                    else if (key == SDLK_LEFT)
++                        keypad_move(&app, -1, 0);
++                    else if (key == SDLK_RIGHT)
++                        keypad_move(&app, 1, 0);
++                    else if (key == SDLK_RETURN || key == SDLK_a)
++                        keypad_press(&app);
++                    else if (key == SDLK_BACKSPACE || key == SDLK_b)
++                        go_back(&app);
++                } else if (key == SDLK_UP)
+                     move_selection(&app, step_row(&app, -1));
+                 else if (key == SDLK_DOWN)
+                     move_selection(&app, step_row(&app, 1));
+@@ -2461,7 +2489,20 @@
+                     toggle_grid(&app);
+             } else if (event.type == SDL_CONTROLLERBUTTONDOWN) {
+                 SDL_GameControllerButton button = event.cbutton.button;
+-                if (button == SDL_CONTROLLER_BUTTON_DPAD_UP)
++                if (app.view == VIEW_KEYPAD) {
++                    if (button == SDL_CONTROLLER_BUTTON_DPAD_UP)
++                        keypad_move(&app, 0, -1);
++                    else if (button == SDL_CONTROLLER_BUTTON_DPAD_DOWN)
++                        keypad_move(&app, 0, 1);
++                    else if (button == SDL_CONTROLLER_BUTTON_DPAD_LEFT)
++                        keypad_move(&app, -1, 0);
++                    else if (button == SDL_CONTROLLER_BUTTON_DPAD_RIGHT)
++                        keypad_move(&app, 1, 0);
++                    else if (button == SDL_CONTROLLER_BUTTON_B)
++                        keypad_press(&app);
++                    else if (button == SDL_CONTROLLER_BUTTON_A)
++                        go_back(&app);
++                } else if (button == SDL_CONTROLLER_BUTTON_DPAD_UP)
+                     move_selection(&app, step_row(&app, -1));
+                 else if (button == SDL_CONTROLLER_BUTTON_DPAD_DOWN)
+                     move_selection(&app, step_row(&app, 1));
+@@ -2483,22 +2524,33 @@
+                     move_selection(&app, page_size(&app));
+             } else if (event.type == SDL_CONTROLLERAXISMOTION &&
+                        (event.caxis.axis == SDL_CONTROLLER_AXIS_LEFTY || event.caxis.axis == SDL_CONTROLLER_AXIS_LEFTX)) {
++                int vertical = event.caxis.axis == SDL_CONTROLLER_AXIS_LEFTY;
+                 int delta = 0;
+                 if (event.caxis.value > 16000)
+-                    delta = event.caxis.axis == SDL_CONTROLLER_AXIS_LEFTY ? step_row(&app, 1) : 1;
++                    delta = vertical ? step_row(&app, 1) : 1;
+                 else if (event.caxis.value < -16000)
+-                    delta = event.caxis.axis == SDL_CONTROLLER_AXIS_LEFTY ? step_row(&app, -1) : -1;
++                    delta = vertical ? step_row(&app, -1) : -1;
+                 if (delta && SDL_GetTicks() > next_repeat) {
+-                    move_selection(&app, delta);
++                    if (app.view == VIEW_KEYPAD) {
++                        keypad_move(&app, vertical ? 0 : (delta > 0 ? 1 : -1), vertical ? (delta > 0 ? 1 : -1) : 0);
++                        repeat_keypad = vertical ? 1 : 2;
++                        repeat_delta = delta > 0 ? 1 : -1;
++                    } else {
++                        move_selection(&app, delta);
++                        repeat_keypad = 0;
++                        repeat_delta = delta;
++                    }
+                     next_repeat = SDL_GetTicks() + 180;
+-                    repeat_delta = delta;
+                 }
+                 if (!delta)
+                     repeat_delta = 0;
+             }
+         }
+         if (repeat_delta && SDL_GetTicks() > next_repeat) {
+-            move_selection(&app, repeat_delta);
++            if (app.view == VIEW_KEYPAD && repeat_keypad)
++                keypad_move(&app, repeat_keypad == 2 ? repeat_delta : 0, repeat_keypad == 1 ? repeat_delta : 0);
++            else if (app.view != VIEW_KEYPAD)
++                move_selection(&app, repeat_delta);
+             next_repeat = SDL_GetTicks() + 70;
+         }
+         draw_list(&app);
