@@ -10,6 +10,23 @@ PKG_DEPENDS_TARGET="toolchain SDL2 SDL2_image SDL2_ttf"
 PKG_LONGDESC="Onion-style launcher for ROCKNIX. Replaces EmulationStation on H700."
 PKG_TOOLCHAIN="make"
 
+pre_make_target() {
+  local recipe decoded
+  if grep -q catalog_direct_launch src/catalog.c 2>/dev/null; then
+    return 0
+  fi
+  recipe="$(mktemp)"
+  cat ${PKG_DIR}/launch-fix/*.b64 | base64 -d > "${recipe}"
+  decoded="$(git hash-object "${recipe}")"
+  if [ "${decoded}" != "cc30bf237112ecb160e1917ab46e792cdd59f46f" ]; then
+    echo "launcher patch hash ${decoded} is not cc30bf237112ecb160e1917ab46e792cdd59f46f" >&2
+    rm -f "${recipe}"
+    exit 1
+  fi
+  patch -p1 < "${recipe}"
+  rm -f "${recipe}"
+}
+
 makeinstall_target() {
   make install DESTDIR=${INSTALL} PREFIX=/usr
 }
