@@ -136,9 +136,13 @@ Open **Settings**, then **Themes**, highlight the name from `config.json`, and p
 
 Settings also lists everything in the Tools folder, under Themes. A tool that is a script runs when you press the east button. A tool that is a folder opens, and Back returns to Settings. Music Player and PICO-8 stay in Games when ROCKNIX lists them as systems.
 
+**Wi-Fi** and **Bluetooth** are in Settings too, under Themes and above Tools. Wi-Fi turns the radio on, scans, and joins a network. The password is typed with the on-screen keypad, and Back leaves that keypad without connecting. Bluetooth turns the radio on, scans, and connects a controller. Both use the same ROCKNIX tools the EmulationStation menus called: `wifictl` and `rocknix-bluetooth`.
+
 Themes drawn for 640×480 fit this panel. That is the Miyoo Mini / Mini Plus size used by the [Onion theme repository](https://github.com/OnionUI/Themes). Download a theme from that repo, unzip it, and copy the inner folder (the one that holds `config.json`) into `games-internal/roms/Themes`.
 
-The home screen uses the theme's own menu art when the pack includes `skin/ic-game-n.png`. Icons stay at their real size, in Onion's four slots, and the highlighted item is the `-f` picture rather than a solid bar. `skin/miyoo-topbar.png` is drawn the same way MainUI draws it, which is how packs such as CyberOnion put the circuit frame behind the icons.
+The home screen uses the theme's own menu art when the pack includes `skin/ic-game-n.png`. Icons stay at their real size, in Onion's four slots, and the highlighted item is the `-f` picture rather than a solid bar. `skin/miyoo-topbar.png` is drawn the same way MainUI draws it, which is how packs such as CyberOnion put the circuit frame behind the icons. The battery percent uses the title font and sits inside the power icon, beside the CELL mark and under the charge bars.
+
+Games uses the same kind of layout when the theme has console art such as `icons/gb.png`. The pictures stay at their real size, four columns by two rows. Labels use the grid font and Onion's short names (GB, NES, Genesis). The highlighted console is the picture in `icons/sel`. The footer shows the page, such as `1/2`. There is no Search entry. A name that is wider than its column, such as Master System, is drawn a step smaller so the whole word stays visible.
 
 Two details that change how a theme looks here:
 
