@@ -65,14 +65,14 @@ That share is `/storage/roms`. Copy games into the system folders, then open Gam
 
 The same login works in WinSCP or with `scp` (port 22), which Windows 11 already includes.
 
-**Mount STORAGE from WSL.** In an Administrator PowerShell window, `GET-CimInstance Win32_DiskDrive` shows the card's `\\.\\PHYSICALDRIVE` number. Partition 2 is the one labeled STORAGE. Mount it, copy, then unmount:
+**Mount STORAGE from WSL.** In an Administrator PowerShell window, `GET-CimInstance Win32_DiskDrive` shows the card's `\\.\PHYSICALDRIVE` number. Partition 2 is the one labeled STORAGE. Mount it, copy, then unmount:
 
 ```powershell
-wsl --mount \\.\\PHYSICALDRIVE2 --partition 2 --type ext4
+wsl --mount \\.\PHYSICALDRIVE2 --partition 2 --type ext4
 ```
 
 ```powershell
-wsl --unmount \\.\\PHYSICALDRIVE2
+wsl --unmount \\.\PHYSICALDRIVE2
 ```
 
 Replace the drive number with the one from your machine. Inside Ubuntu the card appears under `/mnt/wsl`. Copy into `games-internal/roms`. Unmount before you pull the card.
