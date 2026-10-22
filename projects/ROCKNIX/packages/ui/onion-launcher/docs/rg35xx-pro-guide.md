@@ -65,14 +65,14 @@ That share is `/storage/roms`. Copy games into the system folders, then open Gam
 
 The same login works in WinSCP or with `scp` (port 22), which Windows 11 already includes.
 
-**Mount STORAGE from WSL.** In an Administrator PowerShell window, `GET-CimInstance Win32_DiskDrive` shows the card's `\\.\PHYSICALDRIVE` number. Partition 2 is the one labeled STORAGE. Mount it, copy, then unmount:
+**Mount STORAGE from WSL.** In an Administrator PowerShell window, `GET-CimInstance Win32_DiskDrive` shows the card's `\\.\\PHYSICALDRIVE` number. Partition 2 is the one labeled STORAGE. Mount it, copy, then unmount:
 
 ```powershell
-wsl --mount \\.\PHYSICALDRIVE2 --partition 2 --type ext4
+wsl --mount \\.\\PHYSICALDRIVE2 --partition 2 --type ext4
 ```
 
 ```powershell
-wsl --unmount \\.\PHYSICALDRIVE2
+wsl --unmount \\.\\PHYSICALDRIVE2
 ```
 
 Replace the drive number with the one from your machine. Inside Ubuntu the card appears under `/mnt/wsl`. Copy into `games-internal/roms`. Unmount before you pull the card.
@@ -134,9 +134,11 @@ The folder Dolphin shows as `STORAGE/roms` is not the folder the handheld reads.
 
 Open **Settings**, then **Themes**, highlight the name from `config.json`, and press the east button. Builtin and Dusk are already installed, so the list is never empty. Builtin is the purple list. Dusk is the same layout with a blue bar. Applying a theme returns to Settings.
 
-Settings also lists everything in the Tools folder, under Themes. A tool that is a script runs when you press the east button. A tool that is a folder opens, and Back returns to Settings. Games lists the RetroArch systems, plus ScummVM, PortMaster, and PICO-8. Standalone emulators and the Music Player are not installed.
+Settings also lists everything in the Tools folder, under Services. A tool that is a script runs when you press the east button. A tool that is a folder opens, and Back returns to Settings. Games lists the RetroArch systems, plus ScummVM, PortMaster, and PICO-8. Standalone emulators and the Music Player are not installed.
 
-**Wi-Fi** and **Bluetooth** are in Settings too, under Themes and above Tools. Wi-Fi turns the radio on, scans, and joins a network. The password is typed with the on-screen keypad, and Back leaves that keypad without connecting. Connecting shows a bar that counts down the worst-case wait, then a Connected or Failed screen with the NetworkManager message and its exit code. Network Status sits under Disable Wi-Fi: Connected in green, Disconnected in red. Opening it lists the IP address, gateway, DNS, and physical address. Bluetooth turns the radio on, scans, and connects a controller. Radio control still goes through `wifictl` and `rocknix-bluetooth`. The join itself is `nmcli`, so the result text is the real error.
+**Wi-Fi** and **Bluetooth** are in Settings, under Themes. Wi-Fi turns the radio on, scans, and joins a network. The password is typed with the on-screen keypad, and Back leaves that keypad without connecting. Connecting shows a bar that counts down the worst-case wait, then a Connected or Failed screen with the NetworkManager message and its exit code. Network Status sits under Disable Wi-Fi: Connected in green, Disconnected in red. Opening it lists the IP address, gateway, DNS, and physical address. Bluetooth turns the radio on, scans, and connects a controller. Radio control still goes through `wifictl` and `rocknix-bluetooth`. The join itself is `nmcli`, so the result text is the real error.
+
+**Services** is under Bluetooth and above Tools. SSH, Samba, Syncthing, and Web Server each show Enabled in green or Disabled in red. The east button (printed A) toggles the highlighted row, and Back returns to Settings. The choice is stored with `set_setting` in `/storage/.config/system/configs/system.cfg`, so it is still there after a reboot, and the service starts or stops right away. SSH and Samba are on in the community image. Syncthing and the web server are off until you enable them. Wi-Fi stays in its own menu.
 
 Themes drawn for 640×480 fit this panel. That is the Miyoo Mini / Mini Plus size used by the [Onion theme repository](https://github.com/OnionUI/Themes). Download a theme from that repo, unzip it, and copy the inner folder (the one that holds `config.json`) into `games-internal/roms/Themes`.
 
