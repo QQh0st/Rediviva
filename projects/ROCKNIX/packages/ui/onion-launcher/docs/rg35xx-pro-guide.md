@@ -79,7 +79,7 @@ Replace the drive number with the one from your machine. Inside Ubuntu the card 
 
 ## 2. Box art
 
-Art shows in the game list, on the right, while the list is in text mode. If a system opens as an icon grid, press Select once. The cover for the highlighted game appears beside the names.
+Art shows on the right of a console list, and on Recents and Favorites, while that screen is a text list. The frame is the theme's `skin/preview-bg.png`. If a system opens as an icon grid, press Select once. The cover for the highlighted game appears beside the names.
 
 The picture file is a `.png`, `.jpg`, or `.jpeg`. The name before the extension matches the ROM name. `Tetris.gb` pairs with `Tetris.png`.
 
@@ -144,12 +144,14 @@ Themes drawn for 640×480 fit this panel. That is the Miyoo Mini / Mini Plus siz
 
 The home screen uses the theme's own menu art when the pack includes `skin/ic-game-n.png`. Icons stay at their real size, in Onion's four slots, and the highlighted item is the `-f` picture rather than a solid bar. `skin/miyoo-topbar.png` is drawn the same way MainUI draws it, which is how packs such as CyberOnion put the circuit frame behind the icons. The battery percent uses the title font and sits inside the power icon, beside the CELL mark and under the charge bars.
 
-Games uses the same kind of layout when the theme has console art such as `icons/gb.png`. The pictures stay at their real size, four columns by two rows. Labels use the grid font and Onion's short names (GB, NES, Genesis). The highlighted console is the picture in `icons/sel`. The footer shows the page, such as `1/2`. There is no Search entry. A name that is wider than its column, such as Master System, is drawn a step smaller so the whole word stays visible.
+Games uses the same kind of layout when the theme has console art such as `icons/gb.png`. The pictures stay at their real size, four columns by two rows. Labels use the grid font and Onion's short names (GB, NES, Genesis, NG Pocket). The highlighted console is the picture in `icons/sel`. The title uses the title font and sits on the battery's line. The footer uses the hint font for SELECT and BACK, plus the page, such as `1/2`. There is no Search entry. A name that is wider than its column, such as Master System, is drawn a step smaller so the whole word stays visible.
+
+Recents, Favorites, Settings, and a console's game list use that same header when the theme has `skin/bg-list-s.png`. The title is centered in the title font. The rows use the list font. The highlighted row is `bg-list-s.png` at its real size. Names leave off the file extension, so `Atomic Punk (USA).gb` is shown as `Atomic Punk (USA)`. A name from `gamelist.xml` is kept as written. The footer is the theme's SELECT and BACK bar, and the counter is the highlighted game, such as `1/59`. There is no clock in that header.
 
 Two details that change how a theme looks here:
 
-- System icons use Onion's names, and the match ignores capitalization. Super Nintendo art is `icons/sfc.png`, NES is `icons/fc.png`, Mega Drive is `icons/md.png`, Game Boy Color is `icons/gbc.png`, and PlayStation is `icons/ps.png`.
-- Themes that name a font under `/mnt/SDCARD/miyoo/app/` resolve it from the fonts shipped with the launcher (Exo 2, Adobe Blank, BPreplay, WenQuanYi Micro Hei). The image also links that Onion path at the bundled font folder. Helvetica Neue and Microsoft YaHei are not included. If a theme still asks for one of those, copy the file into `games-internal/roms/miyoo/app/` and it will be picked up by name.
+- System icons use Onion's names, and the match ignores capitalization. Super Nintendo art is `icons/sfc.png`, NES is `icons/fc.png`, Mega Drive is `icons/md.png`, Game Boy Color is `icons/gbc.png`, PlayStation is `icons/ps.png`, and Neo Geo Pocket is `icons/ngp.png`. Neo Geo Pocket Color uses that same picture and the short name NG Pocket.
+- The title, the list, and the footer each use the face named in `config.json` (`title.font`, `list.font`, `hint.font`). A font path under `/mnt/SDCARD/miyoo/app/` resolves from the fonts shipped with the launcher (Exo 2, Adobe Blank, BPreplay, WenQuanYi Micro Hei). The image also links that Onion path at the bundled font folder. Helvetica Neue and Microsoft YaHei are not included. If a theme still asks for one of those, copy the file into `games-internal/roms/miyoo/app/` and it will be picked up by name.
 
 ## 4. Back up saves
 
