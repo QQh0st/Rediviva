@@ -40,6 +40,22 @@ pre_make_target() {
     fi
     rm -f "${recipe}"
   fi
+  if ! grep -q catalog_display_name src/catalog.c 2>/dev/null; then
+    recipe="$(mktemp)"
+    cat ${PKG_DIR}/theme-list-fix/*.b64 | base64 -d > "${recipe}"
+    decoded="$(git hash-object "${recipe}")"
+    if [ "${decoded}" != "47585684e9ab378e187affc0f1f978386e4cd8ea" ]; then
+      echo "theme list patch hash ${decoded} is not 47585684e9ab378e187affc0f1f978386e4cd8ea" >&2
+      rm -f "${recipe}"
+      exit 1
+    fi
+    if ! patch -p1 < "${recipe}"; then
+      echo "theme list patch failed" >&2
+      rm -f "${recipe}"
+      exit 1
+    fi
+    rm -f "${recipe}"
+  fi
 }
 
 makeinstall_target() {
