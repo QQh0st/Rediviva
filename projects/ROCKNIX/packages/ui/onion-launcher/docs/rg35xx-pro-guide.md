@@ -2,7 +2,7 @@
 
 This is for the Anbernic RG35XX Pro running the ROCKNIX H700 image with the Onion-style launcher. TF1 is the OS card. The screen is 640×480.
 
-The east button (printed A) confirms. The south button (printed B) goes back. On the home screen the d-pad moves across Recents, Favorites, Games, and Settings. Select toggles the icon grid and the text list inside a game list.
+The east button (printed A) confirms. The south button (printed B) goes back. On the home screen the d-pad moves across Recents, Favorites, Games, and Settings. Game lists stay in the text layout.
 
 ## 1. Copy ROMs onto the card
 
@@ -79,7 +79,7 @@ Replace the drive number with the one from your machine. Inside Ubuntu the card 
 
 ## 2. Box art
 
-Art shows on the right of a console list, and on Recents and Favorites, while that screen is a text list. The frame is the theme's `skin/preview-bg.png`. If a system opens as an icon grid, press Select once. The cover for the highlighted game appears beside the names.
+Art shows on the right of a console list, and on Recents and Favorites. The frame is the theme's `skin/preview-bg.png`. The cover for the highlighted game appears beside the names.
 
 The picture file is a `.png`, `.jpg`, or `.jpeg`. The name before the extension matches the ROM name. `Tetris.gb` pairs with `Tetris.png`.
 
