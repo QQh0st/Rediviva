@@ -56,6 +56,22 @@ pre_make_target() {
     fi
     rm -f "${recipe}"
   fi
+  if ! grep -q unpack_ttc_face src/util.c 2>/dev/null; then
+    recipe="$(mktemp)"
+    cat ${PKG_DIR}/list-font-fix/*.b64 | base64 -d > "${recipe}"
+    decoded="$(git hash-object "${recipe}")"
+    if [ "${decoded}" != "c09b08299a69fc6bedea1b865f690b16ac643eea" ]; then
+      echo "list font patch hash ${decoded} is not c09b08299a69fc6bedea1b865f690b16ac643eea" >&2
+      rm -f "${recipe}"
+      exit 1
+    fi
+    if ! patch -p1 < "${recipe}"; then
+      echo "list font patch failed" >&2
+      rm -f "${recipe}"
+      exit 1
+    fi
+    rm -f "${recipe}"
+  fi
 }
 
 makeinstall_target() {
