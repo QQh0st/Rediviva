@@ -104,6 +104,32 @@ pre_make_target() {
     fi
     rm -f "${recipe}"
   fi
+  recipe="$(mktemp)"
+  cat ${PKG_DIR}/minimp3-h/*.b64 | base64 -d | gzip -dc > "${recipe}"
+  decoded="$(git hash-object "${recipe}")"
+  if [ "${decoded}" != "9fbd4d2cc50c06cc3e63dcafdd506dc6512b2103" ]; then
+    echo "minimp3 hash ${decoded} is not 9fbd4d2cc50c06cc3e63dcafdd506dc6512b2103" >&2
+    rm -f "${recipe}"
+    exit 1
+  fi
+  cp "${recipe}" src/minimp3.h
+  rm -f "${recipe}"
+  if ! grep -q mp3dec_decode_frame src/ui.c 2>/dev/null; then
+    recipe="$(mktemp)"
+    cat ${PKG_DIR}/bgm-decode-fix/*.b64 | base64 -d > "${recipe}"
+    decoded="$(git hash-object "${recipe}")"
+    if [ "${decoded}" != "61a982272fd86059b88c1dc4ea20236823a95de6" ]; then
+      echo "bgm decode patch hash ${decoded} is not 61a982272fd86059b88c1dc4ea20236823a95de6" >&2
+      rm -f "${recipe}"
+      exit 1
+    fi
+    if ! patch -p1 < "${recipe}"; then
+      echo "bgm decode patch failed" >&2
+      rm -f "${recipe}"
+      exit 1
+    fi
+    rm -f "${recipe}"
+  fi
 }
 
 makeinstall_target() {
