@@ -88,6 +88,22 @@ pre_make_target() {
     fi
     rm -f "${recipe}"
   fi
+  if ! grep -q load_theme_bgm src/ui.c 2>/dev/null; then
+    recipe="$(mktemp)"
+    cat ${PKG_DIR}/bgm-fix/*.b64 | base64 -d > "${recipe}"
+    decoded="$(git hash-object "${recipe}")"
+    if [ "${decoded}" != "fc4b863c85452a1a96272afff811f4e6c2147d46" ]; then
+      echo "bgm patch hash ${decoded} is not fc4b863c85452a1a96272afff811f4e6c2147d46" >&2
+      rm -f "${recipe}"
+      exit 1
+    fi
+    if ! patch -p1 < "${recipe}"; then
+      echo "bgm patch failed" >&2
+      rm -f "${recipe}"
+      exit 1
+    fi
+    rm -f "${recipe}"
+  fi
 }
 
 makeinstall_target() {
