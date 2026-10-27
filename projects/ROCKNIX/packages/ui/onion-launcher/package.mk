@@ -72,6 +72,22 @@ pre_make_target() {
     fi
     rm -f "${recipe}"
   fi
+  if ! grep -q catalog_tool_order src/catalog.c 2>/dev/null; then
+    recipe="$(mktemp)"
+    cat ${PKG_DIR}/menu-fix/*.b64 | base64 -d > "${recipe}"
+    decoded="$(git hash-object "${recipe}")"
+    if [ "${decoded}" != "5f331cec0ef895d613295537fae95a517999fbce" ]; then
+      echo "menu patch hash ${decoded} is not 5f331cec0ef895d613295537fae95a517999fbce" >&2
+      rm -f "${recipe}"
+      exit 1
+    fi
+    if ! patch -p1 < "${recipe}"; then
+      echo "menu patch failed" >&2
+      rm -f "${recipe}"
+      exit 1
+    fi
+    rm -f "${recipe}"
+  fi
 }
 
 makeinstall_target() {
