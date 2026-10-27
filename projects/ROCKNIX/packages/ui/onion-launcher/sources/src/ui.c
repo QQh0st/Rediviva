@@ -310,7 +310,7 @@ static void ensure_visible(App *app)
     if (app->selected >= app->scroll + page)
         app->scroll = app->selected - page + 1;
     if (layout_grid(app))
-        app->scroll = (app->scroll / GRID_COLS) * GRID_COLS;
+        app->scroll = grid_page_scroll(app->selected, app->scroll, page, GRID_COLS);
 }
 
 static void add_item(App *app, ItemKind kind, const char *label, int system_index, const char *icon)

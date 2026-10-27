@@ -72,6 +72,24 @@ static void test_json_and_theme(const char *dir)
     expect(theme.background.r == 18 && theme.background.g == 22 && theme.background.b == 32, "default background");
     expect(theme_parse_color("#FFFFFF", &color) == 0 && color.r == 255, "full color");
     expect(theme_asset(&theme, "nope.png", asset, sizeof(asset)) == 0, "missing asset");
+    {
+        int selected;
+        int scroll = 0;
+        int page = 12;
+        int cols = 4;
+        for (selected = 0; selected < 40; selected++) {
+            if (selected < scroll)
+                scroll = selected;
+            if (selected >= scroll + page)
+                scroll = selected - page + 1;
+            scroll = grid_page_scroll(selected, scroll, page, cols);
+            expect(scroll % cols == 0, "grid scroll stays on a row");
+            expect(selected >= scroll && selected < scroll + page, "grid selection stays on the page");
+        }
+        expect(grid_page_scroll(12, 1, 12, 4) == 4, "first cell of the next grid page");
+        expect(grid_page_scroll(16, 5, 12, 4) == 8, "later first-column cell stays visible");
+        expect(grid_page_scroll(8, 4, 12, 4) == 4, "visible grid cell does not jump");
+    }
 }
 
 static void test_theme_discover(const char *root)
