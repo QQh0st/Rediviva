@@ -69,5 +69,7 @@ makeinstall_target() {
 
   mkdir -p ${INSTALL}/usr/config/yabasanshiro
     cp -a ${PKG_DIR}/config/config ${INSTALL}/usr/config/yabasanshiro/.config
-    cp -a ${PKG_DIR}/config/devices ${INSTALL}/usr/config/yabasanshiro
+    if [ -d "${PKG_DIR}/config/devices" ] && [ -n "$(ls -A "${PKG_DIR}/config/devices" 2>/dev/null)" ]; then
+      cp -a ${PKG_DIR}/config/devices ${INSTALL}/usr/config/yabasanshiro
+    fi
 }

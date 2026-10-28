@@ -26,9 +26,9 @@ DISTRO="${DISTRO:-ROCKNIX}"
 # determines PROJECT, if not forced by user
 export PROJECT="${PROJECT:-ROCKNIX}"
 
-# default to Generic device if building Generic project without device set
+# This fork builds only the H700 image.
 if [ "${PROJECT}" = "ROCKNIX" -a -z "${DEVICE}" ]; then
-  export DEVICE="SM8550"
+  export DEVICE="H700"
 fi
 
 # determines TARGET_ARCH, if not forced by user
@@ -54,6 +54,11 @@ fi
 # read DEVICE options
 if [ -f "${PROJECT_DIR}/${PROJECT}/devices/${DEVICE}/options" ]; then
   . "${PROJECT_DIR}/${PROJECT}/devices/${DEVICE}/options"
+fi
+
+# Handheld support in this tree is the Anbernic H700 640x480 image only.
+if [ "${PROJECT}" = "ROCKNIX" -a "${DEVICE}" != "H700" ]; then
+  die "This tree only builds PROJECT=ROCKNIX DEVICE=H700 (Anbernic 640x480). Requested DEVICE=${DEVICE}."
 fi
 
 # read architecture defaults

@@ -6,7 +6,7 @@ usage() {
   echo "   -n                 dry run"
   echo "   -h                 this help"
   echo "   -N                 instead of a local build, fetch nightly image"
-  echo "   DEVICE             selects an image to burn, e.g. RK3566 or SM8550"
+  echo "   DEVICE             selects an image to burn, e.g. H700"
   echo "   usb-device-name    is a name of your SD flash (see -l flag)"
 }
 

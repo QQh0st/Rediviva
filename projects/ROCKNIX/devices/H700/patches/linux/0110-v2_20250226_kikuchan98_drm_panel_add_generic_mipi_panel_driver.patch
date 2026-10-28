@@ -86,15 +86,9 @@ index 00000000000..d70cf0063fa
 +    oneOf:
 +      - items:
 +          - enum:
-+              # Unknown 3.35" 720x480 24-bit IPS LCD panel
-+              # used in Anbernic RG 34XX
-+              - anbernic,rg34xx-panel
 +              # Unknown 4.00" 640x480 24-bit IPS LCD panel (YLM-LBV0400001X-V1)
 +              # used in Anbernic RG40XX series
 +              - anbernic,rg40xx-panel
-+              # Unknown 3.95" 720x720 24-bit IPS LCD panel (YLM-LBN0395004H-V1)
-+              # used in Anbernic RG CubeXX
-+              - anbernic,rgcubexx-panel
 +          - const: panel-mipi-dpi-spi
 +      - items:
 +          - enum:
