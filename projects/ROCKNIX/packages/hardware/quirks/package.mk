@@ -11,19 +11,17 @@ PKG_LONGDESC="Quirks is a simple package that provides device quirks."
 PKG_TOOLCHAIN="manual"
 
 makeinstall_target() {
-  mkdir -p ${INSTALL}/usr/lib/autostart/quirks/{platforms,devices}
-  cp -r ${PKG_DIR}/devices/* ${INSTALL}/usr/lib/autostart/quirks/devices
-  if [ -d "${PKG_DIR}/platforms/${DEVICE}" ]
-  then
-    cp -r ${PKG_DIR}/platforms/* ${INSTALL}/usr/lib/autostart/quirks/platforms
+  mkdir -p ${INSTALL}/usr/lib/autostart/quirks/platforms
+  mkdir -p ${INSTALL}/usr/lib/autostart/quirks/devices
+  if [ -d "${PKG_DIR}/devices" ]; then
+    cp -a "${PKG_DIR}/devices/." "${INSTALL}/usr/lib/autostart/quirks/devices/"
+  fi
+  if [ -d "${PKG_DIR}/platforms/${DEVICE}" ]; then
+    cp -r "${PKG_DIR}/platforms/${DEVICE}" ${INSTALL}/usr/lib/autostart/quirks/platforms/
   fi
   chmod -R 0755 ${INSTALL}/usr/lib/autostart/quirks
 }
 
 post_install() {
   enable_service led-poweroff.service
-  if [ "${DEVICE}" = "RK3566" ]
-  then
-    enable_service volume-fixup.service
-  fi
 }

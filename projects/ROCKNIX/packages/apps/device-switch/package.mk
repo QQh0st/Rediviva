@@ -11,6 +11,9 @@ PKG_LONGDESC="Support script for switching device dtbs"
 PKG_TOOLCHAIN="manual"
 
 makeinstall_target() {
+  if [ ! -f "${PKG_DIR}/scripts/${DEVICE}/device-switch" ]; then
+    return 0
+  fi
 
   mkdir -p ${INSTALL}/usr/bin
   cp ${PKG_DIR}/scripts/${DEVICE}/device-switch ${INSTALL}/usr/bin

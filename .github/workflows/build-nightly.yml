@@ -11,70 +11,10 @@ on:
         required: false
         default: false
         type: boolean
-      RK3326:
-        description: 'RK3326'
-        required: false
-        default: false
-        type: boolean
-      RK3399:
-        description: 'RK3399'
-        required: false
-        default: false
-        type: boolean
-      RK3566:
-        description: 'RK3566'
-        required: false
-        default: false
-        type: boolean
-      RK3576:
-        description: 'RK3576'
-        required: false
-        default: false
-        type: boolean
-      RK3588:
-        description: 'RK3588'
-        required: false
-        default: false
-        type: boolean
-      S922X:
-        description: 'S922X'
-        required: false
-        default: false
-        type: boolean
       H700:
         description: 'H700'
         required: false
-        default: false
-        type: boolean
-      SM8250:
-        description: 'SM8250'
-        required: false
-        default: false
-        type: boolean
-      SM8550:
-        description: 'SM8550'
-        required: false
-        default: false
-        type: boolean
-      SM8650:
-        description: 'SM8650'
-        required: false
-        default: false
-        type: boolean
-      SM8750:
-        description: 'SM8750'
-        required: false
-        default: false
-        type: boolean
-      SM6115:
-        description: 'SM6115'
-        required: false
-        default: false
-        type: boolean
-      SM4450:
-        description: 'SM4450'
-        required: false
-        default: false
+        default: true
         type: boolean
   workflow_call:
   pull_request:
@@ -116,37 +56,15 @@ jobs:
         shell: bash
         run: |
           declare -A DEVICE_INPUTS=(
-            ["RK3326"]="${{ inputs.RK3326 }}"
-            ["RK3399"]="${{ inputs.RK3399 }}"
-            ["RK3566"]="${{ inputs.RK3566 }}"
-            ["RK3576"]="${{ inputs.RK3576 }}"
-            ["RK3588"]="${{ inputs.RK3588 }}"
-            ["S922X"]="${{ inputs.S922X }}"
             ["H700"]="${{ inputs.H700 }}"
-            ["SM8250"]="${{ inputs.SM8250 }}"
-            ["SM8550"]="${{ inputs.SM8550 }}"
-            ["SM8650"]="${{ inputs.SM8650 }}"
-            ["SM8750"]="${{ inputs.SM8750 }}"
-            ["SM6115"]="${{ inputs.SM6115 }}"
-            ["SM4450"]="${{ inputs.SM4450 }}"
           )
           
           SELECTED_MATRIX=""
-          ALL_DEVICES='[{"device":"RK3326","project":"ROCKNIX"},{"device":"RK3399","project":"ROCKNIX"},{"device":"RK3566","project":"ROCKNIX"},{"device":"RK3576","project":"ROCKNIX"},{"device":"RK3588","project":"ROCKNIX"},{"device":"S922X","project":"ROCKNIX"},{"device":"H700","project":"ROCKNIX"},{"device":"SM8250","project":"ROCKNIX"},{"device":"SM8550","project":"ROCKNIX"},{"device":"SM8650","project":"ROCKNIX"},{"device":"SM8750","project":"ROCKNIX"},{"device":"SM6115","project":"ROCKNIX"},{"device":"SM4450","project":"ROCKNIX"}]'
+          ALL_DEVICES='[{"device":"H700","project":"ROCKNIX"}]'
 
           if [[ "${{ github.event_name }}" == "schedule" ]]; then
-            SCHEDULE_VAR="${{ vars.SCHEDULE_DEVICES }}"
-            if [[ -z "$SCHEDULE_VAR" ]]; then
-              echo "matrix=$ALL_DEVICES" >> $GITHUB_OUTPUT
-              exit 0
-            fi
-            IFS=',' read -ra DEVICES <<< "$SCHEDULE_VAR"
-            for D in "${DEVICES[@]}"; do
-              D="${D// /}"
-              [[ -z "$D" ]] && continue
-              [[ -n "$SELECTED_MATRIX" ]] && SELECTED_MATRIX="$SELECTED_MATRIX,"
-              SELECTED_MATRIX="$SELECTED_MATRIX{\"device\":\"$D\",\"project\":\"ROCKNIX\"}"
-            done
+            echo "matrix=$ALL_DEVICES" >> $GITHUB_OUTPUT
+            exit 0
           else
             for D in "${!DEVICE_INPUTS[@]}"; do
               VAL="${DEVICE_INPUTS[$D]}"
