@@ -7,7 +7,7 @@ PKG_LICENSE="GPL-2.0-or-later"
 PKG_SITE="local"
 PKG_URL=""
 PKG_DEPENDS_TARGET="toolchain SDL2 SDL2_image SDL2_ttf"
-PKG_LONGDESC="Onion-style launcher for ROCKNIX. Replaces EmulationStation on H700."
+PKG_LONGDESC="Onion-style launcher for ROCKNIX."
 PKG_TOOLCHAIN="make"
 
 pre_make_target() {
@@ -134,4 +134,7 @@ pre_make_target() {
 
 makeinstall_target() {
   make install DESTDIR=${INSTALL} PREFIX=/usr
+  mkdir -p ${INSTALL}/usr/bin
+  cp -a ${PKG_DIR}/sources/start_onion.sh ${INSTALL}/usr/bin
+  chmod 0755 ${INSTALL}/usr/bin/start_onion.sh
 }

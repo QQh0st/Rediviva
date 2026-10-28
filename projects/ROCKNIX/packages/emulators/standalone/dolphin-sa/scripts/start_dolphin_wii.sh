@@ -129,7 +129,7 @@ RUMBLE=$(get_setting rumble "${PLATFORM}" "${GAME}")
 WHACK=$(get_setting widescreen_hack "${PLATFORM}" "${GAME}")
 WPC=$(get_setting write_protect_configs "${PLATFORM}" "${GAME}")
 
-# Grab clean config files during boot, unless disabled in emulationstation
+# Grab clean config files during boot, unless write protection is disabled
 if [ "$WPC" != "false" ]; then
   cp -r /usr/config/dolphin-emu/GFX.ini ${CONF_DIR}/${GFX_INI}
   cp -r /usr/config/dolphin-emu/Dolphin.ini ${CONF_DIR}/${DOLPHIN_INI}

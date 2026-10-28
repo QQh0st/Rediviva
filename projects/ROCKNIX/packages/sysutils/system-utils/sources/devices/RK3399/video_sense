@@ -14,7 +14,7 @@ fi
 HDMI=$(pactl list sinks short | grep hdmi | cut -c 0-2)
 SPEAKER=$(pactl list sinks short | grep es8316 | cut -c 0-2)
 
-# Check HDMI plugged / unplugged, set audio output, restart Emulation Station
+# Check HDMI plugged / unplugged, set audio output, restart the launcher
 HDMI_VALUE=$(cat /sys/class/gpio/gpio${DEVICE_HDMI_GPIO}/value)
 while true
 do
@@ -30,7 +30,7 @@ do
 		pactl set-default-sink ${SPEAKER}
         ;;
       esac
-      killall emulationstation
+      killall onion-launcher
 
       HDMI_VALUE=${HDMI_NEW_VALUE}
     fi

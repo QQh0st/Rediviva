@@ -1,6 +1,6 @@
 [Unit]
 Description=Set up touchscreen devices on sway
-After=essway.service
+After=onion-launcher.service
 
 [Service]
 Type=simple

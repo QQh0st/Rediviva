@@ -75,8 +75,8 @@ post_makeinstall_target() {
     cat <<EOF >>${INSTALL}/usr/share/weston/weston.ini
 
 [launcher]
-path=/usr/bin/start_es.sh
-icon=/usr/config/emulationstation/resources/window_icon_24.png
+path=/usr/bin/start_onion.sh
+icon=/usr/share/onion-launcher/themes/builtin/icons/games.png
 EOF
   fi
 
