@@ -84,7 +84,7 @@ log "Startup complete..."
 ### Re-source the profile so we fetch the correct UI_SERVICE variable.
 . /etc/profile
 
-### Lock is a prerequisite for emustation
+### Mark autostart complete before the launcher starts
 rm /var/lock/start.games 2>&1 >>${BOOTLOG}
 touch /var/lock/start.games 2>&1 >>${BOOTLOG}
 log "Starting ${UI_SERVICE}..."

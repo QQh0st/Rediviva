@@ -11,7 +11,7 @@ case \${GPUDRIVER} in
     UI_SERVICE="weston.service"
   ;;
   "panfrost")
-     UI_SERVICE="sway.service essway.service"
+     UI_SERVICE="sway.service onion-launcher.service"
   ;;
 esac
 EOF

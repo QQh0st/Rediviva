@@ -2,8 +2,8 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2019-present Shanti Gilbert (https://github.com/shantigilbert)
 # Copyright (C) 2023 JELOS (https://github.com/JustEnoughLinuxOS)
+# Copyright (C) 2026-present ROCKNIX contributors
 
-# Source predefined functions and variables
 . /etc/profile
 
 export SDL_AUDIODRIVER=pulseaudio
@@ -16,7 +16,6 @@ systemctl restart tz-data.service
 MYLOCALE=$(get_setting system.language)
 if [[ -n "${MYLOCALE}" ]]
 then
-
   unset I18NPATH LANG LANGUAGE LOCPATH
 
   MYCHARMAP="UTF-8"
@@ -25,12 +24,12 @@ then
 
   if [ ! -e "${MYLOCPATH}/locale/${MYLANG}/LC_NAME" ]; then
     performance
- I18NPATH="/usr/share/i18n"
- localedef -i ${MYLOCALE} \
-           -c \
-           -v \
-           -f ${MYCHARMAP} \
-           ${MYLOCPATH}/locale/${MYLANG} >/var/log/start_es.log 2>&1
+    I18NPATH="/usr/share/i18n"
+    localedef -i ${MYLOCALE} \
+              -c \
+              -v \
+              -f ${MYCHARMAP} \
+              ${MYLOCPATH}/locale/${MYLANG} >/var/log/start_onion.log 2>&1
     ${DEVICE_CPU_GOVERNOR}
   fi
 
@@ -43,10 +42,18 @@ then
   systemctl import-environment LANGUAGE
 fi
 
-### Import quirk variables.
-for VARIABLE in $(cat /etc/profile.d/999-export | grep _ | sed 's/export//g; s/^\W//g; s/\\//g')
-do
-  systemctl import-environment ${VARIABLE}
-done
+if [ -f /etc/profile.d/999-export ]; then
+  for VARIABLE in $(cat /etc/profile.d/999-export | grep _ | sed 's/export//g; s/^\W//g; s/\\//g')
+  do
+    systemctl import-environment ${VARIABLE}
+  done
+fi
 
-set_kill set "emulationstation"
+unset LC_ALL
+if [[ -z "${LANG:-}" ]]; then
+  export LANG=en_US.UTF-8
+  export LANGUAGE=en_US.UTF-8
+fi
+
+set_kill set "onion-launcher"
+exec /usr/bin/onion-launcher

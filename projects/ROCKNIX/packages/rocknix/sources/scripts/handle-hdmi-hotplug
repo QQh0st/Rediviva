@@ -3,7 +3,7 @@
 # Copyright (C) 2025 ROCKNIX (https://github.com/ROCKNIX)
 
 . /etc/profile
-if ! pgrep -x emulationstation > /dev/null && ! pgrep -x onion-launcher > /dev/null; then
+if ! pgrep -x onion-launcher > /dev/null; then
   exit 0
 fi
 
@@ -28,7 +28,6 @@ case "${HDMI_STATE}" in
     if [ -n "${DSI_OUTPUT}" ]; then
       wlr-randr --output "${DSI_OUTPUT}" --off
     fi
-    killall emulationstation 2>/dev/null || true
     killall onion-launcher 2>/dev/null || true
     ;;
   disconnected)
@@ -43,7 +42,6 @@ case "${HDMI_STATE}" in
     if [ -n "${DSI_OUTPUT}" ]; then
       wlr-randr --output "${DSI_OUTPUT}" --preferred --on
     fi
-    killall emulationstation 2>/dev/null || true
     killall onion-launcher 2>/dev/null || true
     ;;
 esac

@@ -251,5 +251,5 @@ esac
 # Check if we got a new game, or just launched one that was already installed to forcefully update the gamelist.
 if [ -n "${NEW_ID}" ]; then
     # TODO: Don't do this. Find a better way if possible.
-    killall emulationstation || true
+    killall onion-launcher || true
 fi

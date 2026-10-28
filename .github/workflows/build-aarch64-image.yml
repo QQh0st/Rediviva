@@ -97,13 +97,6 @@ jobs:
           ./scripts/get_env > .env
           docker run --init --env-file .env --rm --user $(id -u):$(id -g) -v ${PWD}:${PWD} -w ${PWD} "ghcr.io/${{ inputs.OWNER_LC }}/rocknix-build:latest" \
             bash -c "./scripts/clean retroarch"
-      # clean to rebuild emulationstation with credentials
-      - name: Clean emulationstation
-        run: |
-          ./scripts/get_env > .env
-          docker run --init --env-file .env --rm --user $(id -u):$(id -g) -v ${PWD}:${PWD} -w ${PWD} "ghcr.io/${{ inputs.OWNER_LC }}/rocknix-build:latest" \
-            bash -c "./scripts/clean emulationstation"
-
       - name: build
         run: |
           ./scripts/get_env > .env

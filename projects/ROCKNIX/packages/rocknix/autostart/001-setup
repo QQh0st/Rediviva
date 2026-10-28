@@ -36,3 +36,9 @@ then
 fi
 
 chmod 0700 /var/run/0-runtime-dir
+
+if [ ! -L "/storage/.emulationstation" ] && \
+   [ -d /storage/.config/emulationstation ]
+then
+  ln -sf /storage/.config/emulationstation /storage/.emulationstation
+fi

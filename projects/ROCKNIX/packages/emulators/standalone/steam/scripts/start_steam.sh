@@ -249,7 +249,7 @@ steam_launch_bigpicture() {
     rm -f "${steam_exit_code_file}"
     steam_touch_calibration_end
     trap - EXIT
-    systemctl start essway
+    systemctl start onion-launcher
     exit 0
   else
     FEX /usr/bin/steam -exitsteam
@@ -260,12 +260,12 @@ steam_launch_bigpicture() {
       FEX /usr/bin/steam -nobigpicture -noverifyfiles -nobootstrapupdate -skipinitialbootstrap -norepairfiles -noshaders ${game_uri:+"$game_uri"}
     steam_touch_calibration_end
     trap - EXIT
-    systemctl start essway
+    systemctl start onion-launcher
     exit 0
   fi
 }
 
-# Entry point from EmulationStation (not used when this file is sourced).
+# Entry point from the launcher (not used when this file is sourced).
 if [[ "${BASH_SOURCE[0]}" == "${0}" ]]; then
   source /etc/profile
   GAME=$(echo "${1}" | sed "s#^/.*/##")

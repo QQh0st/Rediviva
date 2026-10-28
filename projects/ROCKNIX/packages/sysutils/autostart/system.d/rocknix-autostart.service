@@ -1,6 +1,6 @@
 [Unit]
 Description=ROCKNIX user autostart script
-Before=emustation.service weston.service
+Before=onion-launcher.service weston.service
 After=network.target graphical.target userconfig.service
 
 [Service]
