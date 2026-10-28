@@ -6,6 +6,29 @@
 #include <string.h>
 #include <sys/stat.h>
 
+int grid_page_scroll(int selected, int scroll, int page, int cols)
+{
+    if (cols < 1)
+        cols = 1;
+    if (page < 1)
+        page = 1;
+    if (selected < 0)
+        return 0;
+    if (scroll < 0)
+        scroll = 0;
+    scroll -= scroll % cols;
+    if (selected < scroll)
+        scroll = selected - (selected % cols);
+    /* Flooring a scroll that landed one cell into the next row hides that
+       row. Step whole rows until the selection is inside the page. */
+    while (selected >= scroll + page) {
+        if (scroll > selected || scroll + cols < scroll)
+            break;
+        scroll += cols;
+    }
+    return scroll;
+}
+
 void str_copy(char *dst, size_t dst_len, const char *src)
 {
     size_t i;
