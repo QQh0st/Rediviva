@@ -136,7 +136,8 @@ makeinstall_target() {
   make install DESTDIR=${INSTALL} PREFIX=/usr
   mkdir -p ${INSTALL}/usr/bin
   cp -a ${PKG_DIR}/sources/start_onion.sh ${INSTALL}/usr/bin
-  chmod 0755 ${INSTALL}/usr/bin/start_onion.sh
+  cp -a ${PKG_DIR}/sources/onion-set-language ${INSTALL}/usr/bin
+  chmod 0755 ${INSTALL}/usr/bin/start_onion.sh ${INSTALL}/usr/bin/onion-set-language
 }
 
 post_install() {

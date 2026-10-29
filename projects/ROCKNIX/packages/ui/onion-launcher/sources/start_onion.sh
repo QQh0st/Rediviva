@@ -4,6 +4,30 @@
 # Copyright (C) 2023 JELOS (https://github.com/JustEnoughLinuxOS)
 # Copyright (C) 2026-present ROCKNIX contributors
 
+# English uses the glibc built-in C.UTF-8 locale. Compiling a locale with
+# localedef takes about 20 seconds on these CPUs, so it runs from Settings
+# after the launcher is visible, not on the way to the first frame.
+onion_boot_locale() {
+  local MYLOCALE
+  MYLOCALE=$(get_setting system.language)
+  case "${MYLOCALE}" in
+    ""|en|en_US|en_US.UTF-8|C|C.UTF-8)
+      export LANG=C.UTF-8
+      export LANGUAGE=C.UTF-8
+      unset LOCPATH
+      ;;
+    *)
+      export LANG="${MYLOCALE}.UTF-8"
+      export LANGUAGE="${LANG}"
+      export LOCPATH="/storage/.config/emulationstation/locale"
+      ;;
+  esac
+}
+
+if [ "${ONION_BOOT_TEST:-}" = 1 ]; then
+  return 0 2>/dev/null || exit 0
+fi
+
 . /etc/profile
 
 mark_boot() {
@@ -23,48 +47,26 @@ if [ -n "${TZ}" ]; then
   fi
 fi
 
-MYLOCALE=$(get_setting system.language)
-if [[ -n "${MYLOCALE}" ]]
-then
-  unset I18NPATH LANG LANGUAGE LOCPATH
-
-  MYCHARMAP="UTF-8"
-  MYLANG="${MYLOCALE}.${MYCHARMAP}"
-  MYLOCPATH="/storage/.config/emulationstation"
-
-  if [ ! -e "${MYLOCPATH}/locale/${MYLANG}/LC_NAME" ]; then
-    performance
-    I18NPATH="/usr/share/i18n"
-    localedef -i ${MYLOCALE} \
-              -c \
-              -v \
-              -f ${MYCHARMAP} \
-              ${MYLOCPATH}/locale/${MYLANG} >/var/log/start_onion.log 2>&1
-    ${DEVICE_CPU_GOVERNOR}
-  fi
-
-  export LOCPATH="${MYLOCPATH}/locale"
-  export LANG=${MYLANG}
-  export LANGUAGE=${MYLANG}
-  systemctl import-environment LANG
-  systemctl import-environment LOCPATH
-  systemctl import-environment I18NPATH
-  systemctl import-environment LANGUAGE
-fi
-
-if [ -f /etc/profile.d/999-export ]; then
-  for VARIABLE in $(cat /etc/profile.d/999-export | grep _ | sed 's/export//g; s/^\W//g; s/\\//g')
-  do
-    systemctl import-environment ${VARIABLE}
-  done
-fi
-
+onion_boot_locale
 unset LC_ALL
-if [[ -z "${LANG:-}" ]]; then
-  export LANG=en_US.UTF-8
-  export LANGUAGE=en_US.UTF-8
-fi
+
+# pid 1 is still finishing boot here. Importing the environment waits on it,
+# so the launcher goes up first and these calls follow in the background.
+(
+  systemctl import-environment LANG LANGUAGE >/dev/null 2>&1 || true
+  if [ -n "${LOCPATH:-}" ]; then
+    systemctl import-environment LOCPATH >/dev/null 2>&1 || true
+  else
+    systemctl unset-environment LOCPATH >/dev/null 2>&1 || true
+  fi
+  if [ -f /etc/profile.d/999-export ]; then
+    for VARIABLE in $(grep _ /etc/profile.d/999-export | sed 's/export//g; s/^\W//g; s/\\//g')
+    do
+      systemctl import-environment ${VARIABLE} >/dev/null 2>&1 || true
+    done
+  fi
+) &
 
 set_kill set "onion-launcher"
-mark_boot "onion-exec"
+mark_boot "onion-exec lang=${LANG}"
 exec /usr/bin/onion-launcher

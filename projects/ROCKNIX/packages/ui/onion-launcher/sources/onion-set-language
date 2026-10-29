@@ -1,0 +1,51 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026-present ROCKNIX contributors
+
+# Settings calls this after the launcher is already on screen. English stays
+# on the built-in C.UTF-8 locale. Any other choice is compiled here, then the
+# launcher is restarted so it picks up LANG.
+
+apply_language() {
+  local locale="$1"
+  local root="${LOCALE_ROOT:-/storage/.config/emulationstation}"
+  local status
+
+  case "${locale}" in
+    ""|*[!A-Za-z0-9_]*)
+      echo "unsupported locale: ${locale}" >&2
+      return 1
+      ;;
+  esac
+
+  case "${locale}" in
+    en|en_US|en_US.UTF-8|C|C.UTF-8)
+      set_setting system.language en_US
+      return 0
+      ;;
+  esac
+
+  local log="${LOCALE_LOG:-/storage/.cache/locale.log}"
+  mkdir -p "${root}/locale" "$(dirname "${log}")"
+  I18NPATH=/usr/share/i18n localedef -i "${locale}" -c -f UTF-8 \
+    "${root}/locale/${locale}.UTF-8" >>"${log}" 2>&1
+  status=$?
+  # localedef returns 1 when the locale was written with warnings.
+  if [ "${status}" -gt 1 ]; then
+    echo "localedef ${locale} failed (${status})" >>"${log}"
+    return 1
+  fi
+  set_setting system.language "${locale}"
+}
+
+if [ "${ONION_LOCALE_TEST:-}" = 1 ]; then
+  return 0 2>/dev/null || exit 0
+fi
+
+. /etc/profile
+mkdir -p /storage/.cache
+if apply_language "${1:-en_US}"; then
+  systemctl restart onion-launcher.service
+else
+  exit 1
+fi
