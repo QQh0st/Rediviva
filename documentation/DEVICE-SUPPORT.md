@@ -37,7 +37,7 @@ These were in the old image list and are not 640×480.
 | RG-SP | `sun50i-h700-anbernic-rg-sp` | same 720×480 v2 panel. Model string was `Anbernic RG-SP`. This is not the RG35XX SP |
 | RG CubeXX | `sun50i-h700-anbernic-rgcubexx` | `anbernic,rgcubexx-panel`, 720×720 |
 
-The dts files for those five boards were deleted from `projects/ROCKNIX/devices/H700/linux/dts/allwinner/`. Their panel blobs were removed from `projects/ROCKNIX/devices/H700/config/kernel-firmware.dat` and from the H700 firmware copy in `projects/ROCKNIX/packages/linux/package.mk`. The generic MIPI panel binding in `projects/ROCKNIX/devices/H700/patches/linux/0110-v2_20250226_kikuchan98_drm_panel_add_generic_mipi_panel_driver.patch` no longer lists `anbernic,rg34xx-panel` or `anbernic,rgcubexx-panel`.
+The dts files for those five boards were deleted from `projects/ROCKNIX/devices/H700/linux/dts/allwinner/`. Their panel blobs were removed from `projects/ROCKNIX/devices/H700/config/kernel-firmware.dat` and from the H700 firmware copy in `projects/ROCKNIX/packages/linux/package.mk`. The generic MIPI panel binding in `projects/ROCKNIX/devices/H700/patches/linux/0110-v2_20250226_kikuchan98_drm_panel_add_generic_mipi_panel_driver.patch` no longer lists `anbernic,rg34xx-panel` or `anbernic,rgcubexx-panel`. The new-file hunk header is `@@ -0,0 +1,115 @@`, matching the 115 lines that remain, so `patch` finishes that hunk before the mailbox separator.
 
 `0153-enable-rgb-leds.patch` only edits `sun50i-h700-anbernic-rg35xx-2024.dts`. Its old diffstat named the CubeXX tree, but the patch body never contained that hunk.
 
