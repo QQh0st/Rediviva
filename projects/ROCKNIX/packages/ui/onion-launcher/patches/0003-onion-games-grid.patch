@@ -1,9 +1,9 @@
 --- a/src/ui.c
 +++ b/src/ui.c
-@@ -36,7 +36,10 @@
-     VIEW_FAVORITES,
+@@ -37,7 +37,10 @@
      VIEW_THEMES,
      VIEW_SETTINGS,
+     VIEW_LANGUAGE,
 -    VIEW_SYSTEMS
 +    VIEW_SYSTEMS,
 +    VIEW_WIFI,
@@ -12,8 +12,8 @@
  } View;
  
  typedef enum ItemKind {
-@@ -48,7 +51,10 @@
-     KIND_SETTINGS,
+@@ -50,7 +53,10 @@
+     KIND_LANGUAGE,
      KIND_POWER,
      KIND_GAME,
 -    KIND_INFO
@@ -100,13 +100,13 @@
  }
  
  static void clear_cache(App *app)
-@@ -284,15 +345,21 @@
- {
+@@ -287,15 +293,21 @@
      if (app->view == VIEW_SYSTEMS)
          return 1;
--    if (app->view == VIEW_HOME || app->view == VIEW_SETTINGS || app->view == VIEW_THEMES)
-+    if (app->view == VIEW_HOME || app->view == VIEW_SETTINGS || app->view == VIEW_THEMES ||
-+        app->view == VIEW_WIFI || app->view == VIEW_BLUETOOTH || app->view == VIEW_KEYPAD)
+     if (app->view == VIEW_HOME || app->view == VIEW_SETTINGS || app->view == VIEW_THEMES ||
+-        app->view == VIEW_LANGUAGE)
++        app->view == VIEW_LANGUAGE || app->view == VIEW_WIFI || app->view == VIEW_BLUETOOTH ||
++        app->view == VIEW_KEYPAD)
          return 0;
      return app->grid;
  }

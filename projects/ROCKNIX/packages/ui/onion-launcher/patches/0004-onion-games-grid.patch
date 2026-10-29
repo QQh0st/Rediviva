@@ -16,9 +16,9 @@
          shown++;
      }
      if (!shown)
-@@ -640,6 +642,8 @@
-     add_item(app, KIND_POWER, "Shutdown", -1, "shutdown");
+@@ -735,6 +735,8 @@
      add_item(app, KIND_POWER, "Restart", -1, "restart");
+     add_item(app, KIND_LANGUAGE, "Language", -1, "settings");
      add_item(app, KIND_THEMES, "Themes", -1, "themes");
 +    add_item(app, KIND_WIFI, "Wi-Fi", -1, "wifi");
 +    add_item(app, KIND_BLUETOOTH, "Bluetooth", -1, "bluetooth");
