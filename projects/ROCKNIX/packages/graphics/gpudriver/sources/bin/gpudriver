@@ -8,8 +8,15 @@ GPU_DRIVER_SETTING_KEY="gpu.driver"
 
 get_current_driver() {
   CONFDRIVER=$(get_setting ${GPU_DRIVER_SETTING_KEY})
-  if [ -z ${CONFDRIVER} ]; then
-    CONFDRIVER="libmali"              # DEFAULT
+  # libmali is the historical default. This image uses the in-kernel panfrost
+  # driver and does not ship /usr/lib/mali. Selecting libmali bind-mounts
+  # /dev/null over libGL on every boot.
+  if [ -z "${CONFDRIVER}" ] || { [ "${CONFDRIVER}" = "libmali" ] && [ ! -d /usr/lib/mali ] && [ ! -d /usr/lib32/mali ]; }; then
+    if [ -d /usr/lib/mali ] || [ -d /usr/lib32/mali ]; then
+      CONFDRIVER="libmali"
+    else
+      CONFDRIVER="panfrost"
+    fi
     set_setting ${GPU_DRIVER_SETTING_KEY} ${CONFDRIVER}
   fi
 }

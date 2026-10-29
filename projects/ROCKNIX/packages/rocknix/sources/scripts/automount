@@ -184,7 +184,11 @@ function mount_games() {
 function find_games() {
   if /usr/bin/busybox mountpoint -q /storage
   then
-    for DEV in $(for dev in mmcblk[0-9] sd[a-z] nvme[0-9]n[0-9]; do blkid | grep ${dev} | awk 'BEGIN {FS=":"}; /ext4/ || /btrfs/ || /fat/ || /ntfs/ {print $1}' | sort -r; done)
+    # One probe. Keep the old class order: internal/SD mmc, then USB, then nvme.
+    # A single reverse sort would try sda before mmcblk and mount the wrong disk.
+    blkid_out="$(blkid 2>/dev/null || true)"
+    for pattern in 'mmcblk[0-9]' 'sd[a-z]' 'nvme[0-9]n[0-9]'; do
+    for DEV in $(printf '%s\n' "${blkid_out}" | grep -E "/dev/${pattern}" | awk 'BEGIN {FS=":"}; /ext4/ || /btrfs/ || /fat/ || /ntfs/ {print $1}' | sort -r)
     do
       ROOTDEV=$(echo ${DEV} | sed -e "s#^/.*/##g" -e "s#p[0-9].*\$##g")
       log $0 "Inspecting ${DEV}."
@@ -212,6 +216,7 @@ function find_games() {
       else
         log $0 "${DEV} not available."
       fi
+    done
     done
     log $0 "Could not find external card to mount, assume internal."
 

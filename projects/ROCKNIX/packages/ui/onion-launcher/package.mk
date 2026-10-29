@@ -138,3 +138,7 @@ makeinstall_target() {
   cp -a ${PKG_DIR}/sources/start_onion.sh ${INSTALL}/usr/bin
   chmod 0755 ${INSTALL}/usr/bin/start_onion.sh
 }
+
+post_install() {
+  enable_service onion-launcher.service
+}

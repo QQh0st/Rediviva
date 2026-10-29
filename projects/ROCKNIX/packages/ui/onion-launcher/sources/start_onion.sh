@@ -6,12 +6,22 @@
 
 . /etc/profile
 
+mark_boot() {
+  echo "$1 uptime=$(awk '{print $1}' /proc/uptime 2>/dev/null || echo '?')" >>/storage/boot-time.log 2>/dev/null || true
+}
+mark_boot "onion-start"
+
 export SDL_AUDIODRIVER=pulseaudio
 
 TZ=$(get_setting system.timezone)
-echo -n "TIMEZONE=${TZ}" > /storage/.cache/timezone
-echo -n "${TZ}" >/storage/.cache/system_timezone
-systemctl restart tz-data.service
+if [ -n "${TZ}" ]; then
+  echo -n "TIMEZONE=${TZ}" > /storage/.cache/timezone
+  echo -n "${TZ}" >/storage/.cache/system_timezone
+  # tz-data.service already applied this file during sysinit.
+  if [ "$(readlink /var/run/localtime 2>/dev/null || true)" != "/usr/share/zoneinfo/${TZ}" ]; then
+    systemctl restart tz-data.service
+  fi
+fi
 
 MYLOCALE=$(get_setting system.language)
 if [[ -n "${MYLOCALE}" ]]
@@ -56,4 +66,5 @@ if [[ -z "${LANG:-}" ]]; then
 fi
 
 set_kill set "onion-launcher"
+mark_boot "onion-exec"
 exec /usr/bin/onion-launcher

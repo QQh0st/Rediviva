@@ -1,0 +1,54 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 ROCKNIX contributors
+
+# systemd-hwdb update is Before=sysinit and used to compile the hardware
+# database on every boot, because /run is empty and /etc is read-only.
+# The database only changes with the image or a file under hwdb.d.
+#
+# BusyBox find has no -printf, and BusyBox stat has no -c, so the
+# fingerprint is `ls -dn` (path, size, mtime) plus os-release.
+
+set -eu
+export LC_ALL=C
+
+CACHE=/storage/.cache/hwdb.bin
+STAMP=/storage/.cache/hwdb.stamp
+
+mkdir -p /storage/.cache /run
+
+if [ -x /usr/bin/systemd-hwdb ]; then
+  HWDB=/usr/bin/systemd-hwdb
+else
+  HWDB=/usr/lib/systemd/systemd-hwdb
+fi
+
+fingerprint() {
+  {
+    if [ -f /etc/os-release ]; then
+      cat /etc/os-release
+    fi
+    for dir in /usr/lib/udev/hwdb.d /storage/.config/hwdb.d; do
+      if [ -d "${dir}" ]; then
+        find "${dir}" -name '*.hwdb' -type f -exec ls -dn {} +
+      fi
+    done
+  } | sort | sha256sum | awk '{print $1}'
+}
+
+FP="$(fingerprint || true)"
+if [ -n "${FP}" ] && [ -f "${CACHE}" ] && [ "$(cat "${STAMP}" 2>/dev/null || true)" = "${FP}" ]; then
+  cp -f "${CACHE}" /run/hwdb.bin
+  exit 0
+fi
+
+if [ ! -x "${HWDB}" ]; then
+  exit 0
+fi
+
+"${HWDB}" update
+
+if [ -n "${FP}" ] && [ -f /run/hwdb.bin ]; then
+  cp -f /run/hwdb.bin "${CACHE}"
+  printf '%s\n' "${FP}" > "${STAMP}"
+fi

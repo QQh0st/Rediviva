@@ -155,8 +155,12 @@ post_makeinstall_target() {
 
   safe_remove ${INSTALL}/usr/lib/systemd/system/systemd-journald-audit.socket
 
-  # adjust systemd-hwdb-update (we have read-only /etc).
-  sed '/^ConditionNeedsUpdate=.*$/d' -i ${INSTALL}/usr/lib/systemd/system/systemd-hwdb-update.service
+  # Staging is what the image unpacks. Replace the upstream units here.
+  # A system.d copy alone is unpacked first and then overwritten by this tree.
+  # The hwdb unit used to only drop ConditionNeedsUpdate=/etc, so the compile
+  # still ran on every boot because /run is empty.
+  cp ${PKG_DIR}/system.d/graphical.target ${INSTALL}/usr/lib/systemd/system/
+  cp ${PKG_DIR}/system.d/systemd-hwdb-update.service ${INSTALL}/usr/lib/systemd/system/
 
   # remove nspawn
   safe_remove ${INSTALL}/usr/bin/systemd-nspawn
@@ -225,6 +229,8 @@ post_makeinstall_target() {
   cp ${PKG_DIR}/scripts/systemd-machine-id-setup ${INSTALL}/usr/bin
   cp ${PKG_DIR}/scripts/userconfig-setup ${INSTALL}/usr/bin
   cp ${PKG_DIR}/scripts/usercache-setup ${INSTALL}/usr/bin
+  cp ${PKG_DIR}/scripts/rocknix-hwdb-update ${INSTALL}/usr/bin
+  chmod 0755 ${INSTALL}/usr/bin/rocknix-hwdb-update
 
   mkdir -p ${INSTALL}/usr/sbin
   cp ${PKG_DIR}/scripts/network-base-setup ${INSTALL}/usr/sbin
@@ -273,6 +279,11 @@ post_makeinstall_target() {
 }
 
 post_install() {
+  # scripts/install copies system.d before it unpacks the staging tree.
+  # Put the boot units back so the staged upstream files cannot win.
+  cp ${PKG_DIR}/system.d/graphical.target ${INSTALL}/usr/lib/systemd/system/
+  cp ${PKG_DIR}/system.d/systemd-hwdb-update.service ${INSTALL}/usr/lib/systemd/system/
+
   add_group systemd-journal 190
 
   add_group systemd-timesync 191

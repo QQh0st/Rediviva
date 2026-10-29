@@ -1,7 +1,9 @@
 [Unit]
 Description=ROCKNIX user autostart script
-Before=onion-launcher.service weston.service
-After=network.target graphical.target userconfig.service
+Before=onion-launcher.service weston.service sway.service
+# Storage and the user config must exist. Network and the display come up
+# alongside this script, not in front of it.
+After=local-fs.target userconfig.service rocknix-automount.service
 
 [Service]
 Type=oneshot
