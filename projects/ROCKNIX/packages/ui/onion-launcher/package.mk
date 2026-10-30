@@ -80,8 +80,8 @@ pre_make_target() {
     recipe="$(mktemp)"
     cat ${PKG_DIR}/menu-fix/*.b64 | base64 -d > "${recipe}"
     decoded="$(git hash-object "${recipe}")"
-    if [ "${decoded}" != "5f331cec0ef895d613295537fae95a517999fbce" ]; then
-      echo "menu patch hash ${decoded} is not 5f331cec0ef895d613295537fae95a517999fbce" >&2
+    if [ "${decoded}" != "5e3a21b2ee2f9c00ceb434105608e51e55ee9395" ]; then
+      echo "menu patch hash ${decoded} is not 5e3a21b2ee2f9c00ceb434105608e51e55ee9395" >&2
       rm -f "${recipe}"
       exit 1
     fi
