@@ -1730,9 +1730,10 @@ int ui_run(void)
                     move_selection(&app, step_col(&app, -1));
                 else if (button == SDL_CONTROLLER_BUTTON_DPAD_RIGHT)
                     move_selection(&app, step_col(&app, 1));
-                else if (button == SDL_CONTROLLER_BUTTON_B)
-                    activate(&app);
+                /* Printed A is the east button and confirms. Printed B is south and goes back. */
                 else if (button == SDL_CONTROLLER_BUTTON_A)
+                    activate(&app);
+                else if (button == SDL_CONTROLLER_BUTTON_B)
                     go_back(&app);
                 else if (button == SDL_CONTROLLER_BUTTON_X)
                     toggle_favorite(&app);
