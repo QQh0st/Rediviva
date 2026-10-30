@@ -100,13 +100,12 @@
  }
  
  static void clear_cache(App *app)
-@@ -287,15 +293,21 @@
+@@ -287,15 +293,20 @@
      if (app->view == VIEW_SYSTEMS)
          return 1;
      if (app->view == VIEW_HOME || app->view == VIEW_SETTINGS || app->view == VIEW_THEMES ||
 -        app->view == VIEW_LANGUAGE)
-+        app->view == VIEW_LANGUAGE || app->view == VIEW_WIFI || app->view == VIEW_BLUETOOTH ||
-+        app->view == VIEW_KEYPAD)
++        app->view == VIEW_WIFI || app->view == VIEW_BLUETOOTH || app->view == VIEW_KEYPAD)
          return 0;
      return app->grid;
  }

@@ -1359,7 +1359,7 @@ static void draw_list(App *app)
             hints = "A Open";
         else if (app->view == VIEW_GAMES || app->view == VIEW_RECENTS || app->view == VIEW_FAVORITES)
             hints = "A Open    B Back    Y Favorite    Select Grid";
-        else if (app->view == VIEW_THEMES || app->view == VIEW_LANGUAGE)
+        else if (app->view == VIEW_THEMES)
             hints = "A Apply    B Back";
         draw_text(app, app->font_small, hints, 16, SCREEN_H - 26, hint, 460);
     }

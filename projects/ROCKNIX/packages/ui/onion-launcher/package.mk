@@ -21,7 +21,11 @@ pre_make_target() {
       rm -f "${recipe}"
       exit 1
     fi
-    patch -p1 < "${recipe}"
+    if ! patch -p1 < "${recipe}"; then
+      echo "launch patch failed" >&2
+      rm -f "${recipe}"
+      exit 1
+    fi
     rm -f "${recipe}"
   fi
   if ! grep -q service_plan_toggle src/services.c 2>/dev/null; then
@@ -129,6 +133,36 @@ pre_make_target() {
       exit 1
     fi
     rm -f "${recipe}"
+  fi
+  # The pinned patches own the Settings rows and the hint lines. Language
+  # stays on the list, after Restart, with the same hint as Themes.
+  awk '
+    /add_item\(app, KIND_POWER, "Restart"/ && !item_done {
+      print
+      item_done = 1
+      if (getline nextline) {
+        if (nextline !~ /KIND_LANGUAGE, "Language"/)
+          print "    add_item(app, KIND_LANGUAGE, \"Language\", -1, \"settings\");"
+        print nextline
+      }
+      next
+    }
+    /else if \(app->view == VIEW_LANGUAGE\)/ { hint_done = 1 }
+    /else if \(app->view == VIEW_NETINFO\)/ && !hint_done {
+      print "        else if (app->view == VIEW_LANGUAGE)"
+      print "            hints = \"A Apply    B Back\";"
+      hint_done = 1
+    }
+    { print }
+  ' src/ui.c > src/ui.c.language
+  mv src/ui.c.language src/ui.c
+  if ! grep -q 'KIND_LANGUAGE, "Language"' src/ui.c 2>/dev/null; then
+    echo "language settings row was not added" >&2
+    exit 1
+  fi
+  if ! grep -q 'app->view == VIEW_LANGUAGE)' src/ui.c 2>/dev/null; then
+    echo "language hint was not added" >&2
+    exit 1
   fi
 }
 
