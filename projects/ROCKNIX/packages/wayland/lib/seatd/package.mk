@@ -23,5 +23,8 @@ pre_configure_target() {
 }
 
 post_install() {
+  # Keep the ROCKNIX unit if the seatd build also staged one.
+  mkdir -p ${INSTALL}/usr/lib/systemd/system
+  cp ${PKG_DIR}/system.d/seatd.service ${INSTALL}/usr/lib/systemd/system/
   enable_service seatd.service
 }

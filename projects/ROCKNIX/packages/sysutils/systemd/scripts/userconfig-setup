@@ -9,8 +9,13 @@
 if [ ! -e "/storage/.configured" ]
 then
   tocon "Initializing configuration..."
-  # Copy config files
-  rsync -a --ignore-existing --exclude={es_features.cfg,es_systems.cfg} /usr/config/* /storage/.config/ >/var/log/configure.log 2>&1
+  mkdir -p /storage/.config /storage/.cache /storage/.ssh
+  # Copy config files. The destination has to exist or rsync fails the
+  # oneshot, and .configured is only written after this copy succeeds.
+  if ! rsync -a --ignore-existing --exclude={es_features.cfg,es_systems.cfg} /usr/config/* /storage/.config/ >/var/log/configure.log 2>&1
+  then
+    exit 1
+  fi
 
   if [ -d "/usr/lib/autostart/quirks/platforms/${HW_DEVICE}/config" ]
   then
@@ -33,6 +38,7 @@ then
   if [ -d /usr/config/iwd ]
   then
     tocon "Update developer wifi config..."
+    mkdir -p /storage/.cache/iwd
     cp /usr/config/iwd/* /storage/.cache/iwd/
   fi
 
@@ -65,8 +71,9 @@ then
   echo "${OS_STAMP}" > "${LDSO_STAMP}"
 fi
 
-if [ ! -d "/storage/.config/locale" ]
+if [ ! -d "/storage/.config/locale" ] && [ -d /usr/config/locale ]
 then
   tocon "Initializing language support..."
-  rsync -a --delete /usr/config/locale/* /storage/.config/locale/ >/dev/null 2>&1
+  mkdir -p /storage/.config/locale
+  rsync -a --delete /usr/config/locale/* /storage/.config/locale/ >/dev/null 2>&1 || true
 fi

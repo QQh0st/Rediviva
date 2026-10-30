@@ -66,5 +66,9 @@ post_makeinstall_target() {
 }
 
 post_install() {
+  # Keep the ROCKNIX unit if the sway build also staged one.
+  mkdir -p ${INSTALL}/usr/lib/systemd/system
+  cp ${PKG_DIR}/system.d/sway.service ${INSTALL}/usr/lib/systemd/system/
+  enable_service sway.service
   enable_service sway-touch.service
 }

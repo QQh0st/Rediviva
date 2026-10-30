@@ -1,0 +1,27 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Copyright (C) 2026 ROCKNIX contributors
+
+# Appended after the launcher is queued. The sleep is not on the way to
+# the picture. It waits until the launcher has had the CPUs, then records
+# blame at low priority. Wall-clock stamps are the onion-start / onion-exec
+# lines written by start_onion.sh. onion-exec is the handoff to the UI.
+
+sleep 20
+LOG=/storage/boot-time.log
+# nice keeps the report off the launcher's CPUs. The stopwatch is the
+# onion-exec line, which is already on disk before this runs.
+{
+  echo "boot-report uptime=$(awk '{print $1}' /proc/uptime 2>/dev/null || echo '?')"
+  echo "boot report $(date)"
+  nice -n 19 systemd-analyze 2>&1 || true
+  echo
+  echo "# critical chain"
+  nice -n 19 systemd-analyze critical-chain onion-launcher.service 2>&1 || true
+  echo
+  echo "# blame"
+  nice -n 19 systemd-analyze blame 2>&1 || true
+  echo
+  echo "# failed"
+  systemctl --failed --no-pager --plain 2>&1 || true
+} >> "${LOG}" 2>&1

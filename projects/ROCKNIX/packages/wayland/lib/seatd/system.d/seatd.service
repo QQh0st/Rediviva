@@ -1,7 +1,7 @@
 [Unit]
 Description=Seat Management Daemon
 Before=graphical.target sway.service
-After=multi-user.target
+After=basic.target
 ConditionKernelCommandLine=!installer
 
 [Service]

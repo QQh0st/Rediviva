@@ -1,7 +1,9 @@
 [Unit]
 Description=Sway Wayland Compositor
 Before=graphical.target
-After=multi-user.target rocknix-automount.service
+# Autostart writes the sway config. Do not wait for multi-user: connman,
+# resolved, and ssh would hold the picture until they finish.
+After=basic.target rocknix-autostart.service seatd.service
 ConditionKernelCommandLine=!installer
 
 [Service]
