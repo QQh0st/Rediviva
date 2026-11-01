@@ -35,14 +35,12 @@ demo: onion-launcher
 install: onion-launcher
 	install -d $(DESTDIR)$(PREFIX)/bin
 	install -m 0755 onion-launcher $(DESTDIR)$(PREFIX)/bin
-	install -d $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/builtin
-	install -d $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/dusk
+	install -d $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default
 	install -d $(DESTDIR)$(PREFIX)/share/onion-launcher/fonts
-	cp -a themes/builtin/. $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/builtin/
-	cp -a themes/dusk/. $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/dusk/
-	cp -a fonts/. $(DESTDIR)$(PREFIX)/share/onion-launcher/fonts/
-	install -d $(DESTDIR)/mnt/SDCARD/miyoo
-	ln -sfn $(PREFIX)/share/onion-launcher/fonts $(DESTDIR)/mnt/SDCARD/miyoo/app
+	cp -a themes/default/. $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/
+	# Ship only Exo2-Bold.ttf + OFL.txt (plus optional README).
+	install -m 0644 fonts/Exo2-Bold.ttf fonts/OFL.txt $(DESTDIR)$(PREFIX)/share/onion-launcher/fonts/
+	test ! -f fonts/README.txt || install -m 0644 fonts/README.txt $(DESTDIR)$(PREFIX)/share/onion-launcher/fonts/
 	install -d $(DESTDIR)/usr/lib/autostart/daemons
 	install -m 0755 daemons/008-simplehttp $(DESTDIR)/usr/lib/autostart/daemons/008-simplehttp
 

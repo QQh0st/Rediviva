@@ -35,24 +35,52 @@ static void write_text(const char *path, const char *text)
 static void test_json_and_theme(const char *dir)
 {
     char config[512];
+    char fonts[512];
+    char dummy_font[576];
     Json *root;
     Theme theme;
     ThemeColor color;
     char asset[512];
+    FILE *fontf;
 
-    snprintf(config, sizeof(config), "%s/config.json", dir);
+    snprintf(config, sizeof(config), "%s/theme.json", dir);
+    snprintf(fonts, sizeof(fonts), "%s/fonts", dir);
     mkdir(dir, 0755);
+    mkdir(fonts, 0755);
+    snprintf(dummy_font, sizeof(dummy_font), "%s/Open.ttf", fonts);
+    fontf = fopen(dummy_font, "wb");
+    if (fontf) {
+        /* Minimal placeholder so file_exists succeeds; SDL not used in these tests. */
+        fputs("OTTO", fontf);
+        fclose(fontf);
+    }
     write_text(config,
                "{\n"
+               "  \"format\": 1,\n"
                "  \"name\": \"Blueprint\",\n"
                "  \"hideLabels\": { \"icons\": false, \"hints\": true },\n"
-               "  \"batteryPercentage\": { \"visible\": true, \"size\": 11, \"color\": \"#ABC\" },\n"
-               "  \"title\": { \"font\": \"missing.ttf\", \"size\": 36, \"color\": \"#FFFFFF\" },\n"
-               "  \"hint\": { \"size\": 40, \"color\": \"#112233\" },\n"
-               "  \"currentpage\": { \"color\": \"#010203\" },\n"
-               "  \"total\": { \"color\": \"#00FF00\" },\n"
-               "  \"grid\": { \"font\": \"Open.ttf\", \"grid1x4\": 25, \"grid3x4\": 18, \"color\": \"#FFFFFF\", \"selectedcolor\": \"#FFFF00\" },\n"
-               "  \"list\": { \"font\": \"Open.ttf\", \"size\": 25, \"color\": \"#F0F0F0\" }\n"
+               "  \"colors\": {\n"
+               "    \"background\": \"#121420\",\n"
+               "    \"highlight\": \"#7A4ED6\",\n"
+               "    \"title\": \"#FFFFFF\",\n"
+               "    \"hint\": \"#112233\",\n"
+               "    \"page\": \"#010203\",\n"
+               "    \"total\": \"#00FF00\",\n"
+               "    \"battery\": \"#AABBCC\",\n"
+               "    \"grid\": \"#FFFFFF\",\n"
+               "    \"gridSelected\": \"#FFFF00\",\n"
+               "    \"list\": \"#F0F0F0\"\n"
+               "  },\n"
+               "  \"fonts\": {\n"
+               "    \"title\": { \"file\": \"missing.ttf\", \"size\": 36, \"bold\": false, \"outline\": 0 },\n"
+               "    \"hint\": { \"file\": \"Open.ttf\", \"size\": 40 },\n"
+               "    \"list\": { \"file\": \"Open.ttf\", \"size\": 25, \"bold\": true, \"outline\": 0,\n"
+               "               \"shadow\": { \"dx\": 1, \"dy\": 1, \"color\": \"#000000\", \"alpha\": 160 } },\n"
+               "    \"grid\": { \"file\": \"Open.ttf\", \"size\": 22 },\n"
+               "    \"battery\": { \"file\": \"Open.ttf\", \"size\": 11 }\n"
+               "  },\n"
+               "  \"battery\": { \"visible\": true, \"align\": \"center\" },\n"
+               "  \"layout\": { \"grid1x4\": 25, \"grid3x4\": 18 }\n"
                "}\n");
     root = json_parse("{\"label\":\"A\",\"type\":5}");
     expect(root && json_as_int(json_object_get(root, "type"), 0) == 5, "json type");
@@ -60,18 +88,22 @@ static void test_json_and_theme(const char *dir)
     json_free(root);
     expect(json_parse("{\"a\":1,}") == NULL, "json rejects trailing comma");
 
+    setenv("ONION_SHARE", dir, 1); /* no share fonts; Open.ttf is in theme fonts/ */
     expect(theme_load(&theme, dir) == 0, "theme loads");
     expect(strcmp(theme.name, "Blueprint") == 0, "theme name");
     expect(theme.title_size == 36, "title size");
     expect(theme.list_size == 25, "list size");
+    expect(theme.list.bold == 1, "list bold");
+    expect(theme.list.shadow.alpha == 160 && theme.list.shadow.dx == 1, "list shadow");
     expect(theme.grid1x4 == 25 && theme.grid3x4 == 18, "grid sizes");
     expect(theme.hide_hints == 1 && theme.hide_icon_labels == 0, "hide labels");
     expect(theme.battery_visible == 1 && theme.battery_size == 11, "battery block");
     expect(theme.battery_align == BATTERY_ALIGN_CENTER, "battery align defaults to center");
     expect(theme.battery_color.r == 0xAA && theme.battery_color.g == 0xBB && theme.battery_color.b == 0xCC, "short color");
     expect(theme.page_color.r == 1 && theme.page_color.g == 2 && theme.page_color.b == 3, "page color");
-    expect(theme.highlight.r == 122 && theme.highlight.g == 78 && theme.highlight.b == 214, "default highlight");
-    expect(theme.background.r == 18 && theme.background.g == 22 && theme.background.b == 32, "default background");
+    expect(theme.highlight.r == 122 && theme.highlight.g == 78 && theme.highlight.b == 214, "highlight");
+    expect(theme.background.r == 18 && theme.background.g == 20 && theme.background.b == 32, "background");
+    expect(strstr(theme.list_font, "Open.ttf") != NULL, "list font from theme fonts/");
     expect(theme_parse_color("#FFFFFF", &color) == 0 && color.r == 255, "full color");
     expect(theme_asset(&theme, "nope.png", asset, sizeof(asset)) == 0, "missing asset");
     {
@@ -97,43 +129,52 @@ static void test_json_and_theme(const char *dir)
 static void test_theme_discover(const char *root)
 {
     char themes[512];
-    char builtin[512];
+    char defdir[512];
     char pack[512];
     char lone[512];
+    char onion_legacy[512];
     ThemeInfo found[8];
     const char *roots[1];
     int n;
     int i;
-    int saw_builtin = 0;
+    int saw_default = 0;
     int saw_pack = 0;
 
     snprintf(themes, sizeof(themes), "%s/picker", root);
-    snprintf(builtin, sizeof(builtin), "%s/builtin", themes);
+    snprintf(defdir, sizeof(defdir), "%s/default", themes);
     snprintf(pack, sizeof(pack), "%s/pack", themes);
     snprintf(lone, sizeof(lone), "%s/lone", root);
+    snprintf(onion_legacy, sizeof(onion_legacy), "%s/OldOnion", themes);
     mkdir(themes, 0755);
-    mkdir(builtin, 0755);
+    mkdir(defdir, 0755);
     mkdir(pack, 0755);
     mkdir(lone, 0755);
+    mkdir(onion_legacy, 0755);
     {
         char config[512];
-        snprintf(config, sizeof(config), "%s/config.json", builtin);
-        write_text(config, "{ \"name\": \"Builtin\", \"highlight\": \"#7A4ED6\", \"background\": \"#12141C\" }\n");
-        snprintf(config, sizeof(config), "%s/config.json", pack);
-        write_text(config, "{ \"name\": \"Super Pocket\" }\n");
-        snprintf(config, sizeof(config), "%s/config.json", lone);
-        write_text(config, "{ \"name\": \"Lone Pack\" }\n");
+        snprintf(config, sizeof(config), "%s/theme.json", defdir);
+        write_text(config,
+                   "{ \"format\": 1, \"name\": \"Default\",\n"
+                   "  \"colors\": { \"highlight\": \"#7A4ED6\", \"background\": \"#12141C\" } }\n");
+        snprintf(config, sizeof(config), "%s/theme.json", pack);
+        write_text(config, "{ \"format\": 1, \"name\": \"Super Pocket\" }\n");
+        snprintf(config, sizeof(config), "%s/theme.json", lone);
+        write_text(config, "{ \"format\": 1, \"name\": \"Lone Pack\" }\n");
+        /* Legacy Onion pack: config.json only — must be ignored. */
+        snprintf(config, sizeof(config), "%s/config.json", onion_legacy);
+        write_text(config, "{ \"name\": \"Should Not Appear\" }\n");
     }
     roots[0] = themes;
     n = theme_discover(roots, 1, found, 8);
-    expect(n == 2, "two child themes");
+    expect(n == 2, "two child themes (legacy Onion skipped)");
     for (i = 0; i < n; i++) {
-        if (strcmp(found[i].name, "Builtin") == 0)
-            saw_builtin = 1;
+        if (strcmp(found[i].name, "Default") == 0)
+            saw_default = 1;
         if (strcmp(found[i].name, "Super Pocket") == 0)
             saw_pack = 1;
+        expect(strcmp(found[i].name, "Should Not Appear") != 0, "config.json-only theme ignored");
     }
-    expect(saw_builtin && saw_pack, "theme names come from config.json");
+    expect(saw_default && saw_pack, "theme names come from theme.json");
     {
         const char *both[2];
         both[0] = themes;
@@ -143,12 +184,13 @@ static void test_theme_discover(const char *root)
     }
     roots[0] = lone;
     n = theme_discover(roots, 1, found, 8);
-    expect(n == 1 && strcmp(found[0].name, "Lone Pack") == 0, "root theme uses config name");
+    expect(n == 1 && strcmp(found[0].name, "Lone Pack") == 0, "root theme uses theme.json name");
     {
         Theme loaded;
-        expect(theme_load(&loaded, builtin) == 0, "highlight theme loads");
+        expect(theme_load(&loaded, defdir) == 0, "highlight theme loads");
         expect(loaded.highlight.r == 0x7A && loaded.highlight.g == 0x4E && loaded.highlight.b == 0xD6, "highlight color");
         expect(loaded.background.r == 0x12 && loaded.background.g == 0x14 && loaded.background.b == 0x1C, "background color");
+        expect(strcmp(loaded.name, "Default") == 0, "default display name");
     }
 }
 
@@ -401,33 +443,58 @@ static void test_services(void)
     expect(service_plan_toggle(NULL, 1, &plan) != 0, "plan rejects null");
 }
 
-static void test_list_font_and_face(const char *root)
+static void test_font_resolution(const char *root)
 {
-    char dir[512];
+    char theme_dir[512];
+    char share[512];
+    char fonts_theme[576];
+    char fonts_share[576];
+    char path[576];
     char cfg[576];
-    char unpacked[576];
     Theme theme;
-    FILE *file;
-    unsigned char *data;
-    size_t size = 0;
-    snprintf(dir, sizeof(dir), "%s/missing-font-theme", root);
-    mkdir(dir, 0755);
-    snprintf(cfg, sizeof(cfg), "%s/config.json", dir);
-    file = fopen(cfg, "w");
-    if (!file)
-        return;
-    fputs("{\"name\":\"T\",\"list\":{\"font\":\"/mnt/SDCARD/miyoo/app/wqy-microhei.ttc\",\"size\":24}}\n", file);
-    fclose(file);
-    setenv("ONION_SHARE", ".", 1);
-    expect(theme_load(&theme, dir) == 0, "theme with a missing absolute list font");
-    expect(strstr(theme.list_font, "wqy-microhei.ttc") != NULL, "list font resolves to bundled micro hei");
-    expect(strstr(theme.list_font, "/mnt/SDCARD/") == NULL, "missing card path is not kept");
-    snprintf(unpacked, sizeof(unpacked), "%s/wqy-face.ttf", root);
-    expect(unpack_ttc_face("fonts/wqy-microhei.ttc", unpacked) == 0, "unpack micro hei face");
-    data = (unsigned char *)read_file(unpacked, &size);
-    expect(data && size > 12 && data[0] == 0 && data[1] == 1, "unpacked face is a truetype font");
-    expect(data && memmem(data, size, "WenQuanYi Micro Hei", 19) != NULL, "unpacked face is micro hei");
-    free(data);
+    FILE *f;
+
+    snprintf(theme_dir, sizeof(theme_dir), "%s/font-theme", root);
+    snprintf(share, sizeof(share), "%s/share", root);
+    snprintf(fonts_theme, sizeof(fonts_theme), "%s/fonts", theme_dir);
+    snprintf(fonts_share, sizeof(fonts_share), "%s/fonts", share);
+    mkdir(theme_dir, 0755);
+    mkdir(fonts_theme, 0755);
+    mkdir(share, 0755);
+    mkdir(fonts_share, 0755);
+
+    /* Theme-local font wins. */
+    f = fopen((snprintf(path, sizeof(path), "%s/unispace.ttf", fonts_theme), path), "wb");
+    if (f) { fputs("FONT", f); fclose(f); }
+    f = fopen((snprintf(path, sizeof(path), "%s/Exo2-Bold.ttf", fonts_share), path), "wb");
+    if (f) { fputs("EXO2", f); fclose(f); }
+    f = fopen((snprintf(path, sizeof(path), "%s/other.ttf", fonts_share), path), "wb");
+    if (f) { fputs("OTH", f); fclose(f); }
+
+    expect(theme_resolve_font(theme_dir, share, "unispace.ttf", path, sizeof(path)) == 0, "resolve theme fonts/");
+    expect(strstr(path, "/font-theme/fonts/unispace.ttf") != NULL, "theme fonts path");
+
+    expect(theme_resolve_font(theme_dir, share, "other.ttf", path, sizeof(path)) == 0, "resolve share fonts/");
+    expect(strstr(path, "/share/fonts/other.ttf") != NULL, "share fonts path");
+
+    expect(theme_resolve_font(theme_dir, share, "/mnt/SDCARD/miyoo/app/wqy.ttc", path, sizeof(path)) != 0,
+           "reject absolute font path");
+    expect(theme_resolve_font(theme_dir, share, "../evil.ttf", path, sizeof(path)) != 0,
+           "reject relative font path");
+
+    /* Missing basename falls through to Exo2 in share. */
+    expect(theme_resolve_font(theme_dir, share, "missing.ttf", path, sizeof(path)) == 0, "fallback Exo2");
+    expect(strstr(path, "Exo2-Bold.ttf") != NULL, "Exo2 fallback path");
+
+    snprintf(cfg, sizeof(cfg), "%s/theme.json", theme_dir);
+    write_text(cfg,
+               "{ \"format\": 1, \"name\": \"T\",\n"
+               "  \"fonts\": { \"list\": { \"file\": \"/mnt/SDCARD/miyoo/app/wqy-microhei.ttc\", \"size\": 24, \"bold\": true } } }\n");
+    setenv("ONION_SHARE", share, 1);
+    expect(theme_load(&theme, theme_dir) == 0, "theme loads with rejected absolute list font");
+    expect(strstr(theme.list_font, "/mnt/SDCARD/") == NULL, "absolute path not kept");
+    expect(strstr(theme.list_font, "Exo2-Bold.ttf") != NULL, "rejected path falls back to Exo2");
+    expect(theme.list.bold == 1, "list bold preserved");
 }
 
 int main(void)
@@ -443,7 +510,7 @@ int main(void)
     test_theme_discover(root);
     test_catalog_and_lists(root);
     test_services();
-    test_list_font_and_face(root);
+    test_font_resolution(root);
     if (failures) {
         fprintf(stderr, "%d failure(s)\n", failures);
         return 1;

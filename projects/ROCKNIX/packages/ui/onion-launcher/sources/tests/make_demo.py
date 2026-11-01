@@ -29,7 +29,7 @@ def write_png(path, width, height, pixel):
 def main():
     root = Path(sys.argv[1] if len(sys.argv) > 1 else "demo")
     theme = root / "theme"
-    skin = theme / "skin"
+    skin = theme / "backgrounds"
     icons = theme / "icons"
     gb = root / "gb"
     images = gb / "images"
@@ -47,28 +47,49 @@ def main():
             return bytes((220, 210, 255) if border else (r, g, b))
         return pixel
 
-    write_png(skin / "background.png", 640, 480, background)
+    write_png(skin / "home.png", 640, 480, background)
     write_png(icons / "gb.png", 64, 64, icon(72, 160, 96))
     write_png(icons / "sfc.png", 64, 64, icon(176, 64, 72))
     write_png(images / "Tetris.png", 160, 220, icon(64, 120, 200))
-    write_png(skin / "ic-recent-n.png", 64, 64, icon(90, 140, 210))
-    write_png(skin / "ic-favorite-n.png", 64, 64, icon(210, 120, 70))
+    write_png(icons / "ic-recent-n.png", 64, 64, icon(90, 140, 210))
+    write_png(icons / "ic-favorite-n.png", 64, 64, icon(210, 120, 70))
     write_png(icons / "themes.png", 64, 64, icon(122, 78, 214))
     write_png(icons / "settings.png", 64, 64, icon(90, 96, 140))
 
-    font = Path(__file__).resolve().parents[1] / "fonts" / "Exo2-Bold.ttf"
-    (theme / "config.json").write_text(
+    fonts = theme / "fonts"
+    fonts.mkdir(parents=True, exist_ok=True)
+    exo = Path(__file__).resolve().parents[1] / "fonts" / "Exo2-Bold.ttf"
+    if exo.exists():
+        (fonts / "Exo2-Bold.ttf").write_bytes(exo.read_bytes())
+    (theme / "theme.json").write_text(
         "{\n"
+        '  "format": 1,\n'
         '  "name": "Demo",\n'
-        '  "highlight": "#7A4ED6",\n'
-        '  "background": "#12141C",\n'
-        '  "batteryPercentage": { "visible": true, "size": 14, "color": "#FFFFFF" },\n'
-        f'  "title": {{ "font": "{font}", "size": 28, "color": "#FFFFFF" }},\n'
-        f'  "hint": {{ "font": "{font}", "size": 16, "color": "#E6E8EE" }},\n'
-        '  "currentpage": { "color": "#FFFFFF" },\n'
-        '  "total": { "color": "#C5CAD3" },\n'
-        f'  "grid": {{ "font": "{font}", "grid1x4": 22, "grid3x4": 16, "color": "#FFFFFF", "selectedcolor": "#FFFFFF" }},\n'
-        f'  "list": {{ "font": "{font}", "size": 24, "color": "#FFFFFF" }}\n'
+        '  "colors": {\n'
+        '    "highlight": "#7A4ED6",\n'
+        '    "background": "#12141C",\n'
+        '    "title": "#FFFFFF",\n'
+        '    "hint": "#E6E8EE",\n'
+        '    "page": "#FFFFFF",\n'
+        '    "total": "#C5CAD3",\n'
+        '    "battery": "#FFFFFF",\n'
+        '    "grid": "#FFFFFF",\n'
+        '    "gridSelected": "#FFFFFF",\n'
+        '    "list": "#FFFFFF"\n'
+        '  },\n'
+        '  "fonts": {\n'
+        '    "title": { "file": "Exo2-Bold.ttf", "size": 28 },\n'
+        '    "hint": { "file": "Exo2-Bold.ttf", "size": 16 },\n'
+        '    "list": { "file": "Exo2-Bold.ttf", "size": 24, "bold": true },\n'
+        '    "grid": { "file": "Exo2-Bold.ttf", "size": 22 },\n'
+        '    "battery": { "file": "Exo2-Bold.ttf", "size": 14 }\n'
+        '  },\n'
+        '  "battery": { "visible": true },\n'
+        '  "layout": { "grid1x4": 22, "grid3x4": 16 },\n'
+        '  "assets": {\n'
+        '    "background": "backgrounds/home.png",\n'
+        '    "listRow": "backgrounds/list-row.png"\n'
+        '  }\n'
         "}\n"
     )
     (gb / "Tetris.gb").write_text("rom")

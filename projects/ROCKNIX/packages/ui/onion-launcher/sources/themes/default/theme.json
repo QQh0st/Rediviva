@@ -1,0 +1,45 @@
+{
+  "format": 1,
+  "name": "Default",
+  "author": "onion-launcher",
+  "screen": { "w": 640, "h": 480 },
+  "colors": {
+    "background": "#12141C",
+    "highlight": "#7A4ED6",
+    "list": "#FFFFFF",
+    "title": "#FFFFFF",
+    "hint": "#D7DCE4",
+    "page": "#FFFFFF",
+    "total": "#B4BAC4",
+    "battery": "#FFFFFF",
+    "grid": "#FFFFFF",
+    "gridSelected": "#FFFFFF"
+  },
+  "fonts": {
+    "title": { "file": "Exo2-Bold.ttf", "size": 28, "bold": false, "outline": 0 },
+    "list":  { "file": "Exo2-Bold.ttf", "size": 24, "bold": true,  "outline": 0 },
+    "hint":  { "file": "Exo2-Bold.ttf", "size": 16, "bold": false, "outline": 0 },
+    "battery": { "file": "Exo2-Bold.ttf", "size": 14, "bold": false, "outline": 0 },
+    "grid": { "file": "Exo2-Bold.ttf", "size": 22, "bold": false, "outline": 0 }
+  },
+  "battery": { "visible": true, "align": "center", "offsetX": 0, "offsetY": 0 },
+  "layout": {
+    "listRowH": 60,
+    "listTextPadX": 20,
+    "homeIconSlots": 4,
+    "systemsCols": 4,
+    "systemsRows": 2,
+    "footerY": 450,
+    "grid1x4": 22,
+    "grid3x4": 16
+  },
+  "assets": {
+    "background": "backgrounds/home.png",
+    "listRow": "backgrounds/list-row.png",
+    "listRowLarge": "backgrounds/list-row-large.png",
+    "topbar": "backgrounds/topbar.png",
+    "previewFrame": "backgrounds/preview-frame.png",
+    "footer": "backgrounds/footer.png"
+  },
+  "hideLabels": { "icons": false, "hints": false }
+}

@@ -18,25 +18,44 @@ static void color_set(ThemeColor *color, unsigned char r, unsigned char g, unsig
     color->set = 1;
 }
 
+static void role_defaults(ThemeFontRole *role, int size, unsigned char r, unsigned char g, unsigned char b)
+{
+    memset(role, 0, sizeof(*role));
+    role->size = size;
+    color_set(&role->color, r, g, b);
+    color_set(&role->shadow.color, 0, 0, 0);
+}
+
 void theme_defaults(Theme *theme)
 {
     memset(theme, 0, sizeof(*theme));
-    str_copy(theme->name, sizeof(theme->name), "Builtin");
-    theme->title_size = 28;
-    theme->list_size = 24;
-    theme->hint_size = 16;
+    str_copy(theme->name, sizeof(theme->name), "Default");
+    theme->format = 1;
+    role_defaults(&theme->title, 28, 255, 255, 255);
+    role_defaults(&theme->list, 24, 255, 255, 255);
+    theme->list.bold = 1;
+    role_defaults(&theme->hint, 16, 215, 220, 228);
+    role_defaults(&theme->grid, 22, 255, 255, 255);
+    role_defaults(&theme->battery, 14, 255, 255, 255);
     theme->grid1x4 = 22;
     theme->grid3x4 = 16;
-    theme->battery_size = 14;
     theme->battery_visible = 1;
     theme->battery_align = BATTERY_ALIGN_CENTER;
-    color_set(&theme->title_color, 255, 255, 255);
-    color_set(&theme->hint_color, 255, 255, 255);
-    color_set(&theme->list_color, 255, 255, 255);
-    color_set(&theme->grid_color, 255, 255, 255);
+    theme->list_row_h = 60;
+    theme->list_text_pad_x = 20;
+    theme->home_icon_slots = 4;
+    theme->systems_cols = 4;
+    theme->systems_rows = 2;
+    theme->footer_y = 450;
+    str_copy(theme->asset_background, sizeof(theme->asset_background), "backgrounds/home.png");
+    str_copy(theme->asset_list_row, sizeof(theme->asset_list_row), "backgrounds/list-row.png");
+    str_copy(theme->asset_list_row_large, sizeof(theme->asset_list_row_large), "backgrounds/list-row-large.png");
+    str_copy(theme->asset_topbar, sizeof(theme->asset_topbar), "backgrounds/topbar.png");
+    str_copy(theme->asset_preview_frame, sizeof(theme->asset_preview_frame), "backgrounds/preview-frame.png");
+    str_copy(theme->asset_footer, sizeof(theme->asset_footer), "backgrounds/footer.png");
     color_set(&theme->page_color, 255, 255, 255);
     color_set(&theme->total_color, 180, 186, 196);
-    color_set(&theme->battery_color, 255, 255, 255);
+    color_set(&theme->grid_color, 255, 255, 255);
     color_set(&theme->grid_selected, 255, 255, 255);
     color_set(&theme->highlight, 122, 78, 214);
     color_set(&theme->background, 18, 22, 32);
@@ -65,65 +84,140 @@ static void apply_color(const Json *object, const char *key, ThemeColor *color)
         theme_parse_color(text, color);
 }
 
-static int font_candidate(const char *dir, const char *base, char *dst, size_t dst_len)
+static int font_name_ok(const char *name)
+{
+    if (!name || !name[0])
+        return 0;
+    if (name[0] == '/' || name[0] == '.')
+        return 0;
+    if (strchr(name, '/'))
+        return 0;
+    return 1;
+}
+
+static int try_font_path(const char *dir, const char *name, char *dst, size_t dst_len)
 {
     char candidate[576];
-    if (!dir || !dir[0] || !base || !base[0])
+    if (!dir || !dir[0] || !name || !name[0])
         return 0;
-    snprintf(candidate, sizeof(candidate), "%s/%s", dir, base);
+    snprintf(candidate, sizeof(candidate), "%s/%s", dir, name);
     if (!file_exists(candidate))
         return 0;
     str_copy(dst, dst_len, candidate);
     return 1;
 }
 
-static void resolve_font(const Theme *theme, const char *ref, char *dst, size_t dst_len)
+int theme_resolve_font(const char *theme_dir, const char *share_dir, const char *name,
+                       char *dst, size_t dst_len)
 {
-    char bundled[576];
-    const char *base;
-    const char *share;
+    char share_fonts[576];
     dst[0] = '\0';
-    if (!ref || !ref[0])
-        return;
-    if (ref[0] == '/' && file_exists(ref)) {
-        str_copy(dst, dst_len, ref);
-        return;
+    if (!font_name_ok(name))
+        return -1;
+    if (theme_dir && theme_dir[0]) {
+        char fonts[576];
+        snprintf(fonts, sizeof(fonts), "%s/fonts", theme_dir);
+        if (try_font_path(fonts, name, dst, dst_len))
+            return 0;
+        if (try_font_path(theme_dir, name, dst, dst_len))
+            return 0;
     }
-    if (font_candidate(theme->dir, ref, dst, dst_len))
-        return;
-    {
-        char skin[576];
-        snprintf(skin, sizeof(skin), "%s/skin", theme->dir);
-        if (font_candidate(skin, ref, dst, dst_len))
-            return;
+    if (share_dir && share_dir[0]) {
+        snprintf(share_fonts, sizeof(share_fonts), "%s/fonts", share_dir);
+        if (try_font_path(share_fonts, name, dst, dst_len))
+            return 0;
     }
-    base = strrchr(ref, '/');
-    base = base ? base + 1 : ref;
-    if (font_candidate(theme->dir, base, dst, dst_len))
-        return;
-    {
-        char skin[576];
-        snprintf(skin, sizeof(skin), "%s/skin", theme->dir);
-        if (font_candidate(skin, base, dst, dst_len))
-            return;
+    if (try_font_path("/usr/share/onion-launcher/fonts", name, dst, dst_len))
+        return 0;
+    if (try_font_path("/usr/share/fonts/truetype/noto-cjk", name, dst, dst_len))
+        return 0;
+    if (strcmp(name, "NotoSansCJKsc-Regular.otf") != 0 &&
+        try_font_path("/usr/share/fonts/truetype/noto-cjk", "NotoSansCJKsc-Regular.otf", dst, dst_len))
+        return 0;
+    if (try_font_path("/usr/share/fonts/liberation", name, dst, dst_len))
+        return 0;
+    if (strcmp(name, "LiberationSans-Bold.ttf") != 0 &&
+        try_font_path("/usr/share/fonts/liberation", "LiberationSans-Bold.ttf", dst, dst_len))
+        return 0;
+    if (try_font_path("/usr/share/onion-launcher/fonts", "Exo2-Bold.ttf", dst, dst_len))
+        return 0;
+    if (share_dir && share_dir[0]) {
+        snprintf(share_fonts, sizeof(share_fonts), "%s/fonts", share_dir);
+        if (try_font_path(share_fonts, "Exo2-Bold.ttf", dst, dst_len))
+            return 0;
     }
-    share = getenv("ONION_SHARE");
-    if (share && share[0]) {
-        snprintf(bundled, sizeof(bundled), "%s/fonts", share);
-        if (font_candidate(bundled, base, dst, dst_len))
-            return;
+    return -1;
+}
+
+static void sync_aliases(Theme *theme)
+{
+    str_copy(theme->title_font, sizeof(theme->title_font), theme->title.file);
+    str_copy(theme->list_font, sizeof(theme->list_font), theme->list.file);
+    str_copy(theme->hint_font, sizeof(theme->hint_font), theme->hint.file);
+    str_copy(theme->grid_font, sizeof(theme->grid_font), theme->grid.file);
+    str_copy(theme->battery_font, sizeof(theme->battery_font), theme->battery.file);
+    str_copy(theme->font_file, sizeof(theme->font_file),
+             theme->list.file[0] ? theme->list.file : theme->title.file);
+    theme->title_size = theme->title.size;
+    theme->list_size = theme->list.size;
+    theme->hint_size = theme->hint.size;
+    theme->battery_size = theme->battery.size;
+    theme->title_color = theme->title.color;
+    theme->hint_color = theme->hint.color;
+    theme->list_color = theme->list.color;
+    theme->battery_color = theme->battery.color;
+}
+
+static void load_shadow(const Json *object, ThemeShadow *shadow)
+{
+    const Json *node;
+    if (!object || object->type != JSON_OBJECT)
+        return;
+    node = json_object_get(object, "shadow");
+    if (!node || node->type != JSON_OBJECT)
+        return;
+    shadow->dx = json_as_int(json_object_get(node, "dx"), shadow->dx);
+    shadow->dy = json_as_int(json_object_get(node, "dy"), shadow->dy);
+    shadow->alpha = json_as_int(json_object_get(node, "alpha"), shadow->alpha);
+    apply_color(node, "color", &shadow->color);
+}
+
+static void load_font_role(const Json *fonts, const char *key, ThemeFontRole *role,
+                           const char *theme_dir, const char *share_dir)
+{
+    const Json *node;
+    const char *file;
+    if (!fonts || fonts->type != JSON_OBJECT)
+        return;
+    node = json_object_get(fonts, key);
+    if (!node || node->type != JSON_OBJECT)
+        return;
+    file = json_as_string(json_object_get(node, "file"));
+    if (file && file[0]) {
+        str_copy(role->name, sizeof(role->name), file);
+        if (font_name_ok(file)) {
+            if (theme_resolve_font(theme_dir, share_dir, file, role->file, sizeof(role->file)) != 0)
+                fprintf(stderr, "onion-launcher: theme font missing for %s: %s\n", key, file);
+        } else {
+            fprintf(stderr, "onion-launcher: rejecting absolute/relative font path for %s: %s\n", key, file);
+            role->file[0] = '\0';
+        }
     }
-    if (font_candidate("/usr/share/onion-launcher/fonts", base, dst, dst_len))
+    role->size = json_as_int(json_object_get(node, "size"), role->size);
+    role->bold = json_as_bool(json_object_get(node, "bold"), role->bold);
+    role->outline = json_as_int(json_object_get(node, "outline"), role->outline);
+    apply_color(node, "color", &role->color);
+    load_shadow(node, &role->shadow);
+}
+
+static void load_string_field(const Json *object, const char *key, char *dst, size_t dst_len)
+{
+    const char *text;
+    if (!object)
         return;
-    if (font_candidate("/mnt/SDCARD/miyoo/app", base, dst, dst_len))
-        return;
-    if (font_candidate("/storage/roms/themes", base, dst, dst_len))
-        return;
-    if (font_candidate("/storage/games-internal/roms/themes", base, dst, dst_len))
-        return;
-    if (font_candidate("/storage/games-external/roms/themes", base, dst, dst_len))
-        return;
-    str_copy(dst, dst_len, ref);
+    text = json_as_string(json_object_get(object, key));
+    if (text && text[0] && text[0] != '/')
+        str_copy(dst, dst_len, text);
 }
 
 int theme_load(Theme *theme, const char *dir)
@@ -131,23 +225,26 @@ int theme_load(Theme *theme, const char *dir)
     char config_path[576];
     char *text;
     Json *root;
+    const Json *colors;
+    const Json *fonts;
     const Json *battery;
-    const Json *title;
-    const Json *hint;
-    const Json *grid;
-    const Json *list;
+    const Json *layout;
+    const Json *assets;
     const Json *hide;
     const char *name;
-    const char *font;
+    const char *share;
+    const char *align;
 
     theme_defaults(theme);
     if (!dir || !dir[0])
         return -1;
     str_copy(theme->dir, sizeof(theme->dir), dir);
-    snprintf(config_path, sizeof(config_path), "%s/config.json", dir);
+    snprintf(config_path, sizeof(config_path), "%s/%s", dir, THEME_MANIFEST);
     text = read_file(config_path, NULL);
-    if (!text)
+    if (!text) {
+        fprintf(stderr, "onion-launcher: skip theme without %s: %s\n", THEME_MANIFEST, dir);
         return -1;
+    }
     root = json_parse(text);
     free(text);
     if (!root || root->type != JSON_OBJECT) {
@@ -155,77 +252,83 @@ int theme_load(Theme *theme, const char *dir)
         return -1;
     }
 
+    theme->format = json_as_int(json_object_get(root, "format"), 1);
     name = json_as_string(json_object_get(root, "name"));
     if (name && name[0])
         str_copy(theme->name, sizeof(theme->name), name);
-    {
-        const char *highlight = json_as_string(json_object_get(root, "highlight"));
-        const char *background = json_as_string(json_object_get(root, "background"));
-        if (highlight)
-            theme_parse_color(highlight, &theme->highlight);
-        if (background)
-            theme_parse_color(background, &theme->background);
+
+    colors = json_object_get(root, "colors");
+    if (colors && colors->type == JSON_OBJECT) {
+        apply_color(colors, "background", &theme->background);
+        apply_color(colors, "highlight", &theme->highlight);
+        apply_color(colors, "list", &theme->list.color);
+        apply_color(colors, "listSelected", &theme->list.color);
+        apply_color(colors, "title", &theme->title.color);
+        apply_color(colors, "hint", &theme->hint.color);
+        apply_color(colors, "page", &theme->page_color);
+        apply_color(colors, "total", &theme->total_color);
+        apply_color(colors, "battery", &theme->battery.color);
+        apply_color(colors, "grid", &theme->grid_color);
+        apply_color(colors, "gridSelected", &theme->grid_selected);
+        theme->grid.color = theme->grid_color;
     }
 
-    battery = json_object_get(root, "batteryPercentage");
+    share = getenv("ONION_SHARE");
+    fonts = json_object_get(root, "fonts");
+    load_font_role(fonts, "title", &theme->title, dir, share);
+    load_font_role(fonts, "list", &theme->list, dir, share);
+    load_font_role(fonts, "hint", &theme->hint, dir, share);
+    load_font_role(fonts, "grid", &theme->grid, dir, share);
+    load_font_role(fonts, "battery", &theme->battery, dir, share);
+
+    /* Fill any unresolved role with Exo2 via resolver. */
+    {
+        ThemeFontRole *roles[] = {&theme->title, &theme->list, &theme->hint, &theme->grid, &theme->battery};
+        int i;
+        for (i = 0; i < 5; i++) {
+            if (!roles[i]->file[0]) {
+                theme_resolve_font(dir, share, "Exo2-Bold.ttf", roles[i]->file, sizeof(roles[i]->file));
+                if (!roles[i]->name[0])
+                    str_copy(roles[i]->name, sizeof(roles[i]->name), "Exo2-Bold.ttf");
+            }
+        }
+    }
+
+    battery = json_object_get(root, "battery");
     if (battery && battery->type == JSON_OBJECT) {
         theme->battery_visible = json_as_bool(json_object_get(battery, "visible"), theme->battery_visible);
-        theme->battery_size = json_as_int(json_object_get(battery, "size"), theme->battery_size);
-        theme->battery_offset_x = json_as_int(json_object_get(battery, "offsetX"), 0);
-        theme->battery_offset_y = json_as_int(json_object_get(battery, "offsetY"), 0);
-        {
-            const char *align = json_as_string(json_object_get(battery, "textAlign"));
-            if (align && strcasecmp(align, "right") == 0)
-                theme->battery_align = BATTERY_ALIGN_RIGHT;
-            else if (align && strcasecmp(align, "center") == 0)
-                theme->battery_align = BATTERY_ALIGN_CENTER;
-            else if (align && strcasecmp(align, "left") == 0)
-                theme->battery_align = BATTERY_ALIGN_LEFT;
-        }
-        font = json_as_string(json_object_get(battery, "font"));
-        if (font && font[0])
-            resolve_font(theme, font, theme->battery_font, sizeof(theme->battery_font));
-        apply_color(battery, "color", &theme->battery_color);
+        theme->battery_offset_x = json_as_int(json_object_get(battery, "offsetX"), theme->battery_offset_x);
+        theme->battery_offset_y = json_as_int(json_object_get(battery, "offsetY"), theme->battery_offset_y);
+        align = json_as_string(json_object_get(battery, "align"));
+        if (align && strcasecmp(align, "right") == 0)
+            theme->battery_align = BATTERY_ALIGN_RIGHT;
+        else if (align && strcasecmp(align, "left") == 0)
+            theme->battery_align = BATTERY_ALIGN_LEFT;
+        else if (align && strcasecmp(align, "center") == 0)
+            theme->battery_align = BATTERY_ALIGN_CENTER;
     }
 
-    title = json_object_get(root, "title");
-    if (title && title->type == JSON_OBJECT) {
-        theme->title_size = json_as_int(json_object_get(title, "size"), theme->title_size);
-        apply_color(title, "color", &theme->title_color);
-        font = json_as_string(json_object_get(title, "font"));
-        resolve_font(theme, font, theme->title_font, sizeof(theme->title_font));
+    layout = json_object_get(root, "layout");
+    if (layout && layout->type == JSON_OBJECT) {
+        theme->list_row_h = json_as_int(json_object_get(layout, "listRowH"), theme->list_row_h);
+        theme->list_text_pad_x = json_as_int(json_object_get(layout, "listTextPadX"), theme->list_text_pad_x);
+        theme->home_icon_slots = json_as_int(json_object_get(layout, "homeIconSlots"), theme->home_icon_slots);
+        theme->systems_cols = json_as_int(json_object_get(layout, "systemsCols"), theme->systems_cols);
+        theme->systems_rows = json_as_int(json_object_get(layout, "systemsRows"), theme->systems_rows);
+        theme->footer_y = json_as_int(json_object_get(layout, "footerY"), theme->footer_y);
+        theme->grid1x4 = json_as_int(json_object_get(layout, "grid1x4"), theme->grid1x4);
+        theme->grid3x4 = json_as_int(json_object_get(layout, "grid3x4"), theme->grid3x4);
     }
 
-    hint = json_object_get(root, "hint");
-    if (hint && hint->type == JSON_OBJECT) {
-        theme->hint_size = json_as_int(json_object_get(hint, "size"), theme->hint_size);
-        apply_color(hint, "color", &theme->hint_color);
-        font = json_as_string(json_object_get(hint, "font"));
-        resolve_font(theme, font, theme->hint_font, sizeof(theme->hint_font));
+    assets = json_object_get(root, "assets");
+    if (assets && assets->type == JSON_OBJECT) {
+        load_string_field(assets, "background", theme->asset_background, sizeof(theme->asset_background));
+        load_string_field(assets, "listRow", theme->asset_list_row, sizeof(theme->asset_list_row));
+        load_string_field(assets, "listRowLarge", theme->asset_list_row_large, sizeof(theme->asset_list_row_large));
+        load_string_field(assets, "topbar", theme->asset_topbar, sizeof(theme->asset_topbar));
+        load_string_field(assets, "previewFrame", theme->asset_preview_frame, sizeof(theme->asset_preview_frame));
+        load_string_field(assets, "footer", theme->asset_footer, sizeof(theme->asset_footer));
     }
-
-    list = json_object_get(root, "list");
-    if (list && list->type == JSON_OBJECT) {
-        theme->list_size = json_as_int(json_object_get(list, "size"), theme->list_size);
-        apply_color(list, "color", &theme->list_color);
-        font = json_as_string(json_object_get(list, "font"));
-        resolve_font(theme, font, theme->list_font, sizeof(theme->list_font));
-    }
-
-    grid = json_object_get(root, "grid");
-    if (grid && grid->type == JSON_OBJECT) {
-        theme->grid1x4 = json_as_int(json_object_get(grid, "grid1x4"), theme->grid1x4);
-        theme->grid3x4 = json_as_int(json_object_get(grid, "grid3x4"), theme->grid3x4);
-        apply_color(grid, "color", &theme->grid_color);
-        apply_color(grid, "selectedcolor", &theme->grid_selected);
-        font = json_as_string(json_object_get(grid, "font"));
-        resolve_font(theme, font, theme->grid_font, sizeof(theme->grid_font));
-        if (!theme->list_font[0])
-            resolve_font(theme, font, theme->list_font, sizeof(theme->list_font));
-    }
-
-    apply_color(json_object_get(root, "currentpage"), "color", &theme->page_color);
-    apply_color(json_object_get(root, "total"), "color", &theme->total_color);
 
     hide = json_object_get(root, "hideLabels");
     if (hide && hide->type == JSON_OBJECT) {
@@ -233,12 +336,7 @@ int theme_load(Theme *theme, const char *dir)
         theme->hide_hints = json_as_bool(json_object_get(hide, "hints"), 0);
     }
 
-    if (!theme->font_file[0]) {
-        if (theme->list_font[0])
-            str_copy(theme->font_file, sizeof(theme->font_file), theme->list_font);
-        else if (theme->title_font[0])
-            str_copy(theme->font_file, sizeof(theme->font_file), theme->title_font);
-    }
+    sync_aliases(theme);
     json_free(root);
     return 0;
 }
@@ -248,17 +346,18 @@ int theme_asset(const Theme *theme, const char *name, char *dst, size_t dst_len)
     char candidate[576];
     if (!theme || !name || !dst)
         return 0;
-    snprintf(candidate, sizeof(candidate), "%s/skin/%s", theme->dir, name);
-    if (file_exists(candidate)) {
-        str_copy(dst, dst_len, candidate);
-        return 1;
-    }
+    /* Prefer exact relative path from theme root. */
     snprintf(candidate, sizeof(candidate), "%s/%s", theme->dir, name);
     if (file_exists(candidate)) {
         str_copy(dst, dst_len, candidate);
         return 1;
     }
     snprintf(candidate, sizeof(candidate), "%s/icons/%s", theme->dir, name);
+    if (file_exists(candidate)) {
+        str_copy(dst, dst_len, candidate);
+        return 1;
+    }
+    snprintf(candidate, sizeof(candidate), "%s/backgrounds/%s", theme->dir, name);
     if (file_exists(candidate)) {
         str_copy(dst, dst_len, candidate);
         return 1;
@@ -275,7 +374,7 @@ static void theme_label(const char *dir, const char *fallback, char *dst, size_t
     const char *name;
 
     str_copy(dst, dst_len, fallback ? fallback : "");
-    snprintf(config, sizeof(config), "%s/config.json", dir);
+    snprintf(config, sizeof(config), "%s/%s", dir, THEME_MANIFEST);
     text = read_file(config, NULL);
     if (!text)
         return;
@@ -311,7 +410,7 @@ static int discover_root(const char *root, ThemeInfo *out, int max_out, int coun
         return count;
     {
         char config[576];
-        snprintf(config, sizeof(config), "%s/config.json", root);
+        snprintf(config, sizeof(config), "%s/%s", root, THEME_MANIFEST);
         if (file_exists(config) && count < max_out && !theme_seen(out, count, root)) {
             const char *base = strrchr(root, '/');
             str_copy(out[count].dir, sizeof(out[count].dir), root);
@@ -330,8 +429,12 @@ static int discover_root(const char *root, ThemeInfo *out, int max_out, int coun
         snprintf(child, sizeof(child), "%s/%s", root, entry->d_name);
         if (!dir_exists(child))
             continue;
-        snprintf(config, sizeof(config), "%s/config.json", child);
-        if (!file_exists(config) || theme_seen(out, count, child))
+        snprintf(config, sizeof(config), "%s/%s", child, THEME_MANIFEST);
+        if (!file_exists(config)) {
+            /* Old Onion config.json themes are ignored on purpose. */
+            continue;
+        }
+        if (theme_seen(out, count, child))
             continue;
         str_copy(out[count].dir, sizeof(out[count].dir), child);
         theme_label(child, entry->d_name, out[count].name, sizeof(out[count].name));
@@ -350,75 +453,89 @@ int theme_discover(const char *const *roots, int root_count, ThemeInfo *out, int
     return count;
 }
 
-static void icon_names(const char **primary, const char **alternate, const char *first, const char *second)
-{
-    if (primary)
-        *primary = first;
-    if (alternate)
-        *alternate = second;
-}
-
-typedef struct {
-    const char *label;
-    const char *normal;
-    const char *focused;
-} SettingsIcon;
-
 #define SETTINGS_ICON(label, slug) { label, "icon-" slug "-n.png", "icon-" slug "-f.png" }
 
-static const SettingsIcon settings_icons[] = {
-    SETTINGS_ICON("Shutdown",                 "shutdown"),
-    SETTINGS_ICON("Restart",                  "restart"),
-    SETTINGS_ICON("Language",                 "language"),
-    SETTINGS_ICON("Brightness",               "brightness"),
-    SETTINGS_ICON("WIFI",                     "wifi"),
-    SETTINGS_ICON("Menu sound",               "menusound"),
-    SETTINGS_ICON("Sleep timer",              "sleeptimer"),
-    SETTINGS_ICON("Themes",                   "themes"),
-    SETTINGS_ICON("Bluetooth",                "bluetooth"),
-    SETTINGS_ICON("Services",                 "services"),
-    SETTINGS_ICON("Start RetroArch (32-bit)", "retroarch32"),
-    SETTINGS_ICON("Start RetroArch (64-bit)", "retroarch64"),
-    SETTINGS_ICON("Start ScummVM",            "scummvm"),
-    SETTINGS_ICON("PortMaster",               "portmaster"),
-    SETTINGS_ICON("File Manager",             "filemanager"),
-    SETTINGS_ICON("RCLONE Backup",            "rclonebackup"),
-    SETTINGS_ICON("RCLONE Restore",           "rclonerestore"),
-    SETTINGS_ICON("Mount NFS",                "mountnfs"),
-    SETTINGS_ICON("Remove ._ Files",          "removedotfiles"),
-    SETTINGS_ICON("Scan id Tech Games",       "scanidtech"),
-    SETTINGS_ICON("Scan ScummVM Games",       "scanscummvm"),
-};
-
-/* Tool scripts can show up with their file extension ("Bluetooth.sh"),
-   so a label matches when it equals the key, ignoring case, optionally
-   followed by a short extension with no spaces in it. */
-static int label_matches(const char *label, const char *key)
+static int label_matches(const char *label, const char *want)
 {
-    size_t key_len = strlen(key);
-    const char *rest;
-    if (strncasecmp(label, key, key_len) != 0)
-        return 0;
-    rest = label + key_len;
-    if (*rest == '\0')
-        return 1;
-    if (*rest != '.' || rest[1] == '\0' || strlen(rest) > 5)
-        return 0;
-    return strchr(rest, ' ') == NULL;
+    return label && want && strcasecmp(label, want) == 0;
 }
 
-/* Settings rows are matched by their visible label. normal is the
-   unselected icon; focused is the icon drawn on the highlight bar. */
 int theme_settings_icon(const char *stem, const char *label, const char **normal, const char **focused)
 {
+    static const struct {
+        const char *label;
+        const char *normal;
+        const char *focused;
+    } table[] = {
+        SETTINGS_ICON("Shutdown",                 "shutdown"),
+        SETTINGS_ICON("Restart",                  "restart"),
+        SETTINGS_ICON("Language",                 "language"),
+        SETTINGS_ICON("Brightness",               "brightness"),
+        SETTINGS_ICON("WIFI",                     "wifi"),
+        SETTINGS_ICON("Menu sound",               "menusound"),
+        SETTINGS_ICON("Sleep timer",              "sleeptimer"),
+        SETTINGS_ICON("Themes",                   "themes"),
+        SETTINGS_ICON("Bluetooth",                "bluetooth"),
+        SETTINGS_ICON("Services",                 "services"),
+        SETTINGS_ICON("Start RetroArch (32-bit)", "retroarch32"),
+        SETTINGS_ICON("Start RetroArch (64-bit)", "retroarch64"),
+        SETTINGS_ICON("Start ScummVM",            "scummvm"),
+        SETTINGS_ICON("PortMaster",               "portmaster"),
+        SETTINGS_ICON("File Manager",             "filemanager"),
+        SETTINGS_ICON("RCLONE Backup",            "rclonebackup"),
+        SETTINGS_ICON("RCLONE Restore",           "rclonerestore"),
+        SETTINGS_ICON("Mount NFS",                "mountnfs"),
+        SETTINGS_ICON("Remove ._ Files",          "removedotfiles"),
+        SETTINGS_ICON("Scan id Tech Games",       "scanidtech"),
+        SETTINGS_ICON("Scan ScummVM Games",       "scanscummvm"),
+    };
     size_t i;
-    (void)stem;
-    icon_names(normal, focused, NULL, NULL);
-    if (!label || !label[0])
-        return 0;
-    for (i = 0; i < sizeof(settings_icons) / sizeof(settings_icons[0]); i++) {
-        if (label_matches(label, settings_icons[i].label)) {
-            icon_names(normal, focused, settings_icons[i].normal, settings_icons[i].focused);
+    for (i = 0; i < sizeof(table) / sizeof(table[0]); i++) {
+        if (label_matches(label, table[i].label) ||
+            (stem && stem[0] && strcasecmp(stem, table[i].label) == 0)) {
+            if (normal)
+                *normal = table[i].normal;
+            if (focused)
+                *focused = table[i].focused;
+            return 1;
+        }
+    }
+    /* Stem slug match: "wifi" -> icon-wifi-*.png */
+    if (stem && stem[0]) {
+        for (i = 0; i < sizeof(table) / sizeof(table[0]); i++) {
+            const char *n = table[i].normal;
+            /* icon-<slug>-n.png */
+            if (n && strncmp(n, "icon-", 5) == 0) {
+                char slug[64];
+                size_t len = strlen(n);
+                if (len > 10) {
+                    snprintf(slug, sizeof(slug), "%.*s", (int)(len - 10), n + 5); /* strip icon- and -n.png */
+                    /* Actually: "icon-wifi-n.png" -> between icon- and -n.png */
+                }
+                (void)slug;
+            }
+            if (strstr(table[i].normal, stem)) {
+                /* weaker match via stem contained in filename */
+                char probe[96];
+                snprintf(probe, sizeof(probe), "icon-%s-n.png", stem);
+                if (strcasecmp(probe, table[i].normal) == 0) {
+                    if (normal)
+                        *normal = table[i].normal;
+                    if (focused)
+                        *focused = table[i].focused;
+                    return 1;
+                }
+            }
+        }
+        {
+            static char normal_buf[96];
+            static char focused_buf[96];
+            snprintf(normal_buf, sizeof(normal_buf), "icon-%s-n.png", stem);
+            snprintf(focused_buf, sizeof(focused_buf), "icon-%s-f.png", stem);
+            if (normal)
+                *normal = normal_buf;
+            if (focused)
+                *focused = focused_buf;
             return 1;
         }
     }

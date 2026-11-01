@@ -116,10 +116,10 @@ Open the system again after you add pictures so the list reads them.
 
 Themes live in **Settings**, after Sleep timer. A theme is a **folder**, not a zip left as a zip. Onion's own Theme Switcher unpacks a zip when you apply it. This launcher does not. Unzip on the computer first.
 
-The folder has to contain `config.json`. Art lives in `skin/` and `icons/` next to it. Fonts sitting next to `config.json` are used as they are.
+The folder has to contain `theme.json` (native format). Art lives in `icons/` and `backgrounds/` next to it. Put theme fonts in `fonts/` and name them by basename in `theme.json`. See [THEMES.md](THEMES.md).
 
 ```text
-games-internal/roms/Themes/Super Pocket/config.json
+games-internal/roms/themes/Super Pocket/theme.json
 games-internal/roms/Themes/Super Pocket/skin/background.png
 games-internal/roms/Themes/Super Pocket/icons/gb.png
 ```
@@ -132,7 +132,7 @@ games-internal/roms/Themes/Super Pocket/icons/gb.png
 
 The folder Dolphin shows as `STORAGE/roms` is not the folder the handheld reads. At boot, ROCKNIX covers `/storage/roms` with `games-internal/roms` (or with the TF2 card). A theme copied straight into `STORAGE/roms/Themes` sits underneath that cover, so Settings never sees it. Move those folders into `games-internal/roms/Themes`.
 
-Open **Settings**, then **Themes**, highlight the name from `config.json`, and press the east button. Builtin and Dusk are already installed, so the list is never empty. Builtin is the purple list. Dusk is the same layout with a blue bar. Applying a theme returns to Settings.
+Open **Settings**, then **Themes**, highlight the name from `theme.json`, and press the east button. **Default** is already installed under `/usr/share/onion-launcher/themes/default`, so the list is never empty. Applying a theme returns to Settings.
 
 Settings starts with Shutdown and Restart, then Brightness, WIFI, Menu sound, and Sleep timer. Left and right change those three. Brightness is ten steps, shown as `04/10`, and the backlight changes as soon as the number does. The step is stored as `backlight.level`. Menu sound is `10/20` by default and stored as `audio.menu`. It loops `sound/bgm.mp3` from the current theme folder (`bgm.mp3` in the theme folder works too). 0 is silent. The track stops while a game or tool is open and starts again when the menu returns. Sleep timer steps through Off, 1, 2, 5, 10, 15, and 30 minutes, stored as `system.sleep.minutes`. The default is 5 min. While the menu is on screen, the backlight turns off after that long with no button press. The next button turns it back on. The handheld stays awake. Themes, Bluetooth, and Services follow those rows. The tool scripts come after Services: Start RetroArch, Start ScummVM, PortMaster, File Manager, RCLONE Backup, RClone Restore, Mount NFS, Remove ._ Files, Scan id Tech Games, then Scan ScummVM Games. Each script is listed once. A tool that is a script runs when you press the east button. A tool that is a folder opens, and Back returns to Settings. Games lists the RetroArch systems, plus ScummVM, PortMaster, and PICO-8. Standalone emulators and the Music Player are not installed. PC Engine CD uses `icons/pcecd.png`. TurboGrafx-CD uses that same picture and the short name TG-CD.
 
@@ -140,9 +140,9 @@ Settings starts with Shutdown and Restart, then Brightness, WIFI, Menu sound, an
 
 **Services** is under Bluetooth and above the tool scripts. SSH, Samba, Syncthing, and Web Server each show Enabled in green or Disabled in red. The east button (printed A) toggles the highlighted row, and Back returns to Settings. The choice is stored with `set_setting` in `/storage/.config/system/configs/system.cfg`, so it is still there after a reboot, and the service starts or stops right away. SSH and Samba are on in the community image. Syncthing and the web server are off until you enable them. Brightness, menu sound, and the sleep timer are stored in that same file. Wi-Fi stays in its own menu.
 
-Themes drawn for 640×480 fit this panel. That is the Miyoo Mini / Mini Plus size used by the [Onion theme repository](https://github.com/OnionUI/Themes). Download a theme from that repo, unzip it, and copy the inner folder (the one that holds `config.json`) into `games-internal/roms/Themes`.
+Themes drawn for 640×480 fit this panel. Onion theme packs can be **remixed** into the native layout (add `theme.json`, move fonts into `fonts/`, rename skin art into `backgrounds/`). A ready remix of CyberOnion Atomic ships as `CyberOnion-theme.zip`. Raw Onion folders that only have `config.json` are not listed.
 
-The home screen uses the theme's own menu art when the pack includes `skin/ic-game-n.png`. Icons stay at their real size, in Onion's four slots, and the highlighted item is the `-f` picture rather than a solid bar. `skin/miyoo-topbar.png` is drawn the same way MainUI draws it, which is how packs such as CyberOnion put the circuit frame behind the icons. The battery percent uses the title font and sits inside the power icon, beside the CELL mark and under the charge bars.
+The home screen uses the theme's own menu art when the pack includes `icons/ic-game-n.png`. Icons stay at their real size, in Onion's four slots, and the highlighted item is the `-f` picture rather than a solid bar. `backgrounds/topbar.png` (from `assets.topbar`) is drawn behind the home icons when present. The battery percent uses the title font and sits inside the power icon, beside the CELL mark and under the charge bars.
 
 Games uses the same kind of layout when the theme has console art such as `icons/gb.png`. The pictures stay at their real size, four columns by two rows. Labels use the grid font and Onion's short names (GB, NES, Genesis, NG Pocket). The highlighted console is the picture in `icons/sel`. The title uses the title font and sits on the battery's line. The footer uses the hint font for SELECT and BACK, plus the page, such as `1/2`. There is no Search entry. A name that is wider than its column, such as Master System, is drawn a step smaller so the whole word stays visible.
 
@@ -150,8 +150,7 @@ Recents, Favorites, Settings, and a console's game list use that same header whe
 
 Two details that change how a theme looks here:
 
-- System icons use Onion's names, and the match ignores capitalization. Super Nintendo art is `icons/sfc.png`, NES is `icons/fc.png`, Mega Drive is `icons/md.png`, Game Boy Color is `icons/gbc.png`, PlayStation is `icons/ps.png`, and Neo Geo Pocket is `icons/ngp.png`. Neo Geo Pocket Color uses that same picture and the short name NG Pocket.
-- The title, the list, and the footer each use the face named in `config.json` (`title.font`, `list.font`, `hint.font`). Game rows use the proportional WenQuanYi Micro Hei face from `list.font`. A fixed face, including Micro Hei Mono and the title face, is not used for those names. After boot, `onion-launcher.log` contains `onion-launcher: list font WenQuanYi Micro Hei` and the logged `WWW` width is wider than `iii`. A font path under `/mnt/SDCARD/miyoo/app/` resolves from the fonts shipped with the launcher (Exo 2, Adobe Blank, BPreplay, WenQuanYi Micro Hei). The image also links that Onion path at the bundled font folder. Helvetica Neue and Microsoft YaHei are not included. If a theme still asks for one of those, copy the file into `games-internal/roms/miyoo/app/` and it will be picked up by name.
+- Title, list, hint, battery, and grid each use the face named in `theme.json` (`fonts.<role>.file`). List defaults to bold. Fonts resolve from the theme `fonts/` folder, then the bundled Exo 2 Bold, then ROCKNIX system fonts (Liberation / Noto CJK). Absolute Miyoo paths are not used.
 
 ## 4. Back up saves
 

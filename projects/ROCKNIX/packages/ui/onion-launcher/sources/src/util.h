@@ -10,7 +10,5 @@ int grid_page_scroll(int selected, int scroll, int page, int cols);
 char *read_file(const char *path, size_t *out_len);
 int file_exists(const char *path);
 int dir_exists(const char *path);
-/* Write face 0 of a .ttc to a single-face .ttf. Returns 0 on success. */
-int unpack_ttc_face(const char *src_path, const char *dst_path);
 
 #endif

@@ -213,238 +213,87 @@ static int clamp_size(int size, int fallback, int cap)
     return size;
 }
 
-static int path_is_collection(const char *path)
-{
-    size_t n;
-    if (!path)
-        return 0;
-    n = strlen(path);
-    return n > 4 && strcasecmp(path + n - 4, ".ttc") == 0;
-}
 
-/* "iii" and "WWW" are the same width on Unispace and on Micro Hei Mono.
-   The proportional Micro Hei face is wider for WWW. */
-static int font_is_fixed(TTF_Font *font)
-{
-    int narrow = 0;
-    int wide = 0;
-    int height = 0;
-    if (!font)
-        return 1;
-    if (TTF_SizeUTF8(font, "iii", &narrow, &height) != 0)
-        return 0;
-    if (TTF_SizeUTF8(font, "WWW", &wide, &height) != 0)
-        return 0;
-    return narrow > 0 && narrow == wide;
-}
-
-static TTF_Font *open_unpacked_face(const char *path, int size)
-{
-    char unpacked[576];
-    const char *slash;
-    TTF_Font *font;
-    slash = strrchr(path, '/');
-    snprintf(unpacked, sizeof(unpacked), "/tmp/onion-%s.ttf", slash ? slash + 1 : path);
-    if (unpack_ttc_face(path, unpacked) != 0)
-        return NULL;
-    font = TTF_OpenFont(unpacked, size);
-    if (font)
-        TTF_SetFontHinting(font, TTF_HINTING_LIGHT);
-    return font;
-}
-
-/* A .ttc has to be the proportional face. On the device, TTF_OpenFontIndex
-   has returned a fixed face whose family string did not say "Mono", and the
-   list then fell through to the title face (unispace). Face 0 is unpacked
-   first. A face where "iii" and "WWW" share a width is discarded. Light
-   hinting is only applied to that gothic face, so the pixel header stays. */
-static TTF_Font *open_font_path(const char *path, int size)
+static TTF_Font *open_font_simple(const char *path, int size, int bold, int outline)
 {
     TTF_Font *font;
     if (!path || !path[0] || !file_exists(path))
         return NULL;
-    if (path_is_collection(path)) {
-        font = open_unpacked_face(path, size);
-        if (font && font_is_fixed(font)) {
-            TTF_CloseFont(font);
-            font = NULL;
-        }
-        if (font)
-            return font;
-        font = TTF_OpenFontIndex(path, size, 0);
-        if (font)
-            TTF_SetFontHinting(font, TTF_HINTING_LIGHT);
-        if (font && font_is_fixed(font)) {
-            TTF_CloseFont(font);
-            font = NULL;
-        }
-        return font;
-    }
     font = TTF_OpenFont(path, size);
     if (!font)
         font = TTF_OpenFontIndex(path, size, 0);
+    if (!font)
+        return NULL;
+    if (bold)
+        TTF_SetFontStyle(font, TTF_STYLE_BOLD);
+    if (outline > 0)
+        TTF_SetFontOutline(font, outline);
     return font;
 }
 
-static TTF_Font *open_font_file(const char *path, int size, const char *share_dir)
+static TTF_Font *open_role_font(const ThemeFontRole *role, int size_override)
 {
-    TTF_Font *font;
-    char alt[576];
-    const char *base;
-    const char *dirs[6];
-    int i;
-    int n;
-    font = open_font_path(path, size);
-    if (font || !path || !path[0])
-        return font;
-    base = strrchr(path, '/');
-    base = base ? base + 1 : path;
-    n = 0;
-    if (share_dir && share_dir[0]) {
-        snprintf(alt, sizeof(alt), "%s/fonts", share_dir);
-        dirs[n++] = alt;
+    int size = size_override > 0 ? size_override : role->size;
+    return open_font_simple(role->file, size, role->bold, role->outline);
+}
+
+static void close_font(TTF_Font **font)
+{
+    if (font && *font) {
+        TTF_CloseFont(*font);
+        *font = NULL;
     }
-    dirs[n++] = "/usr/share/onion-launcher/fonts";
-    dirs[n++] = "/mnt/SDCARD/miyoo/app";
-    dirs[n++] = "/storage/roms/miyoo/app";
-    dirs[n++] = "/storage/games-internal/roms/miyoo/app";
-    dirs[n++] = "/storage/games-external/roms/miyoo/app";
-    for (i = 0; i < n; i++) {
-        char candidate[576];
-        const char *dir = (i == 0 && share_dir && share_dir[0]) ? alt : dirs[i];
-        snprintf(candidate, sizeof(candidate), "%s/%s", dir, base);
-        font = open_font_path(candidate, size);
-        if (font)
-            return font;
-        if (path_is_collection(base)) {
-            snprintf(candidate, sizeof(candidate), "%s/%.*sttf", dir, (int)strlen(base) - 3, base);
-            font = open_font_path(candidate, size);
-            if (font)
-                return font;
-        }
-    }
-    return NULL;
 }
 
 static void open_fonts(App *app)
 {
-    char list_face[576];
-    char exo[576];
-    int list_size = clamp_size(app->theme.list_size, 24, 28);
-    int small_size = clamp_size(app->theme.hint_size, 16, 18);
-    const char *candidates[6];
-    int i;
+    int list_size = clamp_size(app->theme.list.size, 18, 36);
+    int small_size = clamp_size(app->theme.hint.size, 12, 28);
 
-    if (app->font) {
-        TTF_CloseFont(app->font);
-        app->font = NULL;
-    }
-    if (app->font_small) {
-        TTF_CloseFont(app->font_small);
-        app->font_small = NULL;
-    }
-    if (app->font_grid) {
-        TTF_CloseFont(app->font_grid);
-        app->font_grid = NULL;
-    }
-    if (app->font_grid3) {
-        TTF_CloseFont(app->font_grid3);
-        app->font_grid3 = NULL;
-    }
-    if (app->font_grid3_small) {
-        TTF_CloseFont(app->font_grid3_small);
-        app->font_grid3_small = NULL;
-    }
-    if (app->font_title) {
-        TTF_CloseFont(app->font_title);
-        app->font_title = NULL;
-    }
-    if (app->font_battery) {
-        TTF_CloseFont(app->font_battery);
-        app->font_battery = NULL;
-    }
+    close_font(&app->font);
+    close_font(&app->font_small);
+    close_font(&app->font_grid);
+    close_font(&app->font_grid3);
+    close_font(&app->font_grid3_small);
+    close_font(&app->font_title);
+    close_font(&app->font_battery);
 
-    snprintf(list_face, sizeof(list_face), "%s/fonts/wqy-microhei.ttc", app->share_dir);
-    snprintf(exo, sizeof(exo), "%s/fonts/Exo2-Bold.ttf", app->share_dir);
-    /* The title face is unispace. It is not a candidate here: a failed
-       list open used to draw every game name in that header font. */
-    candidates[0] = app->theme.list_font;
-    candidates[1] = list_face;
-    candidates[2] = "/usr/share/onion-launcher/fonts/wqy-microhei.ttc";
-    candidates[3] = "/mnt/SDCARD/miyoo/app/wqy-microhei.ttc";
-    candidates[4] = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf";
-    candidates[5] = "/usr/share/fonts/truetype/noto-cjk/NotoSansCJKsc-Regular.otf";
-
-    for (i = 0; i < 6 && !app->font; i++) {
-        TTF_Font *opened = open_font_file(candidates[i], list_size, app->share_dir);
-        if (opened && font_is_fixed(opened)) {
-            TTF_CloseFont(opened);
-            continue;
-        }
-        app->font = opened;
-    }
+    app->font = open_role_font(&app->theme.list, list_size);
     if (!app->font)
-        app->font = open_font_file(app->theme.title_font, list_size, app->share_dir);
+        app->font = open_role_font(&app->theme.title, list_size);
     if (app->font) {
-        int narrow = 0;
-        int wide = 0;
-        int height = 0;
         const char *family = TTF_FontFaceFamilyName(app->font);
-        TTF_SizeUTF8(app->font, "iii", &narrow, &height);
-        TTF_SizeUTF8(app->font, "WWW", &wide, &height);
-        fprintf(stderr, "onion-launcher: list font %s iii=%d WWW=%d\n", family ? family : "unknown", narrow, wide);
+        fprintf(stderr, "onion-launcher: list font %s (%s) bold=%d outline=%d\n",
+                family ? family : "unknown",
+                app->theme.list.file[0] ? app->theme.list.file : "?",
+                app->theme.list.bold, app->theme.list.outline);
     }
 
-    /* Footer words (SELECT, BACK) use the hint face. CyberOnion's hint is
-       unispace, while the rows stay on the list face. */
-    candidates[0] = app->theme.hint_font[0] ? app->theme.hint_font : app->theme.list_font;
-    candidates[1] = app->theme.title_font;
-    candidates[2] = app->theme.list_font;
-    candidates[3] = exo;
-    candidates[4] = "/usr/share/onion-launcher/fonts/Exo2-Bold.ttf";
-    candidates[5] = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf";
-    for (i = 0; i < 6 && !app->font_small; i++)
-        app->font_small = open_font_file(candidates[i], small_size, app->share_dir);
+    app->font_small = open_role_font(&app->theme.hint, small_size);
+    if (!app->font_small)
+        app->font_small = open_role_font(&app->theme.list, small_size);
 
-    candidates[0] = app->theme.grid_font;
-    candidates[1] = app->theme.list_font;
-    candidates[2] = exo;
-    candidates[3] = "/usr/share/onion-launcher/fonts/Exo2-Bold.ttf";
-    candidates[4] = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf";
-    candidates[5] = "/usr/share/fonts/truetype/noto-cjk/NotoSansCJKsc-Regular.otf";
-    for (i = 0; i < 6 && !app->font_grid; i++)
-        app->font_grid = open_font_file(candidates[i], clamp_size(app->theme.grid1x4, 18, 32), app->share_dir);
+    app->font_grid = open_role_font(&app->theme.grid, clamp_size(app->theme.grid1x4, 14, 32));
+    if (!app->font_grid)
+        app->font_grid = open_role_font(&app->theme.list, clamp_size(app->theme.grid1x4, 14, 32));
 
-    candidates[0] = app->theme.grid_font;
-    candidates[1] = app->theme.title_font;
-    candidates[2] = exo;
-    candidates[3] = "/usr/share/onion-launcher/fonts/Exo2-Bold.ttf";
-    candidates[4] = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf";
-    candidates[5] = "/usr/share/fonts/truetype/noto-cjk/NotoSansCJKsc-Regular.otf";
-    for (i = 0; i < 6 && !app->font_grid3; i++) {
-        int grid_size = clamp_size(app->theme.grid3x4, 16, 32);
-        app->font_grid3 = open_font_file(candidates[i], grid_size, app->share_dir);
+    {
+        int grid_size = clamp_size(app->theme.grid3x4, 12, 32);
+        app->font_grid3 = open_role_font(&app->theme.grid, grid_size);
+        if (!app->font_grid3)
+            app->font_grid3 = open_role_font(&app->theme.title, grid_size);
         if (app->font_grid3 && grid_size > 18)
-            app->font_grid3_small = open_font_file(candidates[i], 18, app->share_dir);
+            app->font_grid3_small = open_font_simple(app->theme.grid.file[0] ? app->theme.grid.file : app->theme.title.file,
+                                                    18, app->theme.grid.bold, app->theme.grid.outline);
     }
 
-    candidates[0] = app->theme.title_font;
-    candidates[1] = app->theme.grid_font;
-    candidates[2] = exo;
-    candidates[3] = "/usr/share/onion-launcher/fonts/Exo2-Bold.ttf";
-    candidates[4] = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf";
-    candidates[5] = "/usr/share/fonts/truetype/noto-cjk/NotoSansCJKsc-Regular.otf";
-    for (i = 0; i < 6 && !app->font_title; i++)
-        app->font_title = open_font_file(candidates[i], clamp_size(app->theme.title_size, 18, 36), app->share_dir);
+    app->font_title = open_role_font(&app->theme.title, clamp_size(app->theme.title.size, 14, 40));
+    if (!app->font_title)
+        app->font_title = open_role_font(&app->theme.list, clamp_size(app->theme.title.size, 14, 40));
 
-    candidates[0] = app->theme.battery_font[0] ? app->theme.battery_font : app->theme.title_font;
-    candidates[1] = app->theme.grid_font;
-    candidates[2] = app->theme.title_font;
-    candidates[3] = exo;
-    candidates[4] = "/usr/share/onion-launcher/fonts/Exo2-Bold.ttf";
-    candidates[5] = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf";
-    for (i = 0; i < 6 && !app->font_battery; i++)
-        app->font_battery = open_font_file(candidates[i], clamp_size(app->theme.battery_size, 14, 28), app->share_dir);
+    app->font_battery = open_role_font(&app->theme.battery, clamp_size(app->theme.battery.size, 12, 28));
+    if (!app->font_battery)
+        app->font_battery = open_role_font(&app->theme.title, clamp_size(app->theme.battery.size, 12, 28));
 }
 
 static void clear_cache(App *app)
@@ -1053,28 +902,40 @@ static void apply_theme_index(App *app, int index)
     }
 }
 
+static int path_looks_like_retired_theme(const char *path)
+{
+    return path && (strstr(path, "/themes/builtin") || strstr(path, "/themes/dusk") ||
+                    strstr(path, "/themes/Builtin") || strstr(path, "/themes/Dusk"));
+}
+
+static void load_default_theme(App *app)
+{
+    char defpath[576];
+    snprintf(defpath, sizeof(defpath), "%s/themes/default", app->share_dir);
+    if (load_theme_dir(app, defpath) != 0) {
+        theme_defaults(&app->theme);
+        open_fonts(app);
+    }
+}
+
 static void load_saved_theme(App *app)
 {
     char pointer[576];
     char *text;
-    char builtin[576];
     snprintf(pointer, sizeof(pointer), "%s/current-theme", app->state_dir);
     text = read_file(pointer, NULL);
     if (text) {
         char *nl = strchr(text, '\n');
         if (nl)
             *nl = '\0';
-        if (load_theme_dir(app, text) == 0) {
+        if (!path_looks_like_retired_theme(text) && load_theme_dir(app, text) == 0) {
             free(text);
             return;
         }
+        fprintf(stderr, "onion-launcher: falling back to Default theme (saved path unusable: %s)\n", text);
         free(text);
     }
-    snprintf(builtin, sizeof(builtin), "%s/themes/builtin", app->share_dir);
-    if (load_theme_dir(app, builtin) != 0) {
-        theme_defaults(&app->theme);
-        open_fonts(app);
-    }
+    load_default_theme(app);
 }
 
 static void import_onion_list(GameList *list, const char *onion_path)
@@ -1090,18 +951,6 @@ static void import_onion_list(GameList *list, const char *onion_path)
     memcpy(list->entries, imported.entries, (size_t)list->count * sizeof(ListEntry));
 }
 
-static void ensure_miyoo_font_link(const App *app)
-{
-    char target[576];
-    struct stat st;
-    snprintf(target, sizeof(target), "%s/fonts", app->share_dir);
-    if (!dir_exists(target))
-        str_copy(target, sizeof(target), "/usr/share/onion-launcher/fonts");
-    if (lstat("/mnt/SDCARD/miyoo/app", &st) == 0)
-        return;
-    mkdir_p("/mnt/SDCARD/miyoo");
-    symlink(target, "/mnt/SDCARD/miyoo/app");
-}
 
 static int backlight_nodes(char *bright, size_t bright_len, char *max_path, size_t max_len, char *power, size_t power_len)
 {
@@ -1317,7 +1166,6 @@ static int app_init(App *app, int dump_mode)
     theme_defaults(&app->theme);
     env_copy(app->state_dir, sizeof(app->state_dir), "ONION_STATE_DIR", "/storage/.config/onion-launcher");
     env_copy(app->share_dir, sizeof(app->share_dir), "ONION_SHARE", "/usr/share/onion-launcher");
-    ensure_miyoo_font_link(app);
     env_copy(app->systems_path, sizeof(app->systems_path), "ONION_SYSTEMS", "/storage/.config/emulationstation/es_systems.cfg");
     env_copy(app->rom_prefix, sizeof(app->rom_prefix), "ONION_ROM_PREFIX", "");
     if (!file_exists(app->systems_path)) {
@@ -1373,12 +1221,45 @@ static void app_shutdown(App *app)
         SDL_DestroyWindow(app->window);
 }
 
+static const ThemeShadow *shadow_for_font(const App *app, TTF_Font *font)
+{
+    if (!app || !font)
+        return NULL;
+    if (font == app->font)
+        return &app->theme.list.shadow;
+    if (font == app->font_small)
+        return &app->theme.hint.shadow;
+    if (font == app->font_title)
+        return &app->theme.title.shadow;
+    if (font == app->font_battery)
+        return &app->theme.battery.shadow;
+    if (font == app->font_grid || font == app->font_grid3 || font == app->font_grid3_small)
+        return &app->theme.grid.shadow;
+    return &app->theme.list.shadow;
+}
+
+static void blit_text_surface(App *app, SDL_Surface *surface, int x, int y)
+{
+    SDL_Texture *texture;
+    SDL_Rect dest;
+    if (!surface)
+        return;
+    texture = SDL_CreateTextureFromSurface(app->renderer, surface);
+    if (!texture)
+        return;
+    dest.x = x;
+    dest.y = y;
+    dest.w = surface->w;
+    dest.h = surface->h;
+    SDL_RenderCopy(app->renderer, texture, NULL, &dest);
+    SDL_DestroyTexture(texture);
+}
+
 static void draw_text(App *app, TTF_Font *font, const char *text, int x, int y, SDL_Color color, int max_w)
 {
     SDL_Surface *surface;
-    SDL_Texture *texture;
-    SDL_Rect dest;
     char clipped[192];
+    const ThemeShadow *shadow;
     if (!font || !text || !text[0])
         return;
     str_copy(clipped, sizeof(clipped), text);
@@ -1392,19 +1273,25 @@ static void draw_text(App *app, TTF_Font *font, const char *text, int x, int y, 
             clipped[len - 1] = '\0';
         }
     }
+    shadow = shadow_for_font(app, font);
+    if (shadow && shadow->alpha > 0) {
+        SDL_Color sc = {
+            shadow->color.set ? shadow->color.r : 0,
+            shadow->color.set ? shadow->color.g : 0,
+            shadow->color.set ? shadow->color.b : 0,
+            (Uint8)(shadow->alpha > 255 ? 255 : shadow->alpha)
+        };
+        surface = TTF_RenderUTF8_Blended(font, clipped, sc);
+        if (surface) {
+            blit_text_surface(app, surface, x + shadow->dx, y + shadow->dy);
+            SDL_FreeSurface(surface);
+        }
+    }
     surface = TTF_RenderUTF8_Blended(font, clipped, color);
     if (!surface)
         return;
-    texture = SDL_CreateTextureFromSurface(app->renderer, surface);
-    dest.x = x;
-    dest.y = y;
-    dest.w = surface->w;
-    dest.h = surface->h;
+    blit_text_surface(app, surface, x, y);
     SDL_FreeSurface(surface);
-    if (!texture)
-        return;
-    SDL_RenderCopy(app->renderer, texture, NULL, &dest);
-    SDL_DestroyTexture(texture);
 }
 
 static int battery_percent(void)
@@ -1462,20 +1349,16 @@ static int icon_file_ci(const App *app, const char *filename, char *dst, size_t 
     snprintf(dir, sizeof(dir), "%s/icons", app->theme.dir);
     if (find_file_ci(dir, filename, dst, dst_len))
         return 1;
-    snprintf(dir, sizeof(dir), "%s/skin", app->theme.dir);
-    if (find_file_ci(dir, filename, dst, dst_len))
-        return 1;
     return find_file_ci(app->theme.dir, filename, dst, dst_len);
 }
 
 static void icon_path_for_item(App *app, const Item *item, int selected, char *dst, size_t dst_len)
 {
-    char name[96];
+    char name[128];
     dst[0] = '\0';
     if (!item->icon_stem[0])
         return;
-    /* Settings rows use the icon-<slug>-n/-f set. If the theme doesn't ship
-       them, fall through to the old stem lookup and the drawn glyphs. */
+    /* Settings / chrome: icon-<slug>-n|f.png under icons/. */
     if (app->view == VIEW_SETTINGS) {
         const char *normal;
         const char *focused;
@@ -1488,45 +1371,31 @@ static void icon_path_for_item(App *app, const Item *item, int selected, char *d
         }
     }
     if (strcmp(item->icon_stem, "recent") == 0) {
-        if (!theme_asset(&app->theme, selected ? "ic-recent-f.png" : "ic-recent-n.png", dst, dst_len))
-            theme_asset(&app->theme, "ic-recent-n.png", dst, dst_len);
-    } else if (strcmp(item->icon_stem, "favorite") == 0) {
-        if (!theme_asset(&app->theme, selected ? "ic-favorite-f.png" : "ic-favorite-n.png", dst, dst_len))
-            theme_asset(&app->theme, "ic-favorite-n.png", dst, dst_len);
-    } else if (strcmp(item->icon_stem, "folder") == 0)
-        theme_asset(&app->theme, "icon-folder.png", dst, dst_len);
-    else if (strcmp(item->icon_stem, "shutdown") == 0 || strcmp(item->icon_stem, "restart") == 0)
-        theme_asset(&app->theme, "icon-Shutdown.png", dst, dst_len);
-    else if (strcmp(item->icon_stem, "wifi") == 0 || strcmp(item->icon_stem, "wifi-on") == 0)
-        theme_asset(&app->theme, "icon-setting-wifi.png", dst, dst_len);
-    else if (strcmp(item->icon_stem, "brightness") == 0)
-        theme_asset(&app->theme, "icon-brightness-48.png", dst, dst_len);
-    else if (strcmp(item->icon_stem, "menusound") == 0)
-        theme_asset(&app->theme, "sound-icon.png", dst, dst_len);
-    else if (strcmp(item->icon_stem, "retroarch") == 0) {
-        if (selected)
-            theme_asset(&app->theme, "ic-retroarch-f.png", dst, dst_len);
-        if (!dst[0])
-            theme_asset(&app->theme, "ic-retroarch-n.png", dst, dst_len);
-    } else if (strcmp(item->icon_stem, "bluetooth") == 0 || strcmp(item->icon_stem, "sleep") == 0 ||
-               strcmp(item->icon_stem, "rclone") == 0 || strcmp(item->icon_stem, "nfs") == 0 ||
-               strcmp(item->icon_stem, "scan") == 0 || strcmp(item->icon_stem, "clean") == 0) {
-        dst[0] = '\0';
-    } else {
-        if (selected) {
-            snprintf(name, sizeof(name), "icons/sel/%s.png", item->icon_stem);
-            if (theme_asset(&app->theme, name, dst, dst_len))
-                return;
-        }
-        snprintf(name, sizeof(name), "icons/%s.png", item->icon_stem);
-        if (!theme_asset(&app->theme, name, dst, dst_len)) {
-            snprintf(name, sizeof(name), "%s.png", item->icon_stem);
-            if (!icon_file_ci(app, name, dst, dst_len)) {
-                snprintf(name, sizeof(name), "icons/%s.png", item->label);
-                theme_asset(&app->theme, name, dst, dst_len);
-            }
-        }
+        theme_asset(&app->theme, selected ? "ic-recent-f.png" : "ic-recent-n.png", dst, dst_len);
+        return;
     }
+    if (strcmp(item->icon_stem, "favorite") == 0) {
+        theme_asset(&app->theme, selected ? "ic-favorite-f.png" : "ic-favorite-n.png", dst, dst_len);
+        return;
+    }
+    if (strcmp(item->icon_stem, "folder") == 0) {
+        theme_asset(&app->theme, "icon-folder.png", dst, dst_len);
+        return;
+    }
+    /* Systems / generic: prefer <id>-n|f.png then <id>.png under icons/. */
+    if (selected) {
+        snprintf(name, sizeof(name), "%s-f.png", item->icon_stem);
+        if (theme_asset(&app->theme, name, dst, dst_len))
+            return;
+    }
+    snprintf(name, sizeof(name), "%s-n.png", item->icon_stem);
+    if (theme_asset(&app->theme, name, dst, dst_len))
+        return;
+    snprintf(name, sizeof(name), "%s.png", item->icon_stem);
+    if (theme_asset(&app->theme, name, dst, dst_len))
+        return;
+    if (!icon_file_ci(app, name, dst, dst_len))
+        dst[0] = '\0';
 }
 
 static void ring(SDL_Renderer *renderer, int cx, int cy, int radius, int thick, int gap_up)
@@ -2006,7 +1875,7 @@ static void draw_onion_footer(App *app, const char *page_text)
     SDL_Color hint = color_of(app->theme.hint_color, 220, 224, 230);
     if (app->theme.hide_hints)
         return;
-    blit_asset(app, "tips-bar-bg.png", 0, 420, NULL, NULL);
+    blit_asset(app, app->theme.asset_footer, 0, 420, NULL, NULL);
     if (asset_size(app, "icon-A-54.png", &a_w, &a_h))
         blit_asset(app, "icon-A-54.png", 20, 450 - a_h / 2, NULL, NULL);
     if (asset_size(app, "icon-B-54.png", &b_w, &b_h))
@@ -2032,7 +1901,7 @@ static int theme_has_system_icons(const App *app)
 static int theme_has_onion_list(const App *app)
 {
     char path[576];
-    return theme_asset(&app->theme, "bg-list-s.png", path, sizeof(path));
+    return theme_asset(&app->theme, app->theme.asset_list_row, path, sizeof(path));
 }
 
 static int use_onion_text_list(const App *app)
@@ -2169,8 +2038,8 @@ static void draw_onion_home(App *app)
 
     draw_background(app);
     blit_asset(app, "bg-title.png", 0, 0, NULL, NULL);
-    if (asset_size(app, "miyoo-topbar.png", &bar_w, &bar_h))
-        blit_asset(app, "miyoo-topbar.png", 20, 30 - bar_h / 2, NULL, NULL);
+    if (asset_size(app, app->theme.asset_topbar, &bar_w, &bar_h))
+        blit_asset(app, app->theme.asset_topbar, 20, 30 - bar_h / 2, NULL, NULL);
     blit_asset(app, "div-line-h.png", 0, 60, NULL, NULL);
 
     for (i = 0; i < shown; i++) {
@@ -2284,7 +2153,7 @@ static void draw_chevron(SDL_Renderer *renderer, int x, int mid_y, int dir)
 }
 
 /* Recents, Favorites, Settings, and console lists share MainUI's text list:
-   centered title, battery widget, bg-list-s under the selection, preview-bg
+   centered title, battery widget, list-row under the selection, preview frame
    behind the cover, and the hint-font footer. */
 static void draw_onion_text_list(App *app)
 {
@@ -2303,7 +2172,7 @@ static void draw_onion_text_list(App *app)
 
     if (selected_item && selected_item->image[0] && file_exists(selected_item->image) &&
         (app->view == VIEW_GAMES || app->view == VIEW_RECENTS || app->view == VIEW_FAVORITES))
-        show_art = asset_size(app, "preview-bg.png", &preview_w, &preview_h);
+        show_art = asset_size(app, app->theme.asset_preview_frame, &preview_w, &preview_h);
 
     draw_background(app);
     draw_onion_title(app);
@@ -2324,7 +2193,7 @@ static void draw_onion_text_list(App *app)
         item = &app->items[index];
         row_y = ONION_LIST_TOP + i * ONION_LIST_ROW;
         if (index == app->selected)
-            blit_asset(app, "bg-list-s.png", 0, row_y, NULL, NULL);
+            blit_asset(app, app->theme.asset_list_row, 0, row_y, NULL, NULL);
         icon_path_for_item(app, item, index == app->selected, icon, sizeof(icon));
         texture = cached_texture(app, icon);
         if (texture || item->icon_stem[0]) {
@@ -2376,7 +2245,7 @@ static void draw_onion_text_list(App *app)
             art_y = ONION_LIST_LIMIT - preview_h;
         if (art_y < ONION_LIST_TOP)
             art_y = ONION_LIST_TOP;
-        blit_asset(app, "preview-bg.png", art_x, art_y, NULL, NULL);
+        blit_asset(app, app->theme.asset_preview_frame, art_x, art_y, NULL, NULL);
         art = cached_texture(app, selected_item->image);
         if (art) {
             SDL_Rect dest;
@@ -2564,7 +2433,7 @@ static void draw_list(App *app)
             row.w = row_w;
             row.h = LIST_ROW - 6;
             if (theme_asset(&app->theme, index == app->selected ? "bg-game-item-f.png" : "bg-game-item-n.png", row_bg, sizeof(row_bg)) ||
-                theme_asset(&app->theme, index == app->selected ? "bg-list-l.png" : "bg-list-s.png", row_bg, sizeof(row_bg))) {
+                theme_asset(&app->theme, index == app->selected ? app->theme.asset_list_row_large : app->theme.asset_list_row, row_bg, sizeof(row_bg))) {
                 texture = cached_texture(app, row_bg);
                 if (texture)
                     SDL_RenderCopy(app->renderer, texture, NULL, &row);
@@ -4103,7 +3972,7 @@ static int theme_bgm_path(const App *app, char *dst, size_t dst_len)
         return 1;
     if (find_file_ci(app->theme.dir, "bgm.mp3", dst, dst_len))
         return 1;
-    return find_file_ci("/mnt/SDCARD/miyoo/app/sound", "bgm.mp3", dst, dst_len);
+    return 0;
 }
 
 static void close_menu_audio(App *app)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Draw the Builtin theme icons. Transparent PNG, light strokes on a dark UI."""
+"""Draw the Default theme icons. Transparent PNG, light strokes on a dark UI."""
 
 import math
 import struct
@@ -174,7 +174,7 @@ def render(shape, color):
 
 
 def main():
-    root = Path(__file__).resolve().parents[1] / "themes" / "builtin"
+    root = Path(__file__).resolve().parents[1] / "themes" / "default"
     skin = root / "skin"
     icons = root / "icons"
     skin.mkdir(parents=True, exist_ok=True)
