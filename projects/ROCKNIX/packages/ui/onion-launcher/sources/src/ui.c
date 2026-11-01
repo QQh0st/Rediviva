@@ -903,6 +903,19 @@ static void icon_path_for_item(App *app, const Item *item, int selected, char *d
     dst[0] = '\0';
     if (!item->icon_stem[0])
         return;
+    /* Settings rows use the icon-<slug>-n/-f set. If the theme doesn't ship
+       them, fall through to the old stem lookup and the drawn glyphs. */
+    if (app->view == VIEW_SETTINGS) {
+        const char *normal;
+        const char *focused;
+        if (theme_settings_icon(item->icon_stem, item->label, &normal, &focused)) {
+            if (selected && theme_asset(&app->theme, focused, dst, dst_len))
+                return;
+            if (theme_asset(&app->theme, normal, dst, dst_len))
+                return;
+            dst[0] = '\0';
+        }
+    }
     if (strcmp(item->icon_stem, "recent") == 0) {
         if (!theme_asset(&app->theme, selected ? "ic-recent-f.png" : "ic-recent-n.png", dst, dst_len))
             theme_asset(&app->theme, "ic-recent-n.png", dst, dst_len);
