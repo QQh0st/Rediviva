@@ -8,24 +8,6 @@
      color_set(&theme->title_color, 255, 255, 255);
      color_set(&theme->hint_color, 255, 255, 255);
      color_set(&theme->list_color, 255, 255, 255);
-@@ -173,8 +174,16 @@
-         theme->battery_offset_y = json_as_int(json_object_get(battery, "offsetY"), 0);
-         {
-             const char *align = json_as_string(json_object_get(battery, "textAlign"));
--            theme->battery_align_right = align && strcasecmp(align, "right") == 0;
-+            if (align && strcasecmp(align, "right") == 0)
-+                theme->battery_align = BATTERY_ALIGN_RIGHT;
-+            else if (align && strcasecmp(align, "left") == 0)
-+                theme->battery_align = BATTERY_ALIGN_LEFT;
-+            else if (align && strcasecmp(align, "center") == 0)
-+                theme->battery_align = BATTERY_ALIGN_CENTER;
-         }
-+        font = json_as_string(json_object_get(battery, "font"));
-+        if (font && font[0])
-+            resolve_font(theme, font, theme->battery_font, sizeof(theme->battery_font));
-         apply_color(battery, "color", &theme->battery_color);
-     }
- 
 --- a/src/catalog.c
 +++ b/src/catalog.c
 @@ -410,6 +410,45 @@

@@ -181,6 +181,9 @@ int theme_load(Theme *theme, const char *dir)
             else if (align && strcasecmp(align, "left") == 0)
                 theme->battery_align = BATTERY_ALIGN_LEFT;
         }
+        font = json_as_string(json_object_get(battery, "font"));
+        if (font && font[0])
+            resolve_font(theme, font, theme->battery_font, sizeof(theme->battery_font));
         apply_color(battery, "color", &theme->battery_color);
     }
 
