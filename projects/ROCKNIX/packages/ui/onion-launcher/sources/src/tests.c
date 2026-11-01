@@ -1,6 +1,7 @@
 #include "catalog.h"
 #include "json.h"
 #include "lists.h"
+#include "services.h"
 #include "theme.h"
 #include "util.h"
 
@@ -66,6 +67,7 @@ static void test_json_and_theme(const char *dir)
     expect(theme.grid1x4 == 25 && theme.grid3x4 == 18, "grid sizes");
     expect(theme.hide_hints == 1 && theme.hide_icon_labels == 0, "hide labels");
     expect(theme.battery_visible == 1 && theme.battery_size == 11, "battery block");
+    expect(theme.battery_align == BATTERY_ALIGN_CENTER, "battery align defaults to center");
     expect(theme.battery_color.r == 0xAA && theme.battery_color.g == 0xBB && theme.battery_color.b == 0xCC, "short color");
     expect(theme.page_color.r == 1 && theme.page_color.g == 2 && theme.page_color.b == 3, "page color");
     expect(theme.highlight.r == 122 && theme.highlight.g == 78 && theme.highlight.b == 214, "default highlight");
@@ -234,8 +236,56 @@ static void test_catalog_and_lists(const char *root)
     expect(strcmp(icon, "md") == 0, "md icon");
     catalog_onion_icon("gb", icon, sizeof(icon));
     expect(strcmp(icon, "gb") == 0, "gb icon");
+    catalog_onion_icon("ngpc", icon, sizeof(icon));
+    expect(strcmp(icon, "ngp") == 0, "neo geo pocket color uses the ngp icon");
+    catalog_onion_icon("pce-cd", icon, sizeof(icon));
+    expect(strcmp(icon, "pcecd") == 0, "pc engine cd theme uses pcecd.png");
+    catalog_onion_icon("tg-cd", icon, sizeof(icon));
+    expect(strcmp(icon, "pcecd") == 0, "turbografx cd theme uses pcecd.png");
+    catalog_onion_label("pce-cd", "", icon, sizeof(icon));
+    expect(strcmp(icon, "PC Engine CD") == 0, "pce-cd label");
+    catalog_onion_label("tg-cd", "", icon, sizeof(icon));
+    expect(strcmp(icon, "TG-CD") == 0, "tg-cd label");
+    expect(catalog_tool_order("Start RetroArch (64-bit).sh") == 0, "retroarch leads the tools");
+    expect(catalog_tool_order("Start ScummVM.sh") < catalog_tool_order("Scan ScummVM Games.sh"), "start scummvm before the scan");
+    expect(catalog_tool_order("RCLONE Backup.sh") < catalog_tool_order("RClone Restore.sh"), "backup before restore");
+    expect(catalog_tool_order("Mount NFS.sh") < catalog_tool_order("Remove ._ Files.sh"), "nfs before cleanup");
+    expect(catalog_tool_order("Scan id Tech Games.sh") < catalog_tool_order("Scan ScummVM Games.sh"), "id tech before scummvm scan");
+    expect(catalog_tool_order("Something Else.sh") > catalog_tool_order("Scan ScummVM Games.sh"), "unknown tools stay last");
+    catalog_tool_icon("Start RetroArch (64-bit).sh", icon, sizeof(icon));
+    expect(strcmp(icon, "retroarch") == 0, "retroarch tool icon");
+    catalog_tool_icon("PortMaster.sh", icon, sizeof(icon));
+    expect(strcmp(icon, "ports") == 0, "portmaster tool icon");
+    catalog_tool_icon("File Manager.sh", icon, sizeof(icon));
+    expect(strcmp(icon, "folder") == 0, "file manager tool icon");
+    catalog_tool_icon("RClone Restore.sh", icon, sizeof(icon));
+    expect(strcmp(icon, "rclone") == 0, "rclone tool icon");
+    catalog_tool_icon("Mount NFS.sh", icon, sizeof(icon));
+    expect(strcmp(icon, "nfs") == 0, "nfs tool icon");
+    catalog_tool_icon("Remove ._ Files.sh", icon, sizeof(icon));
+    expect(strcmp(icon, "clean") == 0, "cleanup tool icon");
+    catalog_tool_icon("Scan id Tech Games.sh", icon, sizeof(icon));
+    expect(strcmp(icon, "scan") == 0, "id tech tool icon");
+    catalog_tool_icon("Start ScummVM.sh", icon, sizeof(icon));
+    expect(strcmp(icon, "scummvm") == 0, "scummvm tool icon");
     catalog_onion_icon("unknownsys", icon, sizeof(icon));
     expect(strcmp(icon, "unknownsys") == 0, "unknown icon");
+    catalog_onion_label("gb", "Game Boy", icon, sizeof(icon));
+    expect(strcmp(icon, "GB") == 0, "gb label");
+    catalog_onion_label("ngp", "Neo Geo Pocket", icon, sizeof(icon));
+    expect(strcmp(icon, "NG Pocket") == 0, "ngp label");
+    catalog_onion_label("ngpc", "Neo Geo Pocket Color", icon, sizeof(icon));
+    expect(strcmp(icon, "NG Pocket") == 0, "ngpc label");
+    catalog_display_name("Atomic Punk (USA).gb", icon, sizeof(icon));
+    expect(strcmp(icon, "Atomic Punk (USA)") == 0, "rom extension is hidden");
+    catalog_display_name("Dr. Mario.gb", icon, sizeof(icon));
+    expect(strcmp(icon, "Dr. Mario") == 0, "dot in the title stays");
+    catalog_display_name("Tetris DX", icon, sizeof(icon));
+    expect(strcmp(icon, "Tetris DX") == 0, "gamelist name stays");
+    catalog_onion_label("md", "Mega Drive", icon, sizeof(icon));
+    expect(strcmp(icon, "Genesis") == 0, "genesis label");
+    catalog_onion_label("music", "Music Player", icon, sizeof(icon));
+    expect(strcmp(icon, "Music Player") == 0, "unknown label stays");
 
     expect(catalog_build_command(system, rom, command, sizeof(command)) == 0, "command builds");
     expect(strstr(command, "gambatte") != NULL, "command core");
@@ -243,6 +293,10 @@ static void test_catalog_and_lists(const char *root)
     expect(strstr(command, "Tetris.gb") != NULL, "command rom");
     expect(catalog_build_command(system, quoted_rom, command, sizeof(command)) == 0, "quoted command");
     expect(strstr(command, "'") != NULL, "shell quotes");
+    expect(catalog_direct_launch("/usr/bin/foot '/storage/.config/modules/Start 64bit Retroarch.sh'", command, sizeof(command)) == 1, "foot script is direct");
+    expect(strcmp(command, "/storage/.config/modules/Start 64bit Retroarch.sh") == 0, "foot script path");
+    expect(catalog_direct_launch("/usr/bin/run -F '/storage/roms/ports/PortMaster.sh'", command, sizeof(command)) == 1, "run -F script is direct");
+    expect(catalog_direct_launch("/usr/bin/runemu.sh '/storage/roms/gb/Tetris.gb' -Pgb --core=gambatte --emulator=retroarch", command, sizeof(command)) == 0, "runemu stays a shell command");
 
     expect(catalog_scan(&catalog, system, system->path) == 2, "two game boy roms");
     expect(strcmp(catalog.games[0].name, "Dr. Mario.gb") == 0 || strcmp(catalog.games[1].name, "Dr. Mario.gb") == 0, "plain name");
@@ -254,6 +308,10 @@ static void test_catalog_and_lists(const char *root)
         }
         expect(found, "gamelist name and image");
     }
+    catalog_find_image(rom, command, sizeof(command));
+    expect(strstr(command, "Tetris.png") != NULL, "rom art is found beside the file");
+    catalog_find_image(quoted_rom, command, sizeof(command));
+    expect(command[0] == '\0', "missing art stays empty");
 
     snprintf(recent_path, sizeof(recent_path), "%s/recentlist.json", state);
     snprintf(fav_path, sizeof(fav_path), "%s/favourite.json", state);
@@ -293,6 +351,85 @@ static void test_catalog_and_lists(const char *root)
     catalog_free(&catalog);
 }
 
+static void test_services(void)
+{
+    const char *cfg =
+        "ssh.enabled=1\n"
+        "samba.enabled=0\n"
+        "# syncthing.enabled=1\n"
+        "simplehttp.enabled=1\n"
+        "wifi.enabled=1\n";
+    ServicePlan plan;
+    const ServiceDef *ssh = service_by_id("ssh");
+    const ServiceDef *samba = service_by_id("samba");
+    const ServiceDef *sync = service_by_id("syncthing");
+    const ServiceDef *web = service_by_id("web");
+
+    expect(service_count() == 4, "four services");
+    expect(service_setting_enabled("1") == 1, "one is enabled");
+    expect(service_setting_enabled(" 1\n") == 1, "trimmed one");
+    expect(service_setting_enabled("0") == 0, "zero is disabled");
+    expect(service_setting_enabled("10") == 0, "ten is not one");
+    expect(service_setting_enabled("") == 0, "empty is disabled");
+    expect(service_setting_enabled(NULL) == 0, "missing is disabled");
+    expect(service_cfg_enabled(cfg, "ssh.enabled") == 1, "ssh on in cfg");
+    expect(service_cfg_enabled(cfg, "samba.enabled") == 0, "samba off in cfg");
+    expect(service_cfg_enabled(cfg, "syncthing.enabled") == 0, "comment is not a setting");
+    expect(service_cfg_enabled(cfg, "simplehttp.enabled") == 1, "web on in cfg");
+    expect(service_cfg_enabled(cfg, "tailscale.enabled") == 0, "unknown key");
+    expect(ssh && samba && sync && web, "known service ids");
+    expect(service_plan_toggle(ssh, 1, &plan) == 0, "plan ssh off");
+    expect(strcmp(plan.setting, "ssh.enabled") == 0 && strcmp(plan.value, "0") == 0, "ssh setting off");
+    expect(plan.start == 0 && plan.conf_present == 0, "ssh stop and drop conf");
+    expect(strcmp(plan.conf_path, "/storage/.cache/services/sshd.conf") == 0, "sshd conf path");
+    expect(plan.unit_count == 1 && strcmp(plan.units[0], "sshd") == 0, "sshd unit");
+    expect(plan.samba_runtime == 0, "ssh skips samba runtime");
+    expect(strstr(plan.conf_path, "disabled") == NULL, "ssh does not write a disabled flag");
+    expect(service_plan_toggle(samba, 0, &plan) == 0, "plan samba on");
+    expect(strcmp(plan.value, "1") == 0 && plan.start == 1 && plan.samba_runtime == 1, "samba starts with runtime");
+    expect(plan.conf_present == 1 && strcmp(plan.conf_path, "/storage/.cache/services/smb.conf") == 0, "samba conf");
+    expect(strstr(plan.conf_path, "samba.disabled") == NULL, "samba does not write samba.disabled");
+    expect(plan.unit_count == 2 && strcmp(plan.units[0], "nmbd") == 0 && strcmp(plan.units[1], "smbd") == 0, "samba units");
+    expect(service_plan_toggle(sync, 1, &plan) == 0, "plan syncthing off");
+    expect(strcmp(plan.setting, "syncthing.enabled") == 0 && plan.conf_present == -1, "syncthing has no cache file");
+    expect(plan.unit_count == 1 && strcmp(plan.units[0], "syncthing") == 0, "syncthing unit");
+    expect(service_plan_toggle(web, 0, &plan) == 0, "plan web on");
+    expect(strcmp(plan.setting, "simplehttp.enabled") == 0 && strcmp(plan.value, "1") == 0, "web setting on");
+    expect(plan.conf_present == -1 && plan.conf_path[0] == '\0', "web has no cache file");
+    expect(strcmp(plan.units[0], "simple-http-server") == 0, "web unit");
+    expect(strcmp(service_badge(1), "Enabled") == 0 && strcmp(service_badge(0), "Disabled") == 0, "service badges");
+    expect(service_plan_toggle(NULL, 1, &plan) != 0, "plan rejects null");
+}
+
+static void test_list_font_and_face(const char *root)
+{
+    char dir[512];
+    char cfg[576];
+    char unpacked[576];
+    Theme theme;
+    FILE *file;
+    unsigned char *data;
+    size_t size = 0;
+    snprintf(dir, sizeof(dir), "%s/missing-font-theme", root);
+    mkdir(dir, 0755);
+    snprintf(cfg, sizeof(cfg), "%s/config.json", dir);
+    file = fopen(cfg, "w");
+    if (!file)
+        return;
+    fputs("{\"name\":\"T\",\"list\":{\"font\":\"/mnt/SDCARD/miyoo/app/wqy-microhei.ttc\",\"size\":24}}\n", file);
+    fclose(file);
+    setenv("ONION_SHARE", ".", 1);
+    expect(theme_load(&theme, dir) == 0, "theme with a missing absolute list font");
+    expect(strstr(theme.list_font, "wqy-microhei.ttc") != NULL, "list font resolves to bundled micro hei");
+    expect(strstr(theme.list_font, "/mnt/SDCARD/") == NULL, "missing card path is not kept");
+    snprintf(unpacked, sizeof(unpacked), "%s/wqy-face.ttf", root);
+    expect(unpack_ttc_face("fonts/wqy-microhei.ttc", unpacked) == 0, "unpack micro hei face");
+    data = (unsigned char *)read_file(unpacked, &size);
+    expect(data && size > 12 && data[0] == 0 && data[1] == 1, "unpacked face is a truetype font");
+    expect(data && memmem(data, size, "WenQuanYi Micro Hei", 19) != NULL, "unpacked face is micro hei");
+    free(data);
+}
+
 int main(void)
 {
     char root[] = "/tmp/onion-launcher-test-XXXXXX";
@@ -305,6 +442,8 @@ int main(void)
     test_json_and_theme(theme);
     test_theme_discover(root);
     test_catalog_and_lists(root);
+    test_services();
+    test_list_font_and_face(root);
     if (failures) {
         fprintf(stderr, "%d failure(s)\n", failures);
         return 1;

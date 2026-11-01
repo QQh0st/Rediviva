@@ -288,6 +288,71 @@ int catalog_build_command(const System *system, const char *rom_path, char *dst,
     return 0;
 }
 
+static const char *skip_ws(const char *text)
+{
+    while (*text == ' ' || *text == '\t')
+        text++;
+    return text;
+}
+
+static int take_shell_word(const char **cursor, char *dst, size_t dst_len)
+{
+    const char *text = skip_ws(*cursor);
+    size_t used = 0;
+    if (!*text || !dst || dst_len < 2)
+        return 0;
+    if (*text == '\'') {
+        text++;
+        while (*text && used + 1 < dst_len) {
+            if (*text == '\'') {
+                if (text[1] == '\\' && text[2] == '\'' && text[3] == '\'') {
+                    dst[used++] = '\'';
+                    text += 4;
+                    continue;
+                }
+                text++;
+                break;
+            }
+            dst[used++] = *text++;
+        }
+    } else {
+        while (*text && *text != ' ' && *text != '\t' && used + 1 < dst_len)
+            dst[used++] = *text++;
+    }
+    dst[used] = '\0';
+    *cursor = text;
+    return used > 0;
+}
+
+static int launch_wrapper(const char *token)
+{
+    const char *base = strrchr(token, '/');
+    base = base ? base + 1 : token;
+    return strcmp(base, "foot") == 0 || strcmp(base, "run") == 0;
+}
+
+int catalog_direct_launch(const char *command, char *dst, size_t dst_len)
+{
+    const char *cursor;
+    char word[768];
+    if (!command || !dst || dst_len == 0)
+        return 0;
+    dst[0] = '\0';
+    cursor = command;
+    if (!take_shell_word(&cursor, word, sizeof(word)) || !launch_wrapper(word))
+        return 0;
+    if (!take_shell_word(&cursor, word, sizeof(word)))
+        return 0;
+    if (strcmp(word, "-F") == 0 || strcmp(word, "-e") == 0 || strcmp(word, "--") == 0) {
+        if (!take_shell_word(&cursor, word, sizeof(word)))
+            return 0;
+    }
+    if (word[0] != '/' || skip_ws(cursor)[0] != '\0')
+        return 0;
+    str_copy(dst, dst_len, word);
+    return 1;
+}
+
 const System *catalog_find_system(const Catalog *catalog, const char *name)
 {
     int i;
@@ -340,12 +405,14 @@ static const IconMap ICON_MAP[] = {
     {"playstation", "ps"},
     {"pcengine", "pce"},
     {"pcenginecd", "pcecd"},
+    {"pce-cd", "pcecd"},
     {"tg16", "pce"},
     {"tg16cd", "pcecd"},
+    {"tg-cd", "pcecd"},
     {"neogeo", "neogeo"},
     {"neogeocd", "neocd"},
     {"ngp", "ngp"},
-    {"ngpc", "ngpc"},
+    {"ngpc", "ngp"},
     {"wonderswan", "ws"},
     {"wonderswancolor", "ws"},
     {"atari2600", "atari"},
@@ -408,6 +475,105 @@ void catalog_onion_icon(const char *theme_or_name, char *dst, size_t dst_len)
         }
     }
     str_copy(dst, dst_len, folded);
+}
+
+void catalog_onion_label(const char *stem, const char *fallback, char *dst, size_t dst_len)
+{
+    static const IconMap labels[] = {
+        {"gb", "GB"},
+        {"gbc", "GBC"},
+        {"gba", "GBA"},
+        {"sgb", "SGB"},
+        {"fc", "NES"},
+        {"sfc", "SNES"},
+        {"md", "Genesis"},
+        {"gg", "Game Gear"},
+        {"ms", "Master System"},
+        {"ngp", "NG Pocket"},
+        {"ngpc", "NG Pocket"},
+        {"neogeo", "Neo Geo"},
+        {"pce", "PC Engine"},
+        {"pcecd", "PC Engine CD"},
+        {"pce-cd", "PC Engine CD"},
+        {"tg16", "TG-16"},
+        {"tg-cd", "TG-CD"},
+        {"pico", "PICO-8"},
+        {"7800", "Atari 7800"},
+        {"ps", "PS"},
+        {"n64", "N64"},
+        {"nds", "NDS"},
+        {"arcade", "Arcade"},
+        {"lynx", "Lynx"},
+        {"ws", "WonderSwan"},
+        {"atari", "Atari"},
+        {"dos", "DOS"},
+        {"ports", "Ports"},
+        {NULL, NULL}
+    };
+    const IconMap *item;
+    for (item = labels; item->from; item++) {
+        if (stem && strcmp(stem, item->from) == 0) {
+            str_copy(dst, dst_len, item->to);
+            return;
+        }
+    }
+    str_copy(dst, dst_len, fallback ? fallback : "");
+}
+
+static int tool_has(const char *folded, const char *needle)
+{
+    return folded && needle && strstr(folded, needle) != NULL;
+}
+
+int catalog_tool_order(const char *label)
+{
+    char folded[192];
+    str_tolower_copy(folded, sizeof(folded), label ? label : "");
+    if (tool_has(folded, "retroarch"))
+        return 0;
+    if (tool_has(folded, "start") && tool_has(folded, "scummvm"))
+        return 1;
+    if (tool_has(folded, "portmaster") || tool_has(folded, "port master"))
+        return 2;
+    if (tool_has(folded, "file manager") || tool_has(folded, "filemanager"))
+        return 3;
+    if (tool_has(folded, "rclone") && tool_has(folded, "backup"))
+        return 4;
+    if (tool_has(folded, "rclone") && tool_has(folded, "restore"))
+        return 5;
+    if (tool_has(folded, "nfs"))
+        return 6;
+    if (tool_has(folded, "remove") || tool_has(folded, "._"))
+        return 7;
+    if (tool_has(folded, "id tech") || tool_has(folded, "idtech"))
+        return 8;
+    if (tool_has(folded, "scummvm"))
+        return 9;
+    return 100;
+}
+
+void catalog_tool_icon(const char *label, char *dst, size_t dst_len)
+{
+    char folded[192];
+    const char *stem = "tool";
+    str_tolower_copy(folded, sizeof(folded), label ? label : "");
+    if (tool_has(folded, "retroarch"))
+        stem = "retroarch";
+    else if (tool_has(folded, "scummvm"))
+        stem = "scummvm";
+    else if (tool_has(folded, "portmaster") || tool_has(folded, "port master"))
+        stem = "ports";
+    else if (tool_has(folded, "file manager") || tool_has(folded, "filemanager"))
+        stem = "folder";
+    else if (tool_has(folded, "rclone"))
+        stem = "rclone";
+    else if (tool_has(folded, "nfs"))
+        stem = "nfs";
+    else if (tool_has(folded, "remove") || tool_has(folded, "._"))
+        stem = "clean";
+    else if (tool_has(folded, "scan") || tool_has(folded, "id tech") || tool_has(folded, "idtech"))
+        stem = "scan";
+    str_copy(dst, dst_len, stem);
 }
 
 static int game_compare(const void *a, const void *b)
@@ -538,6 +704,47 @@ static const ArtName *find_art(const ArtName *items, int count, const char *file
             return &items[i];
     }
     return NULL;
+}
+
+static void guess_image(char *dst, size_t dst_len, const char *directory, const char *filename);
+
+void catalog_display_name(const char *name, char *dst, size_t dst_len)
+{
+    char *dot;
+    const char *ext;
+    str_copy(dst, dst_len, name ? name : "");
+    dot = strrchr(dst, '.');
+    if (!dot || dot == dst)
+        return;
+    ext = dot + 1;
+    if (*ext == '\0' || strlen(ext) > 5)
+        return;
+    for (; *ext; ext++) {
+        if (!isalnum((unsigned char)*ext))
+            return;
+    }
+    *dot = '\0';
+}
+
+void catalog_find_image(const char *rompath, char *dst, size_t dst_len)
+{
+    char directory[512];
+    char filename[192];
+    const char *slash;
+    if (!dst || dst_len == 0)
+        return;
+    dst[0] = '\0';
+    if (!rompath || !rompath[0])
+        return;
+    slash = strrchr(rompath, '/');
+    if (!slash || slash == rompath)
+        return;
+    if ((size_t)(slash - rompath) >= sizeof(directory))
+        return;
+    memcpy(directory, rompath, (size_t)(slash - rompath));
+    directory[slash - rompath] = '\0';
+    str_copy(filename, sizeof(filename), slash + 1);
+    guess_image(dst, dst_len, directory, filename);
 }
 
 static void guess_image(char *dst, size_t dst_len, const char *directory, const char *filename)

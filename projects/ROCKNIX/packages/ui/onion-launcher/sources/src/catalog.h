@@ -59,6 +59,18 @@ void catalog_onion_icon(const char *theme_or_name, char *dst, size_t dst_len);
 /* Short console name drawn under that icon. Unknown stems keep fallback. */
 void catalog_onion_label(const char *stem, const char *fallback, char *dst, size_t dst_len);
 
+/* Settings tool scripts, lowest rank first. Unknown names sort after these. */
+int catalog_tool_order(const char *label);
+
+/* Icon stem for a tool script. Callers draw it at the settings-row size. */
+void catalog_tool_icon(const char *label, char *dst, size_t dst_len);
+
+/* Onion's lists show the name without a trailing rom extension. */
+void catalog_display_name(const char *name, char *dst, size_t dst_len);
+
+/* Box art next to a rom: gamelist path first, then images/ and Imgs/. */
+void catalog_find_image(const char *rompath, char *dst, size_t dst_len);
+
 int catalog_extension_matches(const char *extensions, const char *filename);
 
 #endif

@@ -1,0 +1,4 @@
+STATE=$(get_setting simplehttp.enabled)
+SVC="simplehttp"
+CONF=""
+DAEMONS=("simple-http-server")

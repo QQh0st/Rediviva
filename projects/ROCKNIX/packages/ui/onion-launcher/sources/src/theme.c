@@ -29,6 +29,7 @@ void theme_defaults(Theme *theme)
     theme->grid3x4 = 16;
     theme->battery_size = 14;
     theme->battery_visible = 1;
+    theme->battery_align = BATTERY_ALIGN_CENTER;
     color_set(&theme->title_color, 255, 255, 255);
     color_set(&theme->hint_color, 255, 255, 255);
     color_set(&theme->list_color, 255, 255, 255);

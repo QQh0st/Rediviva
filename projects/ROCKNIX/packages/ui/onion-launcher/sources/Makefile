@@ -10,7 +10,7 @@ LDLIBS += $(shell $(PKG_CONFIG) --libs sdl2 SDL2_image SDL2_ttf) -lm
 PREFIX ?= /usr
 DESTDIR ?=
 
-CORE_SRC = src/json.c src/util.c src/catalog.c src/lists.c src/theme.c
+CORE_SRC = src/json.c src/util.c src/catalog.c src/lists.c src/theme.c src/services.c
 UI_SRC = src/ui.c src/main.c
 
 .PHONY: all check install clean demo
@@ -43,6 +43,8 @@ install: onion-launcher
 	cp -a fonts/. $(DESTDIR)$(PREFIX)/share/onion-launcher/fonts/
 	install -d $(DESTDIR)/mnt/SDCARD/miyoo
 	ln -sfn $(PREFIX)/share/onion-launcher/fonts $(DESTDIR)/mnt/SDCARD/miyoo/app
+	install -d $(DESTDIR)/usr/lib/autostart/daemons
+	install -m 0755 daemons/008-simplehttp $(DESTDIR)/usr/lib/autostart/daemons/008-simplehttp
 
 clean:
 	rm -f onion-launcher onion-launcher-tests
