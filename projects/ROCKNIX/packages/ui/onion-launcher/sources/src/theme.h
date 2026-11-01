@@ -59,4 +59,9 @@ int theme_asset(const Theme *theme, const char *name, char *dst, size_t dst_len)
 int theme_discover(const char *const *roots, int root_count, ThemeInfo *out, int max_out);
 int theme_parse_color(const char *text, ThemeColor *color);
 
+/* Settings menu icon file names for a row label, e.g. "Shutdown" gives
+   icon-shutdown-n.png (normal) and icon-shutdown-f.png (focused).
+   Returns 1 when the label is a known Settings row, else 0. */
+int theme_settings_icon(const char *stem, const char *label, const char **normal, const char **focused);
+
 #endif

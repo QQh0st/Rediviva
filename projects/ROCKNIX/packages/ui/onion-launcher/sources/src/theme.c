@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 
 static void color_set(ThemeColor *color, unsigned char r, unsigned char g, unsigned char b)
@@ -115,11 +116,11 @@ static void resolve_font(const Theme *theme, const char *ref, char *dst, size_t 
         return;
     if (font_candidate("/mnt/SDCARD/miyoo/app", base, dst, dst_len))
         return;
-    if (font_candidate("/storage/roms/miyoo/app", base, dst, dst_len))
+    if (font_candidate("/storage/roms/themes", base, dst, dst_len))
         return;
-    if (font_candidate("/storage/games-internal/roms/miyoo/app", base, dst, dst_len))
+    if (font_candidate("/storage/games-internal/roms/themes", base, dst, dst_len))
         return;
-    if (font_candidate("/storage/games-external/roms/miyoo/app", base, dst, dst_len))
+    if (font_candidate("/storage/games-external/roms/themes", base, dst, dst_len))
         return;
     str_copy(dst, dst_len, ref);
 }
@@ -173,7 +174,12 @@ int theme_load(Theme *theme, const char *dir)
         theme->battery_offset_y = json_as_int(json_object_get(battery, "offsetY"), 0);
         {
             const char *align = json_as_string(json_object_get(battery, "textAlign"));
-            theme->battery_align_right = align && strcasecmp(align, "right") == 0;
+            if (align && strcasecmp(align, "right") == 0)
+                theme->battery_align = BATTERY_ALIGN_RIGHT;
+            else if (align && strcasecmp(align, "center") == 0)
+                theme->battery_align = BATTERY_ALIGN_CENTER;
+            else if (align && strcasecmp(align, "left") == 0)
+                theme->battery_align = BATTERY_ALIGN_LEFT;
         }
         apply_color(battery, "color", &theme->battery_color);
     }
@@ -338,4 +344,79 @@ int theme_discover(const char *const *roots, int root_count, ThemeInfo *out, int
     for (i = 0; i < root_count; i++)
         count = discover_root(roots[i], out, max_out, count);
     return count;
+}
+
+static void icon_names(const char **primary, const char **alternate, const char *first, const char *second)
+{
+    if (primary)
+        *primary = first;
+    if (alternate)
+        *alternate = second;
+}
+
+typedef struct {
+    const char *label;
+    const char *normal;
+    const char *focused;
+} SettingsIcon;
+
+#define SETTINGS_ICON(label, slug) { label, "icon-" slug "-n.png", "icon-" slug "-f.png" }
+
+static const SettingsIcon settings_icons[] = {
+    SETTINGS_ICON("Shutdown",                 "shutdown"),
+    SETTINGS_ICON("Restart",                  "restart"),
+    SETTINGS_ICON("Language",                 "language"),
+    SETTINGS_ICON("Brightness",               "brightness"),
+    SETTINGS_ICON("WIFI",                     "wifi"),
+    SETTINGS_ICON("Menu sound",               "menusound"),
+    SETTINGS_ICON("Sleep timer",              "sleeptimer"),
+    SETTINGS_ICON("Themes",                   "themes"),
+    SETTINGS_ICON("Bluetooth",                "bluetooth"),
+    SETTINGS_ICON("Services",                 "services"),
+    SETTINGS_ICON("Start RetroArch (32-bit)", "retroarch32"),
+    SETTINGS_ICON("Start RetroArch (64-bit)", "retroarch64"),
+    SETTINGS_ICON("Start ScummVM",            "scummvm"),
+    SETTINGS_ICON("PortMaster",               "portmaster"),
+    SETTINGS_ICON("File Manager",             "filemanager"),
+    SETTINGS_ICON("RCLONE Backup",            "rclonebackup"),
+    SETTINGS_ICON("RCLONE Restore",           "rclonerestore"),
+    SETTINGS_ICON("Mount NFS",                "mountnfs"),
+    SETTINGS_ICON("Remove ._ Files",          "removedotfiles"),
+    SETTINGS_ICON("Scan id Tech Games",       "scanidtech"),
+    SETTINGS_ICON("Scan ScummVM Games",       "scanscummvm"),
+};
+
+/* Tool scripts can show up with their file extension ("Bluetooth.sh"),
+   so a label matches when it equals the key, ignoring case, optionally
+   followed by a short extension with no spaces in it. */
+static int label_matches(const char *label, const char *key)
+{
+    size_t key_len = strlen(key);
+    const char *rest;
+    if (strncasecmp(label, key, key_len) != 0)
+        return 0;
+    rest = label + key_len;
+    if (*rest == '\0')
+        return 1;
+    if (*rest != '.' || rest[1] == '\0' || strlen(rest) > 5)
+        return 0;
+    return strchr(rest, ' ') == NULL;
+}
+
+/* Settings rows are matched by their visible label. normal is the
+   unselected icon; focused is the icon drawn on the highlight bar. */
+int theme_settings_icon(const char *stem, const char *label, const char **normal, const char **focused)
+{
+    size_t i;
+    (void)stem;
+    icon_names(normal, focused, NULL, NULL);
+    if (!label || !label[0])
+        return 0;
+    for (i = 0; i < sizeof(settings_icons) / sizeof(settings_icons[0]); i++) {
+        if (label_matches(label, settings_icons[i].label)) {
+            icon_names(normal, focused, settings_icons[i].normal, settings_icons[i].focused);
+            return 1;
+        }
+    }
+    return 0;
 }
