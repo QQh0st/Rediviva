@@ -50,8 +50,9 @@ void ensure_mako_config() {
 
         ofs.close();
 
-        // Config was just created, reload mako to pick it up
-        system("makoctl reload > /dev/null 2>&1");
+        // Config was just created, reload mako to pick it up.
+        // Bound it: this runs on the brightness hotkey path.
+        system("timeout 2 makoctl reload > /dev/null 2>&1");
     }
 }
 
@@ -59,8 +60,11 @@ void ensure_mako_config() {
 std::string get_focused_app() {
     std::string result;
     std::array<char, 128> buffer;
+    // swaymsg has no deadline of its own. A compositor that never answers
+    // used to block this process, and input_sense waited on it, so M + Volume
+    // froze the hotkey thread. Fail open (empty app id shows the message).
     std::unique_ptr<FILE, void(*)(FILE*)> pipe(
-        popen("swaymsg -t get_tree | jq -r '.. | select(.focused?) | .app_id'", "r"),
+        popen("timeout 0.4 swaymsg -t get_tree | jq -r '.. | select(.focused?) | .app_id'", "r"),
         [](FILE* f){ if(f) pclose(f); }
     );
     if (!pipe) return "";
@@ -161,7 +165,9 @@ int main(int argc, char* argv[]) {
 
     // Send message
     DBusPendingCall* pending = nullptr;
-    if (!dbus_connection_send_with_reply(conn, msg, &pending, -1)) {
+    // -1 waits for the session bus default (~25s). The hotkey thread cannot
+    // sit that long when mako or the bus is wedged.
+    if (!dbus_connection_send_with_reply(conn, msg, &pending, 400)) {
         std::cerr << "Failed to send message" << std::endl;
         return 1;
     }
