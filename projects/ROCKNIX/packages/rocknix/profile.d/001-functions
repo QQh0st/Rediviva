@@ -78,6 +78,11 @@ function get_setting() {
 }
 
 function wait_lock() {
+  local attempts=0
+  local owner=""
+  local current=""
+  local watched=""
+
   while true
   do
     if (set -o noclobber; echo "$$" > "${J_CONF_LOCK}") 2>/dev/null
@@ -89,9 +94,45 @@ function wait_lock() {
       # process may own the file by the time this one exits.
       trap 'rc=$?; [ "$(cat "${J_CONF_LOCK}" 2>/dev/null)" = "$$" ] && rm -f "${J_CONF_LOCK}"; exit "${rc}"' INT TERM EXIT
       break
-    else
-     sleep 1
     fi
+
+    owner="$(cat "${J_CONF_LOCK}" 2>/dev/null || true)"
+    # Brightness changes take this lock on the input thread. A dead owner
+    # (kill -9, crash) or a writer stuck for several seconds used to sleep
+    # forever, so M + Volume stopped responding and never returned.
+    if [ "${owner}" != "${watched}" ]
+    then
+      attempts=0
+      watched="${owner}"
+    fi
+
+    case "${owner}" in
+      ''|*[!0-9]*|0|0*)
+        ;;
+      *)
+        if kill -0 "${owner}" 2>/dev/null
+        then
+          attempts=$((attempts + 1))
+          if [ "${attempts}" -lt 4 ]
+          then
+            sleep 1
+            continue
+          fi
+        fi
+        ;;
+    esac
+
+    current="$(cat "${J_CONF_LOCK}" 2>/dev/null || true)"
+    if [ "${current}" = "${owner}" ]
+    then
+      rm -f "${J_CONF_LOCK}"
+    fi
+    # Someone else took the file, or it could not be removed. Don't spin.
+    if [ -e "${J_CONF_LOCK}" ]
+    then
+      sleep 1
+    fi
+    attempts=0
   done
 }
 
