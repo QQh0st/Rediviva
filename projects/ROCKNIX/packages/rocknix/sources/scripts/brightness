@@ -68,17 +68,92 @@ _resolve_config() {
   return 0
 }
 
+_percent_from_raw() {
+  local raw="${1}"
+  local max_val="${2}"
+
+  if ! [[ "${raw}" =~ ^[0-9]+$ ]] || ! [[ "${max_val}" =~ ^[0-9]+$ ]] || [ "${max_val}" -le 0 ]; then
+    return 1
+  fi
+
+  echo $(( (raw * 100 + max_val / 2) / max_val ))
+}
+
+# The launcher slider and this hotkey used to track different values:
+# display.brightness is the stored percent, the panel itself may have been
+# moved by onion-launcher, and an empty setting makes $(( )) abort the step.
+_current_percent() {
+  local raw=""
+  local percent=""
+  local stored=""
+
+  raw="$(cat "${CURRENT_DEV_PATH}" 2>/dev/null || true)"
+  if percent="$(_percent_from_raw "${raw}" "${CURRENT_MAX}")"; then
+    if [ "${percent}" -gt 100 ]; then
+      percent=100
+    fi
+    echo "${percent}"
+    return 0
+  fi
+
+  stored="$(get_setting "${CURRENT_SETTING_KEY}")"
+  if [[ "${stored}" =~ ^[0-9]+$ ]]; then
+    if [ "${stored}" -gt 100 ]; then
+      stored=100
+    fi
+    echo "${stored}"
+    return 0
+  fi
+
+  echo 50
+}
+
+_sync_launcher_step() {
+  local percent="${1}"
+  local step
+
+  # Screen 1 is the panel the launcher slider tracks.
+  [ "${CURRENT_SETTING_KEY}" = "display.brightness" ] || return 0
+
+  step=$(( (percent + 5) / 10 ))
+  if [ "${step}" -lt 1 ]; then
+    step=1
+  fi
+  if [ "${step}" -gt 10 ]; then
+    step=10
+  fi
+  set_setting "backlight.level" "${step}"
+}
+
+_write_sysfs() {
+  local raw_value="${1}"
+  local path="${2}"
+
+  # A stuck PWM period-ready wait blocks this write in uninterruptible sleep.
+  # Bound it so the hotkey thread gets the shell back and can try again.
+  if command -v timeout >/dev/null 2>&1; then
+    timeout -k 1 2 sh -c 'printf "%s\n" "$1" > "$2"' _ "${raw_value}" "${path}"
+  else
+    printf '%s\n' "${raw_value}" > "${path}"
+  fi
+}
+
 _write_brightness() {
   local raw_value="${1}"
   local percentage="${2}"
 
-  echo "${raw_value}" > "${CURRENT_DEV_PATH}"
+  if ! _write_sysfs "${raw_value}" "${CURRENT_DEV_PATH}"; then
+    echo "ERROR: Failed to set brightness on ${CURRENT_DEV_PATH}." >&2
+    return 1
+  fi
+
   set_setting "${CURRENT_SETTING_KEY}" "${percentage}"
+  _sync_launcher_step "${percentage}"
 }
 
 stepUp() {
   local current_percent
-  current_percent="$(get_setting "${CURRENT_SETTING_KEY}")"
+  current_percent="$(_current_percent)"
 
   local next_percent=$((current_percent + 5))
   if (("${next_percent}" > 100)); then
@@ -102,7 +177,7 @@ stepUp() {
 
 stepDown() {
   local current_percent
-  current_percent="$(get_setting "${CURRENT_SETTING_KEY}")"
+  current_percent="$(_current_percent)"
 
   local next_percent=$((current_percent - 5))
 

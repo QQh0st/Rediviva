@@ -120,6 +120,7 @@ VOLUME_REPEAT_INTERVAL=0.1  # Interval between repeats (seconds)
 VOLUME_UP_PRESSED=false
 VOLUME_DOWN_PRESSED=false
 VOLUME_REPEAT_PID=""
+NOTIFY_PID=""
 
 ### Allow actions to be overridden in system.cfg
 FN_A_ACTION_UP="$(get_setting key.function.a.up)"
@@ -175,6 +176,55 @@ stop_volume_repeat() {
     VOLUME_REPEAT_PID=""
 }
 
+### OSD must not run on the evtest thread. swaymsg and the notification
+### bus can stall, and this loop is what turns M + Volume into brightness.
+notify_async() {
+    local message="$1"
+    local flag="$2"
+
+    if [ -n "${NOTIFY_PID}" ]; then
+        kill "${NOTIFY_PID}" 2>/dev/null || true
+        wait "${NOTIFY_PID}" 2>/dev/null || true
+        NOTIFY_PID=""
+    fi
+
+    if [ -n "${flag}" ]; then
+        /usr/bin/mako-notify "${message}" "${flag}" >/dev/null 2>&1 &
+    else
+        /usr/bin/mako-notify "${message}" >/dev/null 2>&1 &
+    fi
+    NOTIFY_PID=$!
+}
+
+notify_level() {
+    local label="$1"
+    local key="$2"
+    local value=""
+
+    value="$(get_setting "${key}")"
+    [ -n "${value}" ] || return 0
+    notify_async "${label}: ${value}%" "-no-es"
+}
+
+run_brightness() {
+    local direction="$1"
+    local status=0
+
+    if command -v timeout >/dev/null 2>&1; then
+        # Lock reclaim is about 3s and the sysfs write is capped at 2s.
+        timeout -k 1 8 brightness "${direction}" >/dev/null 2>&1
+        status=$?
+    else
+        brightness "${direction}" >/dev/null 2>&1
+        status=$?
+    fi
+
+    if [ "${status}" -ne 0 ]; then
+        ${DEBUG} && log $0 "brightness ${direction} failed (${status})"
+    fi
+    notify_level "Brightness" "display.brightness"
+}
+
 ### Simple functions to execute button actions, including global kill.
 execute_kill() {
   if [ -e "/tmp/.process-kill-data" ]; then
@@ -203,18 +253,18 @@ execute_action() {
     case ${1} in
       up)
         ${DEBUG} && log $0 "FN_A (${FN_A_ACTION_UP})"
-        ${FN_A_ACTION_UP}
         if [ "${FN_A_ACTION_UP}" == "brightness up" ]; then
-          CUR_BRIGHTNESS=$(get_setting "display.brightness")
-          /usr/bin/mako-notify "Brightness: ${CUR_BRIGHTNESS}%" -no-es
+          run_brightness up
+        else
+          ${FN_A_ACTION_UP}
         fi
         ;;
       down)
         ${DEBUG} && log $0 "FN_A (${FN_A_ACTION_DOWN})"
-        ${FN_A_ACTION_DOWN}
         if [ "${FN_A_ACTION_DOWN}" == "brightness down" ]; then
-          CUR_BRIGHTNESS=$(get_setting "display.brightness")
-          /usr/bin/mako-notify "Brightness: ${CUR_BRIGHTNESS}%" -no-es
+          run_brightness down
+        else
+          ${FN_A_ACTION_DOWN}
         fi
         ;;
     esac
@@ -362,8 +412,7 @@ set +e
           VOLUME_UP_PRESSED=false
           stop_volume_repeat
           if [ "${FN_A_PRESSED}" = false ] && [ "${FN_B_PRESSED}" = false ]; then
-            CUR_VOLUME=$(get_setting "audio.volume")
-            /usr/bin/mako-notify "Volume: ${CUR_VOLUME}%" -no-es
+            notify_level "Volume" "audio.volume"
           fi
         fi
       ;;
@@ -383,8 +432,7 @@ set +e
           VOLUME_DOWN_PRESSED=false
           stop_volume_repeat
           if [ "${FN_A_PRESSED}" = false ] && [ "${FN_B_PRESSED}" = false ]; then
-            CUR_VOLUME=$(get_setting "audio.volume")
-            /usr/bin/mako-notify "Volume: ${CUR_VOLUME}%" -no-es
+            notify_level "Volume" "audio.volume"
           fi
         fi
       ;;
@@ -454,17 +502,13 @@ set +e
       (${FUNCTION_HOTKEY_DPAD_RIGHT_EVENT}|${FUNCTION_HOTKEY_HAT_RIGHT_EVENT})
         if [ "${FN_A_PRESSED}" = true ] && [ "${DPAD_EVENTS}" = true ]; then
           ${DEBUG} && log $0 "${FUNCTION_HOTKEY_DPAD_RIGHT_EVENT}${FUNCTION_HOTKEY_HAT_RIGHT_EVENT}: Brightness Up"
-          brightness up
-          CUR_BRIGHTNESS=$(get_setting "display.brightness")
-          /usr/bin/mako-notify "Brightness: ${CUR_BRIGHTNESS}%" -no-es
+          run_brightness up
         fi
       ;;
       (${FUNCTION_HOTKEY_DPAD_LEFT_EVENT}|${FUNCTION_HOTKEY_HAT_LEFT_EVENT})
         if [ "${FN_A_PRESSED}" = true ] && [ "${DPAD_EVENTS}" = true ]; then
           ${DEBUG} && log $0 "${FUNCTION_HOTKEY_DPAD_LEFT_EVENT}${FUNCTION_HOTKEY_HAT_LEFT_EVENT}: Brightness Down"
-          brightness down
-          CUR_BRIGHTNESS=$(get_setting "display.brightness")
-          /usr/bin/mako-notify "Brightness: ${CUR_BRIGHTNESS}%" -no-es
+          run_brightness down
         fi
       ;;
       (${FUNCTION_HOTKEY_TOUCH_EVENT})

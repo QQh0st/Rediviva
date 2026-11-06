@@ -1012,20 +1012,12 @@ static int write_sys_int(const char *path, int value)
     return 0;
 }
 
-static int read_backlight_step(void)
+static int step_from_percent(int percent)
 {
-    char bright[320];
-    char max_path[320];
-    int current = 0;
-    int max_value = 0;
     int step;
-    if (backlight_nodes(bright, sizeof(bright), max_path, sizeof(max_path), NULL, 0) != 0)
-        return -1;
-    if (read_sys_int(max_path, &max_value) != 0 || max_value <= 0)
-        max_value = 255;
-    if (read_sys_int(bright, &current) != 0)
-        return -1;
-    step = (current * 10 + max_value / 2) / max_value;
+    if (percent < 0)
+        percent = 0;
+    step = (percent + 5) / 10;
     if (step < 1)
         step = 1;
     if (step > 10)
@@ -1033,26 +1025,54 @@ static int read_backlight_step(void)
     return step;
 }
 
-static void apply_brightness(App *app)
+static int read_backlight_percent(void)
+{
+    char bright[320];
+    char max_path[320];
+    int current = 0;
+    int max_value = 0;
+    int percent;
+    if (backlight_nodes(bright, sizeof(bright), max_path, sizeof(max_path), NULL, 0) != 0)
+        return -1;
+    if (read_sys_int(max_path, &max_value) != 0 || max_value <= 0)
+        max_value = 255;
+    if (read_sys_int(bright, &current) != 0)
+        return -1;
+    if (current < 0)
+        current = 0;
+    percent = (current * 100 + max_value / 2) / max_value;
+    if (percent > 100)
+        percent = 100;
+    return percent;
+}
+
+static int read_backlight_step(void)
+{
+    int percent = read_backlight_percent();
+    if (percent < 0)
+        return -1;
+    return step_from_percent(percent);
+}
+
+static void apply_brightness_percent(App *app, int percent)
 {
     char bright[320];
     char max_path[320];
     char power[320];
     int max_value = 255;
-    int step;
     int value;
     if (!app || app->dump_mode)
         return;
+    if (percent < 5)
+        percent = 5;
+    if (percent > 100)
+        percent = 100;
+    app->brightness_step = step_from_percent(percent);
     if (backlight_nodes(bright, sizeof(bright), max_path, sizeof(max_path), power, sizeof(power)) != 0)
         return;
     if (read_sys_int(max_path, &max_value) != 0 || max_value <= 0)
         max_value = 255;
-    step = app->brightness_step;
-    if (step < 1)
-        step = 1;
-    if (step > 10)
-        step = 10;
-    value = step * max_value / 10;
+    value = percent * max_value / 100;
     if (value < 1)
         value = 1;
     if (value > max_value)
@@ -1060,6 +1080,20 @@ static void apply_brightness(App *app)
     write_sys_int(bright, value);
     if (!app->display_asleep && power[0])
         write_sys_int(power, 0);
+}
+
+static void apply_brightness(App *app)
+{
+    int step;
+    if (!app)
+        return;
+    step = app->brightness_step;
+    if (step < 1)
+        step = 1;
+    if (step > 10)
+        step = 10;
+    app->brightness_step = step;
+    apply_brightness_percent(app, step * 10);
 }
 
 static void set_display_power(int off)
@@ -1125,19 +1159,34 @@ static void load_prefs(App *app)
 {
     char buf[64];
     int derived;
+    int restored = 0;
     app->brightness_step = 4;
     app->menu_volume = 10;
     app->sleep_minutes = 5;
     if (!app || app->dump_mode)
         return;
     buf[0] = '\0';
-    if (rocknix_get("backlight.level", buf, sizeof(buf)) == 0 && buf[0]) {
-        int step = atoi(buf);
-        if (step >= 1 && step <= 10) {
-            app->brightness_step = step;
-            apply_brightness(app);
+    /* Hotkey steps store display.brightness. Prefer that over the 1-10
+     * slider so a later launcher start does not snap the panel backward. */
+    if (rocknix_get("display.brightness", buf, sizeof(buf)) == 0 && buf[0]) {
+        int percent = atoi(buf);
+        if (percent >= 5 && percent <= 100) {
+            apply_brightness_percent(app, percent);
+            restored = 1;
         }
-    } else {
+    }
+    if (!restored) {
+        buf[0] = '\0';
+        if (rocknix_get("backlight.level", buf, sizeof(buf)) == 0 && buf[0]) {
+            int step = atoi(buf);
+            if (step >= 1 && step <= 10) {
+                app->brightness_step = step;
+                apply_brightness(app);
+                restored = 1;
+            }
+        }
+    }
+    if (!restored) {
         derived = read_backlight_step();
         if (derived >= 1 && derived <= 10)
             app->brightness_step = derived;
@@ -4078,18 +4127,36 @@ static void nudge_adjust(App *app, int sign)
         return;
     item = &app->items[app->selected];
     if (item->kind == KIND_BRIGHTNESS) {
-        int next = app->brightness_step + sign;
-        if (next < 1)
-            next = 1;
-        if (next > 10)
-            next = 10;
-        if (next != app->brightness_step) {
-            app->brightness_step = next;
+        int percent = read_backlight_percent();
+        int next;
+        /* Start from the panel, not the badge. M + Volume moves the
+         * backlight in 5% steps while this slider is on screen. */
+        if (percent < 0)
+            percent = app->brightness_step * 10;
+        if (sign < 0) {
+            if (percent <= 10)
+                next = percent;
+            else {
+                next = percent - 10;
+                if (next < 10)
+                    next = 10;
+            }
+        } else if (percent >= 100) {
+            next = percent;
+        } else {
+            next = percent + 10;
+            if (next > 100)
+                next = 100;
+        }
+        if (next != percent) {
+            app->brightness_step = step_from_percent(next);
             changed = 1;
             if (!app->dump_mode) {
-                apply_brightness(app);
-                snprintf(buf, sizeof(buf), "%d", next);
+                apply_brightness_percent(app, next);
+                snprintf(buf, sizeof(buf), "%d", app->brightness_step);
                 rocknix_set("backlight.level", buf);
+                snprintf(buf, sizeof(buf), "%d", next);
+                rocknix_set("display.brightness", buf);
             }
         }
     } else if (item->kind == KIND_MENUSOUND) {
