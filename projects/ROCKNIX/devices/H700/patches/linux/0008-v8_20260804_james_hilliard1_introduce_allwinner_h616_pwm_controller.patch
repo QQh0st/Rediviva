@@ -19,6 +19,12 @@ https://lore.kernel.org/linux-sunxi/20260804-h616-pwm-v8-v8-0-db37ab8624ae@gmail
 Replaces the out-of-tree pwm-sun20i driver previously carried as
 0008-sun20i-add-pwm-driver.patch and 0009-h616-add-pwm-node.patch.
 
+Local fix: sun8i_pwm_wait_period_ready no longer falls back to the
+theoretical maximum period. That wait is uninterruptible and, when
+PERIOD_READY stays set, froze brightness changes for hundreds of
+milliseconds to minutes and then dropped the update.
+
+
 
 Subject: [PATCH v8 1/4] dt-bindings: pwm: allwinner: add h616 pwm compatible
 From: Richard Genoud <richard.genoud@bootlin.com>
@@ -262,7 +268,7 @@ new file mode 100644
 index 000000000000..5c3580a0924d
 --- /dev/null
 +++ b/drivers/pwm/pwm-sun8i.c
-@@ -0,0 +1,1542 @@
+@@ -0,0 +1,1540 @@
 +// SPDX-License-Identifier: GPL-2.0-only
 +/*
 + * Driver for Allwinner sun8i Pulse Width Modulation Controller
@@ -340,6 +346,8 @@ index 000000000000..5c3580a0924d
 +#define SUN8I_PWM_PERIOD_READY_MIN_POLL_US	10
 +#define SUN8I_PWM_PERIOD_READY_MAX_POLL_US	10000
 +#define SUN8I_PWM_PERIOD_READY_POLL_COUNT	1024
++/* H700 backlight period is ~1ms. Never park a writer longer than this. */
++#define SUN8I_PWM_PERIOD_READY_MAX_WAIT_US	50000
 +
 +#define SUN8I_PWM_PAIR_IDX(chan)	((chan) >> 1)
 +
@@ -1002,27 +1010,6 @@ index 000000000000..5c3580a0924d
 +	return ret;
 +}
 +
-+static u64 sun8i_pwm_max_period_ns(struct sun8i_pwm_chip *sun8i_chip,
-+				   unsigned int idx)
-+{
-+	struct sun8i_pwm_channel *chan = &sun8i_chip->channels[idx];
-+	unsigned long flags, pair_rate;
-+	u32 pcr;
-+	u16 div_k;
-+
-+	pair_rate = clk_get_rate(chan->pair_clk);
-+	if (!pair_rate || pair_rate > U32_MAX)
-+		return 0;
-+
-+	spin_lock_irqsave(&sun8i_chip->lock, flags);
-+	pcr = sun8i_pwm_readl(sun8i_chip, SUN8I_PWM_PCR(idx));
-+	spin_unlock_irqrestore(&sun8i_chip->lock, flags);
-+	div_k = FIELD_GET(SUN8I_PWM_PCR_PRESCAL_K_MASK, pcr) + 1;
-+
-+	return sun8i_pwm_ticks_to_ns(SUN8I_PWM_PPR_PERIOD_MAX, div_k,
-+				     pair_rate);
-+}
-+
 +static int sun8i_pwm_wait_period_ready(struct sun8i_pwm_chip *sun8i_chip,
 +				       unsigned int idx, u64 *timeout_us)
 +{
@@ -1032,12 +1019,23 @@ index 000000000000..5c3580a0924d
 +	u32 val;
 +	int ret;
 +
-+	/* PPR contains the pending value, not necessarily the active period. */
++	/*
++	 * pending_period_ns is 0 when this driver has not queued a PPR
++	 * update. The old fallback, the theoretical maximum period
++	 * (65536 ticks * prescale 256), is uninterruptible. With PERIOD_READY
++	 * stuck it froze every brightness write for hundreds of milliseconds
++	 * to minutes, then the caller dropped the update.
++	 */
 +	period_ns = chan->pending_period_ns;
-+	if (!period_ns)
-+		period_ns = sun8i_pwm_max_period_ns(sun8i_chip, idx);
++	if (!period_ns) {
++		*timeout_us = 0;
++		return 0;
++	}
++
 +	*timeout_us = DIV_ROUND_UP_ULL(period_ns, NSEC_PER_USEC) +
 +		      SUN8I_PWM_PERIOD_READY_MARGIN_US;
++	if (*timeout_us > SUN8I_PWM_PERIOD_READY_MAX_WAIT_US)
++		*timeout_us = SUN8I_PWM_PERIOD_READY_MAX_WAIT_US;
 +	poll_us = clamp_t(u64,
 +			  DIV_ROUND_UP_ULL(*timeout_us,
 +					   SUN8I_PWM_PERIOD_READY_POLL_COUNT),
@@ -1107,9 +1105,15 @@ index 000000000000..5c3580a0924d
 +		ret = sun8i_pwm_wait_period_ready(sun8i_chip, pwm->hwpwm,
 +						  &timeout_us);
 +		if (ret) {
-+			dev_err_ratelimited(dev, "pwm#%u: update timeout after %llu us\n",
-+					    pwm->hwpwm, timeout_us);
-+			return ret;
++			/*
++			 * PERIOD_READY stayed busy. Failing here drops the brightness
++			 * change after the uninterruptible wait. Apply the new duty.
++			 */
++			dev_warn_ratelimited(dev,
++					     "pwm#%u: period busy after %llu us; applying update\n",
++					     pwm->hwpwm, timeout_us);
++			chan->pending_period_ns = 0;
++			ret = 0;
 +		}
 +	}
 +
