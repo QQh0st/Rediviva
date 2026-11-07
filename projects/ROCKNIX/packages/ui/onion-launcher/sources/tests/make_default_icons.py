@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
-"""Draw the Default theme icons. Transparent PNG, light strokes on a dark UI."""
+"""Draw the Default theme icons. Transparent PNG.
+
+Idle strokes are champagne gold on the charcoal page. Focused strokes are
+charcoal so they stay readable on the orchid fill. Gold on that fill does not.
+"""
 
 import math
 import struct
 import zlib
 from pathlib import Path
 
-WHITE = (236, 232, 255, 255)
-LAVENDER = (186, 176, 214, 255)
+GOLD = (0xD8, 0xBC, 0x7E, 255)
+CHARCOAL = (0x2B, 0x2A, 0x28, 255)
 SIZE = 128
 
 
@@ -174,22 +178,25 @@ def render(shape, color):
 
 
 def main():
-    root = Path(__file__).resolve().parents[1] / "themes" / "default"
-    skin = root / "skin"
-    icons = root / "icons"
-    skin.mkdir(parents=True, exist_ok=True)
+    icons = Path(__file__).resolve().parents[1] / "themes" / "default" / "icons"
     icons.mkdir(parents=True, exist_ok=True)
     files = {
-        skin / "ic-recent-n.png": (clock, LAVENDER),
-        skin / "ic-recent-f.png": (clock, WHITE),
-        skin / "ic-favorite-n.png": (favorite, LAVENDER),
-        skin / "ic-favorite-f.png": (favorite, WHITE),
-        skin / "icon-folder.png": (folder, WHITE),
-        icons / "games.png": (games, WHITE),
-        icons / "themes.png": (themes, WHITE),
-        icons / "settings.png": (settings, WHITE),
-        icons / "shutdown.png": (shutdown, WHITE),
-        icons / "restart.png": (restart, WHITE),
+        icons / "ic-recent-n.png": (clock, GOLD),
+        icons / "ic-recent-f.png": (clock, CHARCOAL),
+        icons / "ic-favorite-n.png": (favorite, GOLD),
+        icons / "ic-favorite-f.png": (favorite, CHARCOAL),
+        icons / "icon-folder.png": (folder, GOLD),
+        icons / "icon-folder-f.png": (folder, CHARCOAL),
+        icons / "games.png": (games, GOLD),
+        icons / "games-f.png": (games, CHARCOAL),
+        icons / "themes.png": (themes, GOLD),
+        icons / "themes-f.png": (themes, CHARCOAL),
+        icons / "settings.png": (settings, GOLD),
+        icons / "settings-f.png": (settings, CHARCOAL),
+        icons / "shutdown.png": (shutdown, GOLD),
+        icons / "shutdown-f.png": (shutdown, CHARCOAL),
+        icons / "restart.png": (restart, GOLD),
+        icons / "restart-f.png": (restart, CHARCOAL),
     }
     for path, (shape, color) in files.items():
         write_png(path, SIZE, SIZE, render(shape, color))

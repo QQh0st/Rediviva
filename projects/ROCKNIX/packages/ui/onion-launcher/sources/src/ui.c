@@ -204,6 +204,138 @@ static SDL_Color color_of(ThemeColor color, unsigned char fallback_r, unsigned c
     return out;
 }
 
+static double srgb_channel(unsigned char channel)
+{
+    double value = channel / 255.0;
+    if (value <= 0.04045)
+        return value / 12.92;
+    return pow((value + 0.055) / 1.055, 2.4);
+}
+
+static double relative_luminance(SDL_Color color)
+{
+    return 0.2126 * srgb_channel(color.r) + 0.7152 * srgb_channel(color.g) + 0.0722 * srgb_channel(color.b);
+}
+
+static double contrast_ratio(SDL_Color a, SDL_Color b)
+{
+    double left = relative_luminance(a);
+    double right = relative_luminance(b);
+    double hi = left > right ? left : right;
+    double lo = left > right ? right : left;
+    return (hi + 0.05) / (lo + 0.05);
+}
+
+static SDL_Color sdl_rgb(unsigned char r, unsigned char g, unsigned char b)
+{
+    SDL_Color color;
+    color.r = r;
+    color.g = g;
+    color.b = b;
+    color.a = 255;
+    return color;
+}
+
+/* Ink for text sitting on a solid fill. Prefer the theme color when it
+   clears 4.5:1, then the alternate, then charcoal or ivory. */
+static SDL_Color ink_on_fill(SDL_Color fill, SDL_Color preferred, SDL_Color alternate)
+{
+    SDL_Color charcoal = sdl_rgb(0x2B, 0x2A, 0x28);
+    SDL_Color ivory = sdl_rgb(0xF4, 0xEB, 0xDD);
+    if (contrast_ratio(preferred, fill) >= 4.5)
+        return preferred;
+    if (contrast_ratio(alternate, fill) >= 4.5)
+        return alternate;
+    return contrast_ratio(charcoal, fill) >= contrast_ratio(ivory, fill) ? charcoal : ivory;
+}
+
+static SDL_Color selected_ink(const App *app)
+{
+    SDL_Color fill = color_of(app->theme.highlight, 0xE8, 0xA0, 0xCC);
+    SDL_Color preferred = color_of(app->theme.grid_selected, 0x2B, 0x2A, 0x28);
+    SDL_Color alternate = color_of(app->theme.list_color, 0xF4, 0xEB, 0xDD);
+    return ink_on_fill(fill, preferred, alternate);
+}
+
+/* on_fill: the label sits on the highlight. Otherwise it sits on the page,
+   and a gridSelected color that fails there (charcoal on charcoal) is skipped. */
+static SDL_Color label_ink(const App *app, int selected, int on_fill)
+{
+    SDL_Color idle = color_of(app->theme.grid_color, 0xF4, 0xEB, 0xDD);
+    SDL_Color page;
+    SDL_Color marked;
+    if (!selected)
+        return idle;
+    if (on_fill)
+        return selected_ink(app);
+    page = color_of(app->theme.background, 0x2B, 0x2A, 0x28);
+    marked = color_of(app->theme.grid_selected, 0x2B, 0x2A, 0x28);
+    if (contrast_ratio(marked, page) >= 4.5)
+        return marked;
+    return idle;
+}
+
+static SDL_Color icon_ink(const App *app)
+{
+    SDL_Color background = color_of(app->theme.background, 0x2B, 0x2A, 0x28);
+    SDL_Color lavender = sdl_rgb(236, 232, 255);
+    if (app->theme.icon.set) {
+        SDL_Color ink = color_of(app->theme.icon, 0xD8, 0xBC, 0x7E);
+        if (contrast_ratio(ink, background) >= 3.0)
+            return ink;
+    }
+    return lavender;
+}
+
+static SDL_Color semantic_on(SDL_Color surface, SDL_Color on_dark, SDL_Color on_light)
+{
+    if (contrast_ratio(on_dark, surface) >= 4.5)
+        return on_dark;
+    if (contrast_ratio(on_light, surface) >= 4.5)
+        return on_light;
+    return ink_on_fill(surface, on_dark, on_light);
+}
+
+static SDL_Color row_surface(const App *app, int on_fill)
+{
+    if (on_fill)
+        return color_of(app->theme.highlight, 0xE8, 0xA0, 0xCC);
+    return color_of(app->theme.background, 0x2B, 0x2A, 0x28);
+}
+
+/* Solid selection: the fill is the pink (or theme highlight) shape, and a
+   darker bar plus an edge mark the focus without relying on hue alone. */
+static void draw_focus_fill(SDL_Renderer *renderer, SDL_Rect rect, SDL_Color fill, SDL_Color marker)
+{
+    SDL_Rect bar;
+    SDL_Rect edge;
+    int mark = rect.w >= 36 ? 4 : 3;
+    SDL_SetRenderDrawColor(renderer, fill.r, fill.g, fill.b, 255);
+    SDL_RenderFillRect(renderer, &rect);
+    if (contrast_ratio(marker, fill) < 3.0)
+        return;
+    SDL_SetRenderDrawColor(renderer, marker.r, marker.g, marker.b, 255);
+    bar = rect;
+    bar.w = mark;
+    if (bar.w > rect.w)
+        bar.w = rect.w;
+    SDL_RenderFillRect(renderer, &bar);
+    if (rect.h < 16 || rect.w <= mark + 8)
+        return;
+    edge.x = rect.x + mark;
+    edge.y = rect.y;
+    edge.w = rect.w - mark;
+    edge.h = 2;
+    SDL_RenderFillRect(renderer, &edge);
+    edge.y = rect.y + rect.h - 2;
+    SDL_RenderFillRect(renderer, &edge);
+    edge.x = rect.x + rect.w - 2;
+    edge.y = rect.y;
+    edge.w = 2;
+    edge.h = rect.h;
+    SDL_RenderFillRect(renderer, &edge);
+}
+
 static int clamp_size(int size, int fallback, int cap)
 {
     if (size < 10)
@@ -1433,6 +1565,8 @@ static void icon_path_for_item(App *app, const Item *item, int selected, char *d
         return;
     }
     if (strcmp(item->icon_stem, "folder") == 0) {
+        if (selected && theme_asset(&app->theme, "icon-folder-f.png", dst, dst_len))
+            return;
         theme_asset(&app->theme, "icon-folder.png", dst, dst_len);
         return;
     }
@@ -1569,7 +1703,7 @@ static void abbreviate(const char *label, char *dst, size_t dst_len)
     }
 }
 
-static void draw_glyph(App *app, const char *stem, const char *label, SDL_Rect box)
+static void draw_glyph(App *app, const char *stem, const char *label, SDL_Rect box, SDL_Color ink)
 {
     int cx = box.x + box.w / 2;
     int cy = box.y + box.h / 2;
@@ -1578,7 +1712,7 @@ static void draw_glyph(App *app, const char *stem, const char *label, SDL_Rect b
     int thick = side >= 48 ? 3 : 2;
     if (radius < 6)
         radius = 6;
-    SDL_SetRenderDrawColor(app->renderer, 236, 232, 255, 255);
+    SDL_SetRenderDrawColor(app->renderer, ink.r, ink.g, ink.b, ink.a);
     if (strcmp(stem, "recent") == 0) {
         ring(app->renderer, cx, cy, radius, thick, 0);
         thick_line(app->renderer, cx, cy, cx, cy - radius + thick + 2, thick);
@@ -1772,7 +1906,6 @@ static void draw_glyph(App *app, const char *stem, const char *label, SDL_Rect b
         SDL_RenderDrawRect(app->renderer, &shell);
         abbreviate(label && label[0] ? label : stem, abbrev, sizeof(abbrev));
         if (abbrev[0] && app->font_small && TTF_SizeUTF8(app->font_small, abbrev, &text_w, &text_h) == 0) {
-            SDL_Color ink = {236, 232, 255, 255};
             draw_text(app, app->font_small, abbrev, cx - text_w / 2, cy - text_h / 2, ink, shell.w - 4);
         } else {
             disc(app->renderer, cx, cy, thick + 1);
@@ -2044,14 +2177,13 @@ static void draw_onion_systems(App *app)
         if (texture)
             SDL_RenderCopy(app->renderer, texture, NULL, &dest);
         else if (item->icon_stem[0])
-            draw_glyph(app, item->icon_stem, item->label, dest);
+            draw_glyph(app, item->icon_stem, item->label, dest, icon_ink(app));
         if (!app->theme.hide_icon_labels && labels && item->label[0]) {
             int text_w = 0;
             int text_h = 0;
             int text_x = dest.x;
             TTF_Font *used = labels;
-            SDL_Color ink = selected ? color_of(app->theme.grid_selected, 255, 255, 255)
-                                     : color_of(app->theme.grid_color, 255, 255, 255);
+            SDL_Color ink = label_ink(app, selected, 0);
             if (TTF_SizeUTF8(used, item->label, &text_w, &text_h) == 0 &&
                 text_w > col_w - 8 && app->font_grid3_small) {
                 used = app->font_grid3_small;
@@ -2117,8 +2249,7 @@ static void draw_onion_home(App *app)
             int text_w = 0;
             int text_h = 0;
             int text_x = slot_x[i];
-            SDL_Color ink = selected ? color_of(app->theme.grid_selected, 255, 255, 255)
-                                     : color_of(app->theme.grid_color, 255, 255, 255);
+            SDL_Color ink = label_ink(app, selected, 0);
             if (TTF_SizeUTF8(labels, item->label, &text_w, &text_h) == 0)
                 text_x = slot_x[i] + (icon_w - text_w) / 2;
             draw_text(app, labels, item->label, text_x, 268, ink, 0);
@@ -2157,16 +2288,24 @@ static int adjuster_kind(ItemKind kind)
     return kind == KIND_BRIGHTNESS || kind == KIND_MENUSOUND || kind == KIND_SLEEP;
 }
 
-static SDL_Color badge_ink_for(const Item *item)
+static SDL_Color badge_ink_for(const Item *item, SDL_Color surface)
 {
-    if (item && adjuster_kind(item->kind))
-        return (SDL_Color){0, 255, 215, 255};
-    if (item && item->badge[0] && (strcmp(item->badge, "Connected") == 0 || strcmp(item->badge, "Enabled") == 0))
-        return (SDL_Color){46, 184, 92, 255};
-    return (SDL_Color){214, 64, 64, 255};
+    SDL_Color on_dark;
+    SDL_Color on_light;
+    if (item && adjuster_kind(item->kind)) {
+        on_dark = sdl_rgb(0, 255, 215);
+        on_light = sdl_rgb(0x0E, 0x4F, 0x4A);
+    } else if (item && item->badge[0] && (strcmp(item->badge, "Connected") == 0 || strcmp(item->badge, "Enabled") == 0)) {
+        on_dark = sdl_rgb(46, 184, 92);
+        on_light = sdl_rgb(0x0A, 0x4F, 0x22);
+    } else {
+        on_dark = sdl_rgb(255, 107, 107);
+        on_light = sdl_rgb(0x7A, 0x1C, 0x28);
+    }
+    return semantic_on(surface, on_dark, on_light);
 }
 
-static void draw_chevron(SDL_Renderer *renderer, int x, int mid_y, int dir)
+static void draw_chevron(SDL_Renderer *renderer, int x, int mid_y, int dir, SDL_Color ink)
 {
     int px[3];
     int py[3];
@@ -2175,7 +2314,7 @@ static void draw_chevron(SDL_Renderer *renderer, int x, int mid_y, int dir)
     int miny;
     int maxy;
     int i;
-    SDL_SetRenderDrawColor(renderer, 0, 255, 215, 255);
+    SDL_SetRenderDrawColor(renderer, ink.r, ink.g, ink.b, ink.a);
     if (dir < 0) {
         px[0] = x + 10;
         py[0] = mid_y - 7;
@@ -2259,7 +2398,7 @@ static void draw_onion_text_list(App *app)
             if (texture)
                 SDL_RenderCopy(app->renderer, texture, NULL, &dest);
             else
-                draw_glyph(app, item->icon_stem, item->label, dest);
+                draw_glyph(app, item->icon_stem, item->label, dest, icon_ink(app));
             text_x = dest.x + dest.w + 12;
         }
         label_w = SCREEN_W - text_x - 16;
@@ -2270,15 +2409,15 @@ static void draw_onion_text_list(App *app)
             int badge_h = 0;
             int pad = adjuster_kind(item->kind) ? 16 : 0;
             TTF_Font *badge_font = app->font ? app->font : app->font_small;
-            SDL_Color badge_ink = badge_ink_for(item);
+            SDL_Color badge_ink = badge_ink_for(item, row_surface(app, 0));
             if (badge_font && TTF_SizeUTF8(badge_font, item->badge, &badge_w, &badge_h) == 0) {
                 int badge_x = text_x + label_w - badge_w - pad;
                 int mid_y = row_y + ONION_LIST_ROW / 2;
                 if (badge_x < text_x + 40)
                     badge_x = text_x + 40;
                 if (pad) {
-                    draw_chevron(app->renderer, badge_x - 14, mid_y, -1);
-                    draw_chevron(app->renderer, badge_x + badge_w + 4, mid_y, 1);
+                    draw_chevron(app->renderer, badge_x - 14, mid_y, -1, badge_ink);
+                    draw_chevron(app->renderer, badge_x + badge_w + 4, mid_y, 1, badge_ink);
                 }
                 draw_text(app, badge_font, item->badge, badge_x, row_y + (ONION_LIST_ROW - badge_h) / 2, badge_ink, badge_w + 4);
                 if (badge_x - pad - text_x - 12 < label_w)
@@ -2399,11 +2538,8 @@ static void draw_list(App *app)
             cell.y = TOP_H + 6;
             cell.w = cell_w - 12;
             cell.h = cell_h - 12;
-            if (i == app->selected) {
-                SDL_Color bar = color_of(app->theme.highlight, 122, 78, 214);
-                SDL_SetRenderDrawColor(app->renderer, bar.r, bar.g, bar.b, 255);
-                SDL_RenderFillRect(app->renderer, &cell);
-            }
+            if (i == app->selected)
+                draw_focus_fill(app->renderer, cell, color_of(app->theme.highlight, 0xE8, 0xA0, 0xCC), selected_ink(app));
             top = cell.y + (cell.h - block_h) / 2;
             dest.w = 96;
             dest.h = 96;
@@ -2414,12 +2550,13 @@ static void draw_list(App *app)
             if (texture)
                 SDL_RenderCopy(app->renderer, texture, NULL, &dest);
             else if (item->icon_stem[0])
-                draw_glyph(app, item->icon_stem, item->label, dest);
+                draw_glyph(app, item->icon_stem, item->label, dest,
+                           i == app->selected ? selected_ink(app) : icon_ink(app));
             if (!app->theme.hide_icon_labels) {
                 int text_w = 0;
                 int text_h = 0;
                 int text_x = cell.x + 8;
-                SDL_Color ink = i == app->selected ? (SDL_Color){255, 255, 255, 255} : color_of(app->theme.grid_color, 255, 255, 255);
+                SDL_Color ink = label_ink(app, i == app->selected, i == app->selected);
                 if (app->font_small && TTF_SizeUTF8(app->font_small, item->label, &text_w, &text_h) == 0) {
                     text_x = cell.x + (cell.w - text_w) / 2;
                     if (text_x < cell.x + 4)
@@ -2446,11 +2583,8 @@ static void draw_list(App *app)
             cell.y = TOP_H + row * cell_h + 6;
             cell.w = cell_w - 20;
             cell.h = cell_h - 12;
-            if (index == app->selected) {
-                SDL_Color bar = color_of(app->theme.highlight, 122, 78, 214);
-                SDL_SetRenderDrawColor(app->renderer, bar.r, bar.g, bar.b, 255);
-                SDL_RenderFillRect(app->renderer, &cell);
-            }
+            if (index == app->selected)
+                draw_focus_fill(app->renderer, cell, color_of(app->theme.highlight, 0xE8, 0xA0, 0xCC), selected_ink(app));
             icon_path_for_item(app, item, index == app->selected, icon, sizeof(icon));
             texture = cached_texture(app, icon);
             {
@@ -2462,11 +2596,12 @@ static void draw_list(App *app)
                 if (texture)
                     SDL_RenderCopy(app->renderer, texture, NULL, &dest);
                 else if (item->icon_stem[0])
-                    draw_glyph(app, item->icon_stem, item->label, dest);
+                    draw_glyph(app, item->icon_stem, item->label, dest,
+                               index == app->selected ? selected_ink(app) : icon_ink(app));
             }
             if (!app->theme.hide_icon_labels)
                 draw_text(app, app->font_small, item->label, cell.x + 8, cell.y + cell.h - 28,
-                          index == app->selected ? (SDL_Color){255, 255, 255, 255} : color_of(app->theme.grid_color, 255, 255, 255),
+                          label_ink(app, index == app->selected, index == app->selected),
                           cell.w - 16);
         }
     } else {
@@ -2479,6 +2614,7 @@ static void draw_list(App *app)
             char row_bg[576];
             SDL_Texture *texture;
             int text_x;
+            int solid = 0;
             if (index >= app->item_count)
                 break;
             item = &app->items[index];
@@ -2492,9 +2628,8 @@ static void draw_list(App *app)
                 if (texture)
                     SDL_RenderCopy(app->renderer, texture, NULL, &row);
             } else if (index == app->selected) {
-                SDL_Color bar = color_of(app->theme.highlight, 122, 78, 214);
-                SDL_SetRenderDrawColor(app->renderer, bar.r, bar.g, bar.b, 255);
-                SDL_RenderFillRect(app->renderer, &row);
+                solid = 1;
+                draw_focus_fill(app->renderer, row, color_of(app->theme.highlight, 0xE8, 0xA0, 0xCC), selected_ink(app));
             }
             icon_path_for_item(app, item, index == app->selected, icon, sizeof(icon));
             texture = cached_texture(app, icon);
@@ -2509,27 +2644,31 @@ static void draw_list(App *app)
                     SDL_RenderCopy(app->renderer, texture, NULL, &dest);
                     text_x = dest.x + dest.w + 12;
                 } else if (item->icon_stem[0]) {
-                    draw_glyph(app, item->icon_stem, item->label, dest);
+                    draw_glyph(app, item->icon_stem, item->label, dest, solid ? selected_ink(app) : icon_ink(app));
                     text_x = dest.x + dest.w + 12;
                 }
             }
             {
                 int label_w = row.x + row.w - text_x - 8;
-                SDL_Color ink = index == app->selected && !theme_asset(&app->theme, "bg-game-item-f.png", row_bg, sizeof(row_bg))
-                                    ? (SDL_Color){255, 255, 255, 255}
-                                    : text;
+                /* Image rows keep the previous white-on-skin rule. A solid fill uses the contrasting ink. */
+                SDL_Color ink = text;
+                SDL_Color badge_surface = row_surface(app, solid);
+                if (index == app->selected && solid)
+                    ink = selected_ink(app);
+                else if (index == app->selected && !theme_asset(&app->theme, "bg-game-item-f.png", row_bg, sizeof(row_bg)))
+                    ink = sdl_rgb(255, 255, 255);
                 if (item->badge[0]) {
                     int badge_w = 0;
                     int badge_h = 0;
                     int pad = adjuster_kind(item->kind) ? 16 : 0;
                     TTF_Font *badge_font = app->font_small ? app->font_small : app->font;
-                    SDL_Color badge_ink = badge_ink_for(item);
+                    SDL_Color badge_ink = badge_ink_for(item, badge_surface);
                     if (badge_font && TTF_SizeUTF8(badge_font, item->badge, &badge_w, &badge_h) == 0) {
                         int badge_x = row.x + row.w - badge_w - 10 - pad;
                         int mid_y = row.y + row.h / 2;
                         if (pad) {
-                            draw_chevron(app->renderer, badge_x - 14, mid_y, -1);
-                            draw_chevron(app->renderer, badge_x + badge_w + 4, mid_y, 1);
+                            draw_chevron(app->renderer, badge_x - 14, mid_y, -1, badge_ink);
+                            draw_chevron(app->renderer, badge_x + badge_w + 4, mid_y, 1, badge_ink);
                         }
                         draw_text(app, badge_font, item->badge, badge_x, row.y + (row.h - badge_h) / 2, badge_ink, badge_w + 4);
                         if (badge_x - pad - text_x - 12 < label_w)
@@ -2786,27 +2925,23 @@ static void draw_keypad(App *app)
             cell.y = 96 + row * 36;
             cell.w = 52;
             cell.h = 32;
-            if (row == app->keypad_y && col == app->keypad_x) {
-                SDL_Color bar = color_of(app->theme.highlight, 122, 78, 214);
-                SDL_SetRenderDrawColor(app->renderer, bar.r, bar.g, bar.b, 255);
-                SDL_RenderFillRect(app->renderer, &cell);
-            }
+            if (row == app->keypad_y && col == app->keypad_x)
+                draw_focus_fill(app->renderer, cell, color_of(app->theme.highlight, 0xE8, 0xA0, 0xCC), selected_ink(app));
             draw_text(app, app->font_small ? app->font_small : app->font, letter, cell.x + 16, cell.y + 6,
-                      (SDL_Color){255, 255, 255, 255}, 40);
+                      (row == app->keypad_y && col == app->keypad_x) ? selected_ink(app) : ink, 40);
         }
     }
     for (row = 0; row < 3; row++) {
+        int picked = app->keypad_y == 7 && app->keypad_x == row;
         SDL_Rect cell;
         cell.x = 16 + row * 200;
         cell.y = 96 + 7 * 36;
         cell.w = 180;
         cell.h = 32;
-        if (app->keypad_y == 7 && app->keypad_x == row) {
-            SDL_Color bar = color_of(app->theme.highlight, 122, 78, 214);
-            SDL_SetRenderDrawColor(app->renderer, bar.r, bar.g, bar.b, 255);
-            SDL_RenderFillRect(app->renderer, &cell);
-        }
-        draw_text(app, app->font_small ? app->font_small : app->font, actions[row], cell.x + 12, cell.y + 6, ink, 160);
+        if (picked)
+            draw_focus_fill(app->renderer, cell, color_of(app->theme.highlight, 0xE8, 0xA0, 0xCC), selected_ink(app));
+        draw_text(app, app->font_small ? app->font_small : app->font, actions[row], cell.x + 12, cell.y + 6,
+                  picked ? selected_ink(app) : ink, 160);
     }
     draw_text(app, app->font_small, "A Type    B Back", 16, SCREEN_H - 26, hint, 460);
 }
@@ -3259,9 +3394,12 @@ static void draw_wait(App *app, const char *title, int elapsed_ms, int budget_ms
     char clock[64];
     float fraction;
     int left;
-    SDL_Color title_ink = color_of(app->theme.title_color, 255, 255, 255);
-    SDL_Color ink = color_of(app->theme.list_color, 255, 255, 255);
-    SDL_Color bar = color_of(app->theme.highlight, 122, 78, 214);
+    SDL_Color title_ink = color_of(app->theme.title_color, 0xF4, 0xEB, 0xDD);
+    SDL_Color ink = color_of(app->theme.list_color, 0xF4, 0xEB, 0xDD);
+    SDL_Color bar = color_of(app->theme.highlight, 0xE8, 0xA0, 0xCC);
+    SDL_Color page = color_of(app->theme.background, 0x2B, 0x2A, 0x28);
+    SDL_Color stroke = color_of(app->theme.hint_color, 0xD8, 0xBC, 0x7E);
+    SDL_Rect border;
     draw_background(app);
     draw_text(app, app->font, title, 24, 150, title_ink, 580);
     fraction = budget_ms > 0 ? (float)elapsed_ms / (float)budget_ms : 1.f;
@@ -3276,14 +3414,29 @@ static void draw_wait(App *app, const char *title, int elapsed_ms, int budget_ms
     track.y = 236;
     track.w = 592;
     track.h = 18;
-    SDL_SetRenderDrawColor(app->renderer, 40, 44, 58, 255);
-    SDL_RenderFillRect(app->renderer, &track);
-    fill = track;
-    fill.w = (int)((float)track.w * fraction);
+    /* Outline the track in the secondary color and leave a gap before the fill.
+       A single gray cannot clear 3:1 against both charcoal and the pink fill. */
+    if (contrast_ratio(stroke, page) < 3.0)
+        stroke = color_of(app->theme.title_color, 0xF4, 0xEB, 0xDD);
+    SDL_SetRenderDrawColor(app->renderer, stroke.r, stroke.g, stroke.b, 255);
+    border = track;
+    SDL_RenderDrawRect(app->renderer, &border);
+    border.x += 1;
+    border.y += 1;
+    border.w -= 2;
+    border.h -= 2;
+    if (border.w > 0 && border.h > 0)
+        SDL_RenderDrawRect(app->renderer, &border);
+    fill.x = track.x + 3;
+    fill.y = track.y + 3;
+    fill.h = track.h - 6;
+    fill.w = (int)((float)(track.w - 6) * fraction);
     if (fill.w < 2 && elapsed_ms > 0)
         fill.w = 2;
-    SDL_SetRenderDrawColor(app->renderer, bar.r, bar.g, bar.b, 255);
-    SDL_RenderFillRect(app->renderer, &fill);
+    if (fill.h > 0 && fill.w > 0) {
+        SDL_SetRenderDrawColor(app->renderer, bar.r, bar.g, bar.b, 255);
+        SDL_RenderFillRect(app->renderer, &fill);
+    }
     if (body && body[0])
         draw_lines(app, body, 24, 270, ink, 6);
     SDL_RenderPresent(app->renderer);
@@ -3377,7 +3530,9 @@ static int run_progress(App *app, char *const argv[], char *dst, size_t dst_len,
 
 static void wait_dismiss(App *app, const char *title, const char *body, int ok)
 {
-    SDL_Color title_ink = ok ? (SDL_Color){46, 184, 92, 255} : (SDL_Color){214, 64, 64, 255};
+    SDL_Color page = color_of(app->theme.background, 0x2B, 0x2A, 0x28);
+    SDL_Color title_ink = ok ? semantic_on(page, sdl_rgb(46, 184, 92), sdl_rgb(0x0A, 0x4F, 0x22))
+                             : semantic_on(page, sdl_rgb(255, 107, 107), sdl_rgb(0x7A, 0x1C, 0x28));
     SDL_Color ink = color_of(app->theme.list_color, 255, 255, 255);
     SDL_Color hint = color_of(app->theme.hint_color, 220, 224, 230);
     for (;;) {

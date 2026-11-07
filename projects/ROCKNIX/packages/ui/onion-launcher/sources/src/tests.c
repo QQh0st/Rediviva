@@ -5,6 +5,7 @@
 #include "theme.h"
 #include "util.h"
 
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -103,6 +104,8 @@ static void test_json_and_theme(const char *dir)
     expect(theme.page_color.r == 1 && theme.page_color.g == 2 && theme.page_color.b == 3, "page color");
     expect(theme.highlight.r == 122 && theme.highlight.g == 78 && theme.highlight.b == 214, "highlight");
     expect(theme.background.r == 18 && theme.background.g == 20 && theme.background.b == 32, "background");
+    expect(theme.grid_selected.r == 255 && theme.grid_selected.g == 255 && theme.grid_selected.b == 0, "custom gridSelected kept");
+    expect(theme.icon.set == 0, "omitted icon color stays unset");
     expect(strstr(theme.list_font, "Open.ttf") != NULL, "list font from theme fonts/");
     expect(theme_parse_color("#FFFFFF", &color) == 0 && color.r == 255, "full color");
     expect(theme_asset(&theme, "nope.png", asset, sizeof(asset)) == 0, "missing asset");
@@ -497,6 +500,115 @@ static void test_font_resolution(const char *root)
     expect(theme.list.bold == 1, "list bold preserved");
 }
 
+static double test_lin(unsigned char channel)
+{
+    double value = channel / 255.0;
+    if (value <= 0.04045)
+        return value / 12.92;
+    return pow((value + 0.055) / 1.055, 2.4);
+}
+
+static int contrast_centi(unsigned char r1, unsigned char g1, unsigned char b1,
+                          unsigned char r2, unsigned char g2, unsigned char b2)
+{
+    double left = 0.2126 * test_lin(r1) + 0.7152 * test_lin(g1) + 0.0722 * test_lin(b1);
+    double right = 0.2126 * test_lin(r2) + 0.7152 * test_lin(g2) + 0.0722 * test_lin(b2);
+    double hi = left > right ? left : right;
+    double lo = left > right ? right : left;
+    return (int)(((hi + 0.05) / (lo + 0.05)) * 100.0 + 0.5);
+}
+
+static int font_has_table(const char *path, const char tag[4])
+{
+    FILE *file;
+    unsigned char header[12];
+    unsigned char rec[16];
+    unsigned tables;
+    unsigned i;
+    file = fopen(path, "rb");
+    if (!file)
+        return -1;
+    if (fread(header, 1, 12, file) != 12) {
+        fclose(file);
+        return -1;
+    }
+    tables = ((unsigned)header[4] << 8) | header[5];
+    for (i = 0; i < tables; i++) {
+        if (fread(rec, 1, 16, file) != 16) {
+            fclose(file);
+            return -1;
+        }
+        if (memcmp(rec, tag, 4) == 0) {
+            fclose(file);
+            return 1;
+        }
+    }
+    fclose(file);
+    return 0;
+}
+
+static void test_default_palette(void)
+{
+    const char *dir = NULL;
+    Theme theme;
+    char ofl[256];
+    char face[256];
+    char *text;
+    const char *font_root;
+    static const char *faces[] = {"Roboto-Regular.ttf", "Roboto-Medium.ttf", "Roboto-Bold.ttf"};
+    int i;
+    if (file_exists("themes/default/theme.json"))
+        dir = "themes/default";
+    else if (file_exists("sources/themes/default/theme.json"))
+        dir = "sources/themes/default";
+    expect(dir != NULL, "shipped Default theme.json is reachable");
+    if (!dir)
+        return;
+    setenv("ONION_SHARE", dir[0] == 't' ? "." : "sources", 1);
+    expect(theme_load(&theme, dir) == 0, "Default theme loads");
+    expect(strcmp(theme.name, "Default") == 0, "Default name");
+    expect(theme.background.r == 0x2B && theme.background.g == 0x2A && theme.background.b == 0x28, "charcoal background");
+    expect(theme.highlight.r == 0xE8 && theme.highlight.g == 0xA0 && theme.highlight.b == 0xCC, "orchid highlight");
+    expect(theme.list_color.r == 0xF4 && theme.list_color.g == 0xEB && theme.list_color.b == 0xDD, "ivory list");
+    expect(theme.title_color.r == 0xF4 && theme.title_color.g == 0xEB && theme.title_color.b == 0xDD, "ivory title");
+    expect(theme.hint_color.r == 0xD8 && theme.hint_color.g == 0xBC && theme.hint_color.b == 0x7E, "gold hint");
+    expect(theme.page_color.r == 0xD8 && theme.battery_color.r == 0xD8 && theme.grid_color.r == 0xF4, "page battery grid");
+    expect(theme.grid_selected.r == 0x2B && theme.grid_selected.g == 0x2A && theme.grid_selected.b == 0x28, "charcoal on fill");
+    expect(theme.icon.set == 1 && theme.icon.r == 0xD8 && theme.icon.g == 0xBC && theme.icon.b == 0x7E, "gold icons");
+    expect(theme.list.bold == 0 && theme.title.bold == 0, "Default does not faux-bold Roboto");
+    expect(strstr(theme.list.name, "Roboto-Regular.ttf") != NULL, "list face is Roboto Regular");
+    expect(strstr(theme.title.name, "Roboto-Medium.ttf") != NULL, "title face is Roboto Medium");
+    expect(strstr(theme.battery.name, "Roboto-Medium.ttf") != NULL, "battery face is Roboto Medium");
+    expect(strstr(theme.list.file, "Roboto-Regular.ttf") != NULL, "Roboto Regular resolved");
+    expect(contrast_centi(0xF4, 0xEB, 0xDD, 0x2B, 0x2A, 0x28) == 1214, "ivory/charcoal 12.14");
+    expect(contrast_centi(0xE8, 0xA0, 0xCC, 0x2B, 0x2A, 0x28) == 705, "pink/charcoal 7.05");
+    expect(contrast_centi(0xD8, 0xBC, 0x7E, 0x2B, 0x2A, 0x28) == 779, "gold/charcoal 7.79");
+    expect(contrast_centi(0xF4, 0xEB, 0xDD, 0xE8, 0xA0, 0xCC) < 450, "ivory on pink fails");
+    expect(contrast_centi(0x2B, 0x2A, 0x28, 0xE8, 0xA0, 0xCC) >= 450, "charcoal on pink passes");
+    expect(contrast_centi(255, 107, 107, 0x2B, 0x2A, 0x28) >= 450, "error red on charcoal");
+    expect(contrast_centi(0x7A, 0x1C, 0x28, 0xE8, 0xA0, 0xCC) >= 450, "error red on pink");
+    expect(contrast_centi(46, 184, 92, 0x2B, 0x2A, 0x28) >= 450, "ok green on charcoal");
+    expect(contrast_centi(0x0A, 0x4F, 0x22, 0xE8, 0xA0, 0xCC) >= 450, "ok green on pink");
+    expect(contrast_centi(0, 255, 215, 0x2B, 0x2A, 0x28) >= 450, "adjuster cyan on charcoal");
+    expect(contrast_centi(0x0E, 0x4F, 0x4A, 0xE8, 0xA0, 0xCC) >= 450, "adjuster teal on pink");
+    font_root = dir[0] == 't' ? "fonts" : "sources/fonts";
+    for (i = 0; i < 3; i++) {
+        snprintf(face, sizeof(face), "%s/%s", font_root, faces[i]);
+        expect(file_exists(face), "Roboto static file shipped");
+        expect(font_has_table(face, "fvar") == 0, "Roboto file is not a variable font");
+        expect(font_has_table(face, "glyf") == 1, "Roboto file has TrueType outlines");
+    }
+    snprintf(ofl, sizeof(ofl), "%s/Roboto-OFL.txt", font_root);
+    text = read_file(ofl, NULL);
+    expect(text && strncmp(text, "Copyright 2011 The Roboto Project Authors", 40) == 0, "Roboto OFL copyright");
+    expect(text && strstr(text, "SIL OPEN FONT LICENSE Version 1.1") != NULL, "Roboto OFL 1.1");
+    free(text);
+    snprintf(face, sizeof(face), "%s/Exo2-Bold.ttf", font_root);
+    expect(file_exists(face), "Exo 2 still shipped");
+    snprintf(face, sizeof(face), "%s/OFL.txt", font_root);
+    expect(file_exists(face), "Exo 2 OFL still shipped");
+}
+
 int main(void)
 {
     char root[] = "/tmp/onion-launcher-test-XXXXXX";
@@ -511,6 +623,7 @@ int main(void)
     test_catalog_and_lists(root);
     test_services();
     test_font_resolution(root);
+    test_default_palette();
     if (failures) {
         fprintf(stderr, "%d failure(s)\n", failures);
         return 1;

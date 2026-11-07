@@ -40,23 +40,24 @@ Also scanned: `games-internal/roms/themes/`, `/storage/roms/themes/`,
   "name": "My Theme",
   "author": "you",
   "colors": {
-    "background": "#12141C",
-    "highlight": "#7A4ED6",
-    "list": "#FFFFFF",
-    "title": "#FFFFFF",
-    "hint": "#D7DCE4",
-    "page": "#FFFFFF",
-    "total": "#B4BAC4",
-    "battery": "#FFFFFF",
-    "grid": "#FFFFFF",
-    "gridSelected": "#FFFFFF"
+    "background": "#2B2A28",
+    "highlight": "#E8A0CC",
+    "list": "#F4EBDD",
+    "title": "#F4EBDD",
+    "hint": "#D8BC7E",
+    "page": "#D8BC7E",
+    "total": "#D8BC7E",
+    "battery": "#D8BC7E",
+    "grid": "#F4EBDD",
+    "gridSelected": "#2B2A28",
+    "icon": "#D8BC7E"
   },
   "fonts": {
-    "title": { "file": "Exo2-Bold.ttf", "size": 28, "bold": false, "outline": 0 },
-    "list":  { "file": "Exo2-Bold.ttf", "size": 24, "bold": true,  "outline": 0 },
-    "hint":  { "file": "Exo2-Bold.ttf", "size": 16 },
-    "battery": { "file": "Exo2-Bold.ttf", "size": 14 },
-    "grid": { "file": "Exo2-Bold.ttf", "size": 22 }
+    "title": { "file": "Roboto-Medium.ttf", "size": 28, "bold": false, "outline": 0 },
+    "list":  { "file": "Roboto-Regular.ttf", "size": 24, "bold": false, "outline": 0 },
+    "hint":  { "file": "Roboto-Regular.ttf", "size": 16 },
+    "battery": { "file": "Roboto-Medium.ttf", "size": 14 },
+    "grid": { "file": "Roboto-Regular.ttf", "size": 22 }
   },
   "battery": { "visible": true, "align": "center" },
   "layout": {
@@ -87,12 +88,25 @@ Also scanned: `games-internal/roms/themes/`, `/storage/roms/themes/`,
 - Resolution order: `<theme>/fonts/<file>` → `<theme>/<file>` →
   `/usr/share/onion-launcher/fonts/<file>` → ROCKNIX system fonts (Noto CJK,
   Liberation) → bundled `Exo2-Bold.ttf`.
-- `bold: true` calls `TTF_SetFontStyle(..., TTF_STYLE_BOLD)` (matches real Onion LIST).
+- `bold: true` calls `TTF_SetFontStyle(..., TTF_STYLE_BOLD)`. A theme that omits
+  the flag still defaults that list role to bold. Default itself sets
+  `bold: false` because the Roboto files are already the right weight.
 - `outline: N` (N>0) calls `TTF_SetFontOutline`. Default **0** (off).
 - Optional `shadow: { "dx", "dy", "color", "alpha" }` — alpha 0 disables.
 
+`colors.gridSelected` is the label drawn on a solid highlight fill. Default uses
+charcoal there so the text is not light-on-pink. `colors.icon` tints the drawn
+fallback glyphs. Omit `icon` and those glyphs stay the previous lavender.
+
+A solid highlight (no row image) is a filled shape plus a left bar and an edge
+in the label color. That mark is how focus stays visible without relying on
+hue alone. Themes that ship their own row art keep that art; the launcher does
+not paint the bar over it.
+
 Ship only the faces you need under `fonts/`. CJK coverage comes from the image
 (`PKG_FONTS="corefonts noto-sans-cjk"`), not from the launcher package.
+The installed Roboto files are static TrueType (Regular, Medium, Bold). The
+SDL2_ttf in this image cannot select a variable-font axis.
 
 ### Icons
 
@@ -122,6 +136,14 @@ to **Default** (`…/themes/default`).
 
 ## Bundled Default theme
 
-Installed at `/usr/share/onion-launcher/themes/default/`. The package ships
-`Exo2-Bold.ttf` + `OFL.txt` under `/usr/share/onion-launcher/fonts/`.
-There is no Dusk theme.
+Installed at `/usr/share/onion-launcher/themes/default/`. Menu screens clear
+to `colors.background`. Default does not draw text over a picture.
+
+The package installs these files under `/usr/share/onion-launcher/fonts/`:
+
+- `Roboto-Regular.ttf`, `Roboto-Medium.ttf`, `Roboto-Bold.ttf`, `Roboto-OFL.txt`
+- `Exo2-Bold.ttf`, `OFL.txt` (Exo 2, still the fallback face)
+
+There is no Dusk theme. A saved `current-theme` path that still points at
+Builtin or Dusk falls back to Default. Other theme folders and the saved
+preference are left as they are.

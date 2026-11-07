@@ -150,7 +150,7 @@ Recents, Favorites, Settings, and a console's game list use that same header whe
 
 Two details that change how a theme looks here:
 
-- Title, list, hint, battery, and grid each use the face named in `theme.json` (`fonts.<role>.file`). List defaults to bold. Fonts resolve from the theme `fonts/` folder, then the bundled Exo 2 Bold, then ROCKNIX system fonts (Liberation / Noto CJK). Absolute Miyoo paths are not used.
+- Title, list, hint, battery, and grid each use the face named in `theme.json` (`fonts.<role>.file`). A theme that omits the bold flag still gets a bold list. Default names Roboto Regular for list, hint, and grid, and Roboto Medium for the title and battery, with bold left off. Fonts resolve from the theme `fonts/` folder, then `/usr/share/onion-launcher/fonts/` (Roboto and Exo 2 Bold), then ROCKNIX system fonts (Liberation / Noto CJK). Absolute Miyoo paths are not used.
 
 ## 4. Back up saves
 

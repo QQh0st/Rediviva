@@ -24,7 +24,7 @@ check: onion-launcher-tests
 	./onion-launcher-tests
 
 onion-launcher-tests: src/tests.c $(CORE_SRC)
-	$(CC) $(CFLAGS) -o $@ src/tests.c $(CORE_SRC)
+	$(CC) $(CFLAGS) -o $@ src/tests.c $(CORE_SRC) -lm
 
 demo: onion-launcher
 	python3 tests/make_demo.py demo
@@ -38,8 +38,11 @@ install: onion-launcher
 	install -d $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default
 	install -d $(DESTDIR)$(PREFIX)/share/onion-launcher/fonts
 	cp -a themes/default/. $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/
-	# Ship only Exo2-Bold.ttf + OFL.txt (plus optional README).
-	install -m 0644 fonts/Exo2-Bold.ttf fonts/OFL.txt $(DESTDIR)$(PREFIX)/share/onion-launcher/fonts/
+	# Exo 2 stays for themes that name it. Roboto static faces are the Default UI.
+	install -m 0644 fonts/Exo2-Bold.ttf fonts/OFL.txt \
+		fonts/Roboto-Regular.ttf fonts/Roboto-Medium.ttf fonts/Roboto-Bold.ttf \
+		fonts/Roboto-OFL.txt \
+		$(DESTDIR)$(PREFIX)/share/onion-launcher/fonts/
 	test ! -f fonts/README.txt || install -m 0644 fonts/README.txt $(DESTDIR)$(PREFIX)/share/onion-launcher/fonts/
 	install -d $(DESTDIR)/usr/lib/autostart/daemons
 	install -m 0755 daemons/008-simplehttp $(DESTDIR)/usr/lib/autostart/daemons/008-simplehttp

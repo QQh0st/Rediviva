@@ -72,6 +72,7 @@ typedef struct Theme {
     ThemeColor grid_selected;
     ThemeColor highlight;
     ThemeColor background;
+    ThemeColor icon; /* optional; unset keeps the historical glyph color */
 
     /* Compatibility aliases used widely in ui.c (point at role paths/sizes/colors). */
     char title_font[512];
