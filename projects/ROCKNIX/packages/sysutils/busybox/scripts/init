@@ -459,7 +459,8 @@ set_consolefont() {
       setfont -C /dev/console spleen-5x8.psfu
     elif [ "${hres}" -gt "480" ] && [ "${hres}" -le "720" ]
     then
-      setfont -C /dev/console spleen-6x12.psfu
+      # H700 panels are 640 wide. Wider consoles, including HDMI, stay on spleen.
+      setfont -C /dev/console rediviva-roboto.psfu
     elif [ "${hres}" -gt "720" ] && [ "${hres}" -lt "1080" ]
     then
       setfont -C /dev/console spleen-8x16.psfu
