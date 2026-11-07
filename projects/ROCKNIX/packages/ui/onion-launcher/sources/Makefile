@@ -42,9 +42,21 @@ install: onion-launcher
 	test -f themes/default/icons/icon-shutdown-n.png
 	test -f themes/default/icons/icon-shutdown-f.png
 	test -f themes/default/CC0-1.0.txt
-	test ! -e themes/default/backgrounds
-	test ! -e themes/default/fonts
+	# Default ships no menu art and no theme-private fonts. Docker image
+	# builds copy the working tree, so a local backgrounds or fonts
+	# directory must not fail install and must not be packaged.
 	cp -a themes/default/. $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/
+	rm -rf $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/backgrounds \
+		$(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/fonts
+	@for extra in backgrounds fonts; do \
+	  dir=themes/default/$$extra; \
+	  if [ -e "$$dir" ]; then \
+	    echo "Left $$dir out of the image" >&2; \
+	    find "$$dir" -type f >&2 || true; \
+	  fi; \
+	done
+	test ! -e $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/backgrounds
+	test ! -e $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/fonts
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/icon-wifi-n.png
 	# Exo 2 stays for themes that name it. Roboto static faces are the Default UI.
 	install -m 0644 fonts/Exo2-Bold.ttf fonts/OFL.txt \
