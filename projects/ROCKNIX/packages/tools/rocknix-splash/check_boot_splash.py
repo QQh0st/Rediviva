@@ -12,7 +12,7 @@ import sys
 import tempfile
 from pathlib import Path
 
-from PIL import Image
+from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parent
 TARBALL_SHA = "aac2f213a4f2edd6cf3f633cb17fa42d4753b7f2498dd6495e117b986e34a3e9"
@@ -244,6 +244,9 @@ def check_font(preview_dir, splash):
                             (8 + col * width + gx, origin_y + row * height + gy),
                             IVORY,
                         )
+    draw = ImageDraw.Draw(composed)
+    draw.rectangle((0, 0, WIDTH, 22), fill=(0x40, 0x3E, 0x3A))
+    draw.text((6, 4), "SIMULATED status glyphs, not the Linux console", fill=IVORY)
     composed.save(preview_dir / "rediviva-boot-preview-640x480.png")
     print(f"psf {width}x{height} glyphs={length} ofl={len(ofl)} bytes")
 
@@ -276,6 +279,8 @@ def main():
     preview = Path(os.environ.get("SPLASH_PREVIEW_DIR", "/opt/cursor/artifacts"))
     preview.mkdir(parents=True, exist_ok=True)
     check_scope()
+    from check_boot_console import main as check_console
+    check_console()
     with tempfile.TemporaryDirectory(prefix="splash-check-") as tmp:
         data = render_splash(Path(tmp))
         splash = check_framebuffer(data, preview)

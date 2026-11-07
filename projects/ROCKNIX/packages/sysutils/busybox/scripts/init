@@ -487,13 +487,46 @@ hdmi_con() {
 load_splash() {
   /usr/bin/rocknix-splash
 
-  echo -en "\033[1000H\033[2K$(cat /sysroot/etc/issue)\n\n" >/dev/console
-  if [ -f "/storage/.configured" ]
-  then
-    echo -ne "\033[1000H\033[2K==> Loading, please wait..." >/dev/console
+  # Linux 7.2 drivers/tty/vt/vt.c. These are not 24-bit SGR sequences.
+  # OSC P rewrites one slot of the 16-color palette fbcon actually paints.
+  # Color 0 is the default cell background (default_color's low nibble).
+  # Color 7 is the default foreground. Charcoal #2B2A28, ivory #F4EBDD.
+  echo -en "\033]P02B2A28\033]P7F4EBDD" >/dev/console
+
+  # DECSTBM (CSI r) limits lf() scrolling to vc_top..vc_bottom. A short
+  # region does not take the ypan path, so rows above it, including the
+  # wordmark, stay put while later first-boot lines scroll inside the band.
+  # The kernel ignores a region shorter than 2 rows.
+  rows=""
+  if [ -n "${BOOT_CONSOLE_ROWS}" ]; then
+    rows="${BOOT_CONSOLE_ROWS}"
   else
-    echo -ne "\033[1000H\033[2K==> Initializing, please wait..." >/dev/console
+    rows="$(stty size </dev/console 2>/dev/null | awk '{print $1}')"
   fi
+
+  issue="$(cat /sysroot/etc/issue)"
+  if [ -f "/storage/.configured" ]; then
+    status="==> Loading, please wait..."
+  else
+    status="==> Initializing, please wait..."
+  fi
+
+  if [ -n "${rows}" ] && [ "${rows}" -ge 6 ] 2>/dev/null; then
+    band=$((rows / 5))
+    [ "${band}" -gt 8 ] && band=8
+    [ "${band}" -lt 4 ] && band=4
+    [ "${band}" -ge "${rows}" ] && band=$((rows - 2))
+    [ "${band}" -lt 2 ] && band=2
+    top=$((rows - band + 1))
+    echo -en "\033[${top};${rows}r\033[${top};1H" >/dev/console
+  else
+    # No row count: park on the last line and step up. This draw does not
+    # scroll. Later newlines can still scroll the whole screen.
+    echo -en "\033[1000H\033[2A" >/dev/console
+  fi
+  echo -n "${issue}" >/dev/console
+  echo >/dev/console
+  echo -n "${status}" >/dev/console
 }
 
 do_reboot() {
