@@ -62,6 +62,9 @@ install: onion-launcher
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/megaduck.png
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/ic-game-n.png
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/ic-game-f.png
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/CC-BY-4.0.txt
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/LICENSE-SYSTEM-ART.txt
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/CC0-1.0.txt
 	test ! -e $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/background.png
 	test ! -e $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/background.png
 	# Exo 2 stays for themes that name it. Roboto static faces are the Default UI.
@@ -73,7 +76,10 @@ install: onion-launcher
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/fonts/Roboto-Medium.ttf
 	test ! -f fonts/README.txt || install -m 0644 fonts/README.txt $(DESTDIR)$(PREFIX)/share/onion-launcher/fonts/
 	install -m 0644 branding/rediviva-art-deco.jpg branding/PROVENANCE.txt \
+		branding/CC-BY-4.0.txt \
 		$(DESTDIR)$(PREFIX)/share/onion-launcher/branding/
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/branding/CC-BY-4.0.txt
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/branding/PROVENANCE.txt
 	install -d $(DESTDIR)/usr/lib/autostart/daemons
 	install -m 0755 daemons/008-simplehttp $(DESTDIR)/usr/lib/autostart/daemons/008-simplehttp
 

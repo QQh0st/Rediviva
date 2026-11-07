@@ -1,5 +1,8 @@
 # Rediviva
 ![Art Deco bitterroot](projects/ROCKNIX/packages/ui/onion-launcher/sources/branding/rediviva-art-deco.jpg)
+
+Rediviva Art Deco bitterroot — Rediviva project (https://github.com/QQh0st/Rocknix), CC BY 4.0. Generated with Grok Imagine as trained algorithmic media, not drawn by hand. Legal text and provenance: `projects/ROCKNIX/packages/ui/onion-launcher/sources/branding/CC-BY-4.0.txt` and `PROVENANCE.txt`.
+
 Rediviva is a custom Linux firmware for Allwinner H700 handhelds with a 4:3 640×480 display. It is the system image, not only a launcher.
 
 The tree is a fork of [ROCKNIX](https://github.com/ROCKNIX/distribution). The interface takes its layout and navigation from [OnionOS](https://github.com/OnionUI/Onion), and the system underneath includes changes made for this H700 hardware. The handheld this work is confirmed on is the Anbernic RG35XX Pro. The tree still builds the other 640×480 H700 models ROCKNIX lists, but this README does not claim those have been tested, and it does not call this a release.

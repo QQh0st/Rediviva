@@ -156,11 +156,17 @@ There is still no `backgrounds/` directory. The home `-f` picture is the
 orchid tile; the screen does not paint a second selection fill behind it.
 System captions are drawn under the picture.
 
-That system and home artwork is AI-generated. Its license is not chosen
-yet, and it is not covered by the settings-icon CC0 dedication. The review
-draft, high-resolution extracts, and that statement are in
-`packs/Rediviva-system-art/`. Contact sheets and reference photos are not
-in the repository.
+That system and home artwork is AI-generated, then cropped and resized.
+It was not drawn by hand. Daniel licensed it under CC BY 4.0:
+Rediviva system and home-screen artwork — Rediviva project (https://github.com/QQh0st/Rocknix), CC BY 4.0.
+The legal text installed with Default is `CC-BY-4.0.txt`. The file list is
+`LICENSE-SYSTEM-ART.txt`. That license does not cover the settings icons,
+which stay CC0, and it does not license hardware trademarks. The review
+draft and high-resolution extracts are in `packs/Rediviva-system-art/`.
+Contact sheets and reference photos are not in the repository.
+
+The README poster, `branding/rediviva-art-deco.jpg`, is also CC BY 4.0
+under its own notice. It is generated media, not one of these icons.
 
 The Art Deco bitterroot JPEG is installed beside the package at
 `/usr/share/onion-launcher/branding/rediviva-art-deco.jpg`. It is not a theme

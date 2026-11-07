@@ -2,7 +2,7 @@
 
 Original AI-generated artwork in the Rediviva palette: charcoal #2B2A28, orchid #E8A0CC, champagne #D8BC7E, ivory #F4EBDD. No CyberOnion artwork was copied; CyberOnion was used only for filenames and canvas sizes. Brand names, logos and text were excluded from prompts, and the few that appeared were painted over (atari, ody).
 
-Proposed license: none assigned. Daniel to decide, as with the CC0 settings icons.
+License: CC BY 4.0. Daniel chose it for these pictures. The legal text is CC-BY-4.0.txt. Attribution: Rediviva system and home-screen artwork — Rediviva project (https://github.com/QQh0st/Rocknix), CC BY 4.0. This does not replace the CC0 dedication on the settings icons.
 
 ## Files
 - systems/*.png: 54 files, 120x130 RGBA (53 new + approved gb.png, byte-identical).

@@ -19,14 +19,23 @@ What the image installs
   config/emulators/megaduck.conf sets SYSTEM_THEME="megaduck" and
   catalog_onion_icon() already asks for megaduck.png.
 
-Licensing — not decided
-  This artwork is AI-generated. No license has been chosen.
-  It is not CC0. The earlier CC0 1.0 dedication covers only the original
-  settings icon set (the 21 SVGs, the 42 source PNGs, and the 42 recolored
-  settings PNGs). It does not cover these system illustrations, these home
-  icons, the fonts, the bitterroot JPEG, or the rest of the repository.
-  Daniel still needs to choose a license before this set can be described
-  as cleared.
+License
+  Daniel chose CC BY 4.0 for this artwork.
+  Rediviva system and home-screen artwork — Rediviva project (https://github.com/QQh0st/Rocknix), CC BY 4.0.
+  The legal text is CC-BY-4.0.txt in this directory, the same unmodified
+  file installed with Default. The installed scope note is
+  sources/themes/default/LICENSE-SYSTEM-ART.txt.
+  Covered here: the 54 runtime system PNGs including megaduck.png, the 8
+  home PNGs, and the 61 high-resolution extracts in large/. gb.png has no
+  separate extract.
+  The pictures are AI-generated, then cropped and resized for the runtime
+  files. They were not drawn by hand. A few generated marks on the atari
+  and ody pictures were painted over. Reference photos are not included.
+  The license does not cover hardware trademarks and does not mean
+  third-party rights were cleared.
+  CC0 1.0 still covers only the original settings icon set. Roboto, Exo 2,
+  launcher code, and upstream art are unchanged. The bitterroot JPEG is
+  CC BY 4.0 under sources/branding/, not under this system-art note.
 
 Native filename notes
   vdp.png is shipped because it is one of the approved names. No emulator

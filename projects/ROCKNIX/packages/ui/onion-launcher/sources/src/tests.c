@@ -657,6 +657,27 @@ static void test_branding_jpeg(void)
     expect(fgets(line, (int)sizeof(line), pipe) != NULL, "sha256sum output");
     pclose(pipe);
     expect(strncmp(line, expect_sha, 64) == 0, "branding jpeg sha256");
+    {
+        char note_path[512];
+        char *note;
+        const char *slash = strrchr(path, '/');
+        if (slash) {
+            snprintf(note_path, sizeof(note_path), "%.*s/PROVENANCE.txt", (int)(slash - path), path);
+        } else {
+            snprintf(note_path, sizeof(note_path), "PROVENANCE.txt");
+        }
+        note = read_file(note_path, NULL);
+        expect(note && strstr(note, "Rediviva Art Deco bitterroot — Rediviva project (https://github.com/QQh0st/Rocknix), CC BY 4.0.") != NULL, "poster attribution");
+        expect(note && strstr(note, "Grok Imagine") != NULL, "poster stays generated-media provenance");
+        free(note);
+        if (slash)
+            snprintf(note_path, sizeof(note_path), "%.*s/CC-BY-4.0.txt", (int)(slash - path), path);
+        else
+            snprintf(note_path, sizeof(note_path), "CC-BY-4.0.txt");
+        note = read_file(note_path, NULL);
+        expect(note && strstr(note, "Attribution 4.0 International") != NULL, "poster license text");
+        free(note);
+    }
 }
 
 static void test_rediviva_pack(void)
@@ -698,6 +719,22 @@ static void test_rediviva_pack(void)
     expect(file_exists(path) == 1, "shutdown focused icon ships with Default");
     snprintf(path, sizeof(path), "%s/CC0-1.0.txt", dir);
     expect(file_exists(path) == 1, "icon CC0 notice ships with Default");
+    {
+    char *text;
+    snprintf(path, sizeof(path), "%s/CC-BY-4.0.txt", dir);
+    text = read_file(path, NULL);
+    expect(text && strstr(text, "Attribution 4.0 International") != NULL, "CC BY 4.0 legal text ships with Default");
+    expect(text && strstr(text, "Patent and trademark rights are not licensed under this") != NULL, "CC BY text keeps the trademark limit");
+    free(text);
+    snprintf(path, sizeof(path), "%s/LICENSE-SYSTEM-ART.txt", dir);
+    text = read_file(path, NULL);
+    expect(text && strstr(text, "Rediviva system and home-screen artwork — Rediviva project (https://github.com/QQh0st/Rocknix), CC BY 4.0.") != NULL, "system art attribution");
+    expect(text && strstr(text, "megaduck.png") != NULL, "CC BY scope includes megaduck");
+    expect(text && strstr(text, "ic-game-n.png") != NULL && strstr(text, "ic-setting-f.png") != NULL, "CC BY scope includes the eight home icons");
+    expect(text && strstr(text, "stay under CC0 1.0") != NULL, "settings icons stay CC0");
+    expect(text && strstr(text, "not chosen") == NULL, "no pending-license wording on the system art");
+    free(text);
+    }
     {
         char custom[] = "/tmp/onion-custom-theme-XXXXXX";
         char config[576];
