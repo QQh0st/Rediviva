@@ -28,11 +28,21 @@ directory. unispace.ttf from the source zip is not included. Its name table says
 No Exo or Roboto file already in the tree was deleted.
 
 Recolor
-Source: CyberOnion - Copy/icons/recolor/ in the supplied zip. 42 files, each 48x48,
-8-bit RGBA. -n pixels are RGB #A703F8 with an alpha mask. -f pixels are RGB #FFFFFF
-with the same alpha mask. sources/tests/recolor_settings_icons.py copies that alpha
-and writes one RGB color: -n #D8BC7E, -f #2B2A28. Dimensions and the alpha plane
-match the source. No new shapes.
+Original masks: packs/Rediviva-icon-source/settingsicons/ (42 PNGs) and
+packs/Rediviva-icon-source/svg/ (21 SVGs). Those PNGs are byte-identical to
+CyberOnion - Copy/icons/recolor/ in the remix zip (SHA256, all 42). Each is
+48x48 8-bit RGBA. On pixels with alpha above 0, -n is RGB #A703F8 and -f is
+#FFFFFF. packs/Rediviva/icons/ keeps the same width, height, and alpha bytes.
+The only visible change is -n #A703F8 to #D8BC7E and -f #FFFFFF to #2B2A28
+(21284 visible pixels checked, none differed). Transparent pixels are not
+part of that color check. No new shapes.
+
+These 42 files are not the upstream CyberOnion icons/app set. That set is
+74x74 and is classified below. The source README that came with the SVGs
+calls these drawings original line art in the manner of Icons8 Dotted and
+CyberOnion [Atomic], and says they are not Icons8 assets. Its table calls
+the PortMaster glyph a ship's wheel and the RetroArch glyphs a gamepad
+marked 32 or 64.
 
 All 42 are referenced. None were left out of the pack.
 Loader: icon_path_for_item() in ui.c, only when view == VIEW_SETTINGS, calls
@@ -120,20 +130,35 @@ the list-row names) are used and the files are absent. draw_background() clears
 to colors.background. draw_list() uses the highlight fill.
 
 License and attribution
-Upstream theme: CyberOnion [Atomic] by Aemiii91
-https://github.com/OnionUI/Themes/tree/main/themes/CyberOnion%20(2-pack)%20by%20Aemiii91/CyberOnion%20[Atomic]%20by%20Aemiii91
-config.json author is Aemiii91.
-readme.md in that folder credits:
-- background music, Isle of Rain by Savfk, CC BY 4.0 (not included here)
-- app icons, Icons8 Dotted, https://icons8.com/
-The OnionUI/Themes repo root has CONTRIBUTING.md and no LICENSE file.
-CONTRIBUTING.md does not grant a reuse license. It says a theme can be removed
-after a takedown request.
-The console, skin, and app PNGs are not in this pack because that grant is missing
-and because this launcher does not need them for the solid-charcoal settings theme.
-The 48x48 recolor files are a separate set supplied in the remix zip. They are not
-the upstream icons/app files (those are 74x74 and the themes picture is a different
-shape). No license file was attached to the recolor set. They are included because
-they were supplied for this pack and every one is named by theme_settings_icon().
+
+Two different picture sets. They are not under the same terms.
+
+1. This settings icon set. Daniel dedicated it under CC0 1.0 Universal.
+   Covered files only:
+   - packs/Rediviva-icon-source/svg/ (21 SVG sources, not loaded at runtime)
+   - packs/Rediviva-icon-source/settingsicons/ (42 original PNGs)
+   - packs/Rediviva/icons/ (42 recolored PNGs)
+   The legal code is CC0-1.0.txt, copied from
+   https://creativecommons.org/publicdomain/zero/1.0/legalcode.txt
+   and left unchanged. SCOPE.txt and LICENSE-ICONS.txt state that boundary.
+   CC0 does not apply to fonts, the bitterroot JPEG, theme.json, launcher
+   code, or the repository as a whole.
+   The README.md stored with the SVGs says the art is original line art
+   matching the look of Icons8 Dotted and CyberOnion [Atomic], and that it
+   is not Icons8 assets. That README and the SVG markup were read for this
+   note. A recovered conversation excerpt was not available to read, so it
+   is not treated as verified evidence. CC0 does not claim that every
+   third-party right has been cleared. Section 4 of the legal code says the
+   affirmer does not clear other people's rights.
+
+2. Upstream CyberOnion [Atomic] by Aemiii91, which is not this set.
+   https://github.com/OnionUI/Themes/tree/main/themes/CyberOnion%20(2-pack)%20by%20Aemiii91/CyberOnion%20[Atomic]%20by%20Aemiii91
+   config.json author is Aemiii91. readme.md in that folder credits
+   background music (Isle of Rain by Savfk, CC BY 4.0) and app icons
+   (Icons8 Dotted, https://icons8.com/). The OnionUI/Themes repo has
+   CONTRIBUTING.md and no LICENSE file. CONTRIBUTING.md does not grant a
+   reuse license. The console, sel, skin, and icons/app PNGs from the remix
+   zip are those upstream assets. They are not in this pack, they are not
+   under the CC0 above, and they were not recolored.
 unispace.ttf is Typodermic and is not included.
 Roboto stays under its existing OFL in sources/fonts/Roboto-OFL.txt.
