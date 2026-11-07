@@ -144,10 +144,23 @@ name `Roboto-Regular.ttf`. Those files are the shared faces under
 `/usr/share/onion-launcher/fonts/`.
 
 `icons/` has the 42 settings pictures (`icon-<slug>-n.png` and `-f.png`).
-`-n` is gold. `-f` is charcoal, for the orchid selection fill. Home and
-console lists do not have picture icons in this theme. CC0 1.0 for this icon
-set only is `CC0-1.0.txt` and `LICENSE-ICONS.txt` in the same directory.
-The SVG originals are `packs/Rediviva-icon-source/svg/` and are not installed.
+`-n` is gold. `-f` is charcoal, for the orchid selection fill. CC0 1.0 for
+this settings set only is `CC0-1.0.txt` and `LICENSE-ICONS.txt`. The SVG
+originals are `packs/Rediviva-icon-source/svg/` and are not installed.
+
+The same `icons/` directory also has the approved system illustrations
+(`gb.png` and the other console stems) and the four home pairs
+(`ic-game`, `ic-recent`, `ic-favorite`, `ic-setting`, each `-n` and `-f`).
+`gb.png` turns on the console icon grid. It does not add a background image.
+There is still no `backgrounds/` directory. The home `-f` picture is the
+orchid tile; the screen does not paint a second selection fill behind it.
+System captions are drawn under the picture.
+
+That system and home artwork is AI-generated. Its license is not chosen
+yet, and it is not covered by the settings-icon CC0 dedication. The review
+draft, high-resolution extracts, and that statement are in
+`packs/Rediviva-system-art/`. Contact sheets and reference photos are not
+in the repository.
 
 The Art Deco bitterroot JPEG is installed beside the package at
 `/usr/share/onion-launcher/branding/rediviva-art-deco.jpg`. It is not a theme

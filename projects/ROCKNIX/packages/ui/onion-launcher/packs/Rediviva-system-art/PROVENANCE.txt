@@ -1,0 +1,43 @@
+Rediviva system and home artwork
+
+Daniel approved the supplied review draft for the shipped Default theme
+("perfect. Ready to add these to the repo so we can ship it with the
+default theme in the flash."). The pixels were not regenerated.
+
+What this directory is
+  MANIFEST.md and validation.json are the review draft, kept as supplied.
+  large/ holds the high-resolution extracts. scripts/ holds the draft's
+  processing scripts. None of these are installed on the image.
+  Contact sheets and reference photos are not in this pack. The review ZIP
+  did not contain the Wikimedia originals; MANIFEST.md only names the URLs
+  that were used as shape inputs.
+
+What the image installs
+  Runtime copies live in sources/themes/default/icons/ next to the existing
+  settings icons. That is 54 system PNGs (the 53 review names plus
+  megaduck.png) and 8 home PNGs. megaduck.png is included because
+  config/emulators/megaduck.conf sets SYSTEM_THEME="megaduck" and
+  catalog_onion_icon() already asks for megaduck.png.
+
+Licensing — not decided
+  This artwork is AI-generated. No license has been chosen.
+  It is not CC0. The earlier CC0 1.0 dedication covers only the original
+  settings icon set (the 21 SVGs, the 42 source PNGs, and the 42 recolored
+  settings PNGs). It does not cover these system illustrations, these home
+  icons, the fonts, the bitterroot JPEG, or the rest of the repository.
+  Daniel still needs to choose a license before this set can be described
+  as cleared.
+
+Native filename notes
+  vdp.png is shipped because it is one of the approved names. No emulator
+  config uses SYSTEM_THEME="vdp". videopac already maps to ody.png.
+  The draft itself marks vdp as an unclear SC-3000 drawing. It is not
+  claimed as the Videopac icon.
+  segasgone.png is the SG-1000 drawing. The native theme id is sg-1000,
+  so catalog_onion_icon maps sg-1000 to segasgone. There is no system
+  whose theme id is segasgone.
+  supergrafx maps to sgfx.png, zxspectrum maps to zxs.png, the DOS
+  system's theme id pc maps to dos.png, and satellaview maps to
+  satella.png (the same file saturn already used).
+  sgb.png is shipped with the approved set. No emulator config has
+  SYSTEM_THEME="sgb", so the launcher does not select it.

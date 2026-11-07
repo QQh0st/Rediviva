@@ -58,6 +58,12 @@ install: onion-launcher
 	test ! -e $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/backgrounds
 	test ! -e $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/fonts
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/icon-wifi-n.png
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/gb.png
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/megaduck.png
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/ic-game-n.png
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/ic-game-f.png
+	test ! -e $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/background.png
+	test ! -e $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/background.png
 	# Exo 2 stays for themes that name it. Roboto static faces are the Default UI.
 	install -m 0644 fonts/Exo2-Bold.ttf fonts/OFL.txt \
 		fonts/Roboto-Regular.ttf fonts/Roboto-Medium.ttf fonts/Roboto-Bold.ttf \

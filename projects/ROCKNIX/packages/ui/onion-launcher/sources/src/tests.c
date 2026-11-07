@@ -313,6 +313,20 @@ static void test_catalog_and_lists(const char *root)
     expect(strcmp(icon, "scan") == 0, "id tech tool icon");
     catalog_tool_icon("Start ScummVM.sh", icon, sizeof(icon));
     expect(strcmp(icon, "scummvm") == 0, "scummvm tool icon");
+    catalog_onion_icon("sg-1000", icon, sizeof(icon));
+    expect(strcmp(icon, "segasgone") == 0, "sg-1000 uses segasgone.png");
+    catalog_onion_icon("supergrafx", icon, sizeof(icon));
+    expect(strcmp(icon, "sgfx") == 0, "supergrafx uses sgfx.png");
+    catalog_onion_icon("zxspectrum", icon, sizeof(icon));
+    expect(strcmp(icon, "zxs") == 0, "zx spectrum uses zxs.png");
+    catalog_onion_icon("pc", icon, sizeof(icon));
+    expect(strcmp(icon, "dos") == 0, "dos theme id pc uses dos.png");
+    catalog_onion_icon("satellaview", icon, sizeof(icon));
+    expect(strcmp(icon, "satella") == 0, "satellaview uses satella.png");
+    catalog_onion_icon("videopac", icon, sizeof(icon));
+    expect(strcmp(icon, "ody") == 0, "videopac stays on ody.png");
+    catalog_onion_icon("vdp", icon, sizeof(icon));
+    expect(strcmp(icon, "vdp") == 0, "vdp is not remapped");
     catalog_onion_icon("unknownsys", icon, sizeof(icon));
     expect(strcmp(icon, "unknownsys") == 0, "unknown icon");
     catalog_onion_label("gb", "Game Boy", icon, sizeof(icon));
@@ -668,12 +682,39 @@ static void test_rediviva_pack(void)
     expect(file_exists(path) == 0, "no font copied into Default");
     snprintf(path, sizeof(path), "%s/backgrounds/home.png", dir);
     expect(file_exists(path) == 0, "no menu background shipped");
+    snprintf(path, sizeof(path), "%s/background.png", dir);
+    expect(file_exists(path) == 0, "gb icon does not add a full-screen background");
+    snprintf(path, sizeof(path), "%s/icons/gb.png", dir);
+    expect(file_exists(path) == 1, "gb system illustration ships");
+    snprintf(path, sizeof(path), "%s/icons/megaduck.png", dir);
+    expect(file_exists(path) == 1, "native megaduck illustration ships");
+    snprintf(path, sizeof(path), "%s/icons/ic-game-n.png", dir);
+    expect(file_exists(path) == 1, "home games icon ships");
+    snprintf(path, sizeof(path), "%s/icons/ic-game-f.png", dir);
+    expect(file_exists(path) == 1, "home games selected icon ships");
     snprintf(path, sizeof(path), "%s/icons/icon-shutdown-n.png", dir);
     expect(file_exists(path) == 1, "shutdown normal icon ships with Default");
     snprintf(path, sizeof(path), "%s/icons/icon-shutdown-f.png", dir);
     expect(file_exists(path) == 1, "shutdown focused icon ships with Default");
     snprintf(path, sizeof(path), "%s/CC0-1.0.txt", dir);
     expect(file_exists(path) == 1, "icon CC0 notice ships with Default");
+    {
+        char custom[] = "/tmp/onion-custom-theme-XXXXXX";
+        char config[576];
+        Theme custom_theme;
+        if (!mkdtemp(custom)) {
+            expect(0, "custom theme directory");
+            return;
+        }
+        snprintf(config, sizeof(config), "%s/theme.json", custom);
+        write_text(config,
+                   "{ \"format\": 1, \"name\": \"Pocket Custom\",\n"
+                   "  \"colors\": { \"highlight\": \"#112233\", \"background\": \"#445566\" } }\n");
+        expect(theme_load(&custom_theme, custom) == 0, "custom theme still loads");
+        expect(strcmp(custom_theme.name, "Pocket Custom") == 0, "saved custom theme name is kept");
+        expect(custom_theme.highlight.r == 0x11, "custom highlight is not replaced by Default");
+        expect(theme_load(&theme, dir) == 0, "Default still loads after a custom theme");
+    }
 }
 
 int main(void)

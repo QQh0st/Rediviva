@@ -1,0 +1,1100 @@
+{
+ "32X.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 8136,
+  "partial_px": 975,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   19,
+   116,
+   110
+  ],
+  "touches_edge": false
+ },
+ "5200.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 10370,
+  "partial_px": 837,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   32,
+   116,
+   98
+  ],
+  "touches_edge": false
+ },
+ "7800.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 10549,
+  "partial_px": 819,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   30,
+   116,
+   99
+  ],
+  "touches_edge": false
+ },
+ "amiga.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 9384,
+  "partial_px": 868,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   34,
+   116,
+   96
+  ],
+  "touches_edge": false
+ },
+ "arcade.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 8519,
+  "partial_px": 863,
+  "greenish_px": 0,
+  "bbox": [
+   25,
+   4,
+   94,
+   126
+  ],
+  "touches_edge": false
+ },
+ "atari.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 10606,
+  "partial_px": 823,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   30,
+   116,
+   99
+  ],
+  "touches_edge": false
+ },
+ "atarist.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 9704,
+  "partial_px": 835,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   36,
+   116,
+   94
+  ],
+  "touches_edge": false
+ },
+ "c64.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 10205,
+  "partial_px": 465,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   40,
+   116,
+   90
+  ],
+  "touches_edge": false
+ },
+ "col.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 10784,
+  "partial_px": 778,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   33,
+   116,
+   97
+  ],
+  "touches_edge": false
+ },
+ "cpc.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 11084,
+  "partial_px": 611,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   44,
+   116,
+   85
+  ],
+  "touches_edge": false
+ },
+ "cps1.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 6230,
+  "partial_px": 1031,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   19,
+   116,
+   111
+  ],
+  "touches_edge": false
+ },
+ "cps2.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 8040,
+  "partial_px": 915,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   16,
+   116,
+   113
+  ],
+  "touches_edge": false
+ },
+ "cps3.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 7353,
+  "partial_px": 910,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   17,
+   116,
+   112
+  ],
+  "touches_edge": false
+ },
+ "dos.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 8230,
+  "partial_px": 1028,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   15,
+   116,
+   114
+  ],
+  "touches_edge": false
+ },
+ "fairchild.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 9542,
+  "partial_px": 1365,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   24,
+   116,
+   105
+  ],
+  "touches_edge": false
+ },
+ "fc.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 11067,
+  "partial_px": 800,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   38,
+   116,
+   92
+  ],
+  "touches_edge": false
+ },
+ "fds.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 9364,
+  "partial_px": 851,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   26,
+   116,
+   103
+  ],
+  "touches_edge": false
+ },
+ "gba.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 8909,
+  "partial_px": 719,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   33,
+   116,
+   97
+  ],
+  "touches_edge": false
+ },
+ "gbc.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 5746,
+  "partial_px": 462,
+  "greenish_px": 0,
+  "bbox": [
+   19,
+   4,
+   100,
+   126
+  ],
+  "touches_edge": false
+ },
+ "gg.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 9513,
+  "partial_px": 601,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   36,
+   116,
+   93
+  ],
+  "touches_edge": false
+ },
+ "gw.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 6752,
+  "partial_px": 744,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   25,
+   116,
+   104
+  ],
+  "touches_edge": false
+ },
+ "itv.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 10910,
+  "partial_px": 805,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   32,
+   116,
+   97
+  ],
+  "touches_edge": false
+ },
+ "lynx.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 9336,
+  "partial_px": 450,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   37,
+   116,
+   93
+  ],
+  "touches_edge": false
+ },
+ "md.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 9894,
+  "partial_px": 868,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   29,
+   116,
+   100
+  ],
+  "touches_edge": false
+ },
+ "megaduck.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 5356,
+  "partial_px": 888,
+  "greenish_px": 0,
+  "bbox": [
+   17,
+   4,
+   102,
+   126
+  ],
+  "touches_edge": false
+ },
+ "ms.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 10280,
+  "partial_px": 858,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   31,
+   116,
+   98
+  ],
+  "touches_edge": false
+ },
+ "msx.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 9599,
+  "partial_px": 722,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   37,
+   116,
+   93
+  ],
+  "touches_edge": false
+ },
+ "nds.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 2510,
+  "partial_px": 713,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   6,
+   116,
+   123
+  ],
+  "touches_edge": false
+ },
+ "neocd.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 9190,
+  "partial_px": 838,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   26,
+   116,
+   104
+  ],
+  "touches_edge": false
+ },
+ "neogeo.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 10135,
+  "partial_px": 862,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   32,
+   116,
+   98
+  ],
+  "touches_edge": false
+ },
+ "ngp.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 8165,
+  "partial_px": 689,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   31,
+   116,
+   99
+  ],
+  "touches_edge": false
+ },
+ "ody.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 9633,
+  "partial_px": 903,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   27,
+   116,
+   102
+  ],
+  "touches_edge": false
+ },
+ "pce.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 8825,
+  "partial_px": 929,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   25,
+   116,
+   104
+  ],
+  "touches_edge": false
+ },
+ "pcecd.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 9016,
+  "partial_px": 781,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   30,
+   116,
+   100
+  ],
+  "touches_edge": false
+ },
+ "pico.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 6097,
+  "partial_px": 1349,
+  "greenish_px": 0,
+  "bbox": [
+   7,
+   4,
+   112,
+   126
+  ],
+  "touches_edge": false
+ },
+ "poke.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 5694,
+  "partial_px": 715,
+  "greenish_px": 0,
+  "bbox": [
+   19,
+   4,
+   101,
+   126
+  ],
+  "touches_edge": false
+ },
+ "ports.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 6121,
+  "partial_px": 666,
+  "greenish_px": 0,
+  "bbox": [
+   21,
+   4,
+   99,
+   126
+  ],
+  "touches_edge": false
+ },
+ "ps.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 9620,
+  "partial_px": 874,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   26,
+   116,
+   103
+  ],
+  "touches_edge": false
+ },
+ "satella.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 9055,
+  "partial_px": 843,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   25,
+   116,
+   104
+  ],
+  "touches_edge": false
+ },
+ "scummvm.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 4207,
+  "partial_px": 1398,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   4,
+   115,
+   126
+  ],
+  "touches_edge": false
+ },
+ "segacd.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 7970,
+  "partial_px": 940,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   20,
+   116,
+   109
+  ],
+  "touches_edge": false
+ },
+ "segasgone.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 9079,
+  "partial_px": 585,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   34,
+   116,
+   96
+  ],
+  "touches_edge": false
+ },
+ "sfc.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 9718,
+  "partial_px": 786,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   29,
+   116,
+   100
+  ],
+  "touches_edge": false
+ },
+ "sgb.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 4369,
+  "partial_px": 603,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   14,
+   116,
+   115
+  ],
+  "touches_edge": false
+ },
+ "sgfx.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 9458,
+  "partial_px": 928,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   31,
+   116,
+   99
+  ],
+  "touches_edge": false
+ },
+ "sufami.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 5823,
+  "partial_px": 986,
+  "greenish_px": 0,
+  "bbox": [
+   18,
+   4,
+   101,
+   126
+  ],
+  "touches_edge": false
+ },
+ "supervision.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 7144,
+  "partial_px": 1079,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   14,
+   116,
+   115
+  ],
+  "touches_edge": false
+ },
+ "tic.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 3220,
+  "partial_px": 1273,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   4,
+   116,
+   125
+  ],
+  "touches_edge": false
+ },
+ "vb.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 7703,
+  "partial_px": 1575,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   11,
+   116,
+   119
+  ],
+  "touches_edge": false
+ },
+ "vdp.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 9529,
+  "partial_px": 928,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   28,
+   116,
+   101
+  ],
+  "touches_edge": false
+ },
+ "vectrex.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 6529,
+  "partial_px": 1217,
+  "greenish_px": 0,
+  "bbox": [
+   17,
+   4,
+   107,
+   126
+  ],
+  "touches_edge": false
+ },
+ "ws.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 7264,
+  "partial_px": 655,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   26,
+   116,
+   103
+  ],
+  "touches_edge": false
+ },
+ "zxs.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 9634,
+  "partial_px": 947,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   26,
+   116,
+   103
+  ],
+  "touches_edge": false
+ },
+ "ic-favorite-f.png": {
+  "size": [
+   156,
+   278
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 17994,
+  "partial_px": 0,
+  "greenish_px": 0,
+  "bbox": [
+   0,
+   0,
+   156,
+   164
+  ],
+  "touches_edge": true
+ },
+ "ic-favorite-n.png": {
+  "size": [
+   156,
+   278
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 38456,
+  "partial_px": 4910,
+  "greenish_px": 0,
+  "bbox": [
+   26,
+   31,
+   130,
+   133
+  ],
+  "touches_edge": false
+ },
+ "ic-game-f.png": {
+  "size": [
+   156,
+   278
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 17994,
+  "partial_px": 0,
+  "greenish_px": 0,
+  "bbox": [
+   0,
+   0,
+   156,
+   164
+  ],
+  "touches_edge": true
+ },
+ "ic-game-n.png": {
+  "size": [
+   156,
+   278
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 39077,
+  "partial_px": 4238,
+  "greenish_px": 0,
+  "bbox": [
+   41,
+   26,
+   115,
+   138
+  ],
+  "touches_edge": false
+ },
+ "ic-recent-f.png": {
+  "size": [
+   156,
+   278
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 17994,
+  "partial_px": 0,
+  "greenish_px": 0,
+  "bbox": [
+   0,
+   0,
+   156,
+   164
+  ],
+  "touches_edge": true
+ },
+ "ic-recent-n.png": {
+  "size": [
+   156,
+   278
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 38327,
+  "partial_px": 4910,
+  "greenish_px": 0,
+  "bbox": [
+   26,
+   29,
+   130,
+   134
+  ],
+  "touches_edge": false
+ },
+ "ic-setting-f.png": {
+  "size": [
+   156,
+   278
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 17994,
+  "partial_px": 0,
+  "greenish_px": 0,
+  "bbox": [
+   0,
+   0,
+   156,
+   164
+  ],
+  "touches_edge": true
+ },
+ "ic-setting-n.png": {
+  "size": [
+   156,
+   278
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 36580,
+  "partial_px": 6783,
+  "greenish_px": 0,
+  "bbox": [
+   26,
+   30,
+   130,
+   134
+  ],
+  "touches_edge": false
+ }
+}
