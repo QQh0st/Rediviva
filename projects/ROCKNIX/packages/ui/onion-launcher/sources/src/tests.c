@@ -607,6 +607,42 @@ static void test_default_palette(void)
     expect(file_exists(face), "Exo 2 still shipped");
     snprintf(face, sizeof(face), "%s/OFL.txt", font_root);
     expect(file_exists(face), "Exo 2 OFL still shipped");
+    expect(strcmp(theme.asset_background, "backgrounds/home.png") == 0, "menu background asset unchanged");
+    expect(strstr(theme.asset_background, "rediviva-art-deco") == NULL, "branding jpeg is not the menu background");
+}
+
+static void test_branding_jpeg(void)
+{
+    const char *path = "branding/rediviva-art-deco.jpg";
+    const char *expect_sha = "5e2554ecfeecd3e81059e3fb05ba29d02a43066bb42409fa14bc3cc2ec7912f2";
+    char cmd[768];
+    char line[128];
+    FILE *pipe;
+    size_t len = 0;
+    char *bytes;
+    unsigned char magic[4];
+    if (!file_exists(path) && file_exists("sources/branding/rediviva-art-deco.jpg"))
+        path = "sources/branding/rediviva-art-deco.jpg";
+    bytes = read_file(path, &len);
+    expect(bytes != NULL && len == 275754, "branding jpeg size");
+    if (!bytes)
+        return;
+    memcpy(magic, bytes, 4);
+    expect(magic[0] == 0xFF && magic[1] == 0xD8 && magic[2] == 0xFF && magic[3] == 0xE0, "branding jpeg magic");
+    expect(memmem(bytes, len, "Grok Imagine", 12) != NULL, "c2pa software agent");
+    expect(memmem(bytes, len, "trainedAlgorithmicMedia", 24) != NULL, "c2pa digital source type");
+    expect(memmem(bytes, len, "SpaceXAI", 8) != NULL, "c2pa author");
+    expect(memmem(bytes, len, "c2pa.created", 12) != NULL, "c2pa created action");
+    free(bytes);
+    snprintf(cmd, sizeof(cmd), "sha256sum %s", path);
+    pipe = popen(cmd, "r");
+    expect(pipe != NULL, "sha256sum starts");
+    if (!pipe)
+        return;
+    line[0] = '\0';
+    expect(fgets(line, (int)sizeof(line), pipe) != NULL, "sha256sum output");
+    pclose(pipe);
+    expect(strncmp(line, expect_sha, 64) == 0, "branding jpeg sha256");
 }
 
 int main(void)
@@ -624,6 +660,7 @@ int main(void)
     test_services();
     test_font_resolution(root);
     test_default_palette();
+    test_branding_jpeg();
     if (failures) {
         fprintf(stderr, "%d failure(s)\n", failures);
         return 1;

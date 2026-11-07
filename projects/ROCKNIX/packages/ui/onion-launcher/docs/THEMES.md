@@ -137,7 +137,10 @@ to **Default** (`…/themes/default`).
 ## Bundled Default theme
 
 Installed at `/usr/share/onion-launcher/themes/default/`. Menu screens clear
-to `colors.background`. Default does not draw text over a picture.
+to `colors.background`. Default does not draw text over a picture. The Art Deco
+bitterroot JPEG is installed beside the package at
+`/usr/share/onion-launcher/branding/rediviva-art-deco.jpg`. It is not a theme
+background and not a boot splash.
 
 The package installs these files under `/usr/share/onion-launcher/fonts/`:
 

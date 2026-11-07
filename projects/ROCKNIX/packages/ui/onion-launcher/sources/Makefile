@@ -37,6 +37,7 @@ install: onion-launcher
 	install -m 0755 onion-launcher $(DESTDIR)$(PREFIX)/bin
 	install -d $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default
 	install -d $(DESTDIR)$(PREFIX)/share/onion-launcher/fonts
+	install -d $(DESTDIR)$(PREFIX)/share/onion-launcher/branding
 	cp -a themes/default/. $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/
 	# Exo 2 stays for themes that name it. Roboto static faces are the Default UI.
 	install -m 0644 fonts/Exo2-Bold.ttf fonts/OFL.txt \
@@ -44,6 +45,8 @@ install: onion-launcher
 		fonts/Roboto-OFL.txt \
 		$(DESTDIR)$(PREFIX)/share/onion-launcher/fonts/
 	test ! -f fonts/README.txt || install -m 0644 fonts/README.txt $(DESTDIR)$(PREFIX)/share/onion-launcher/fonts/
+	install -m 0644 branding/rediviva-art-deco.jpg branding/PROVENANCE.txt \
+		$(DESTDIR)$(PREFIX)/share/onion-launcher/branding/
 	install -d $(DESTDIR)/usr/lib/autostart/daemons
 	install -m 0755 daemons/008-simplehttp $(DESTDIR)/usr/lib/autostart/daemons/008-simplehttp
 

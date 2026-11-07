@@ -49,7 +49,13 @@ Exo 2 Bold stays installed. It is a font, not a theme. Themes that name `Exo2-Bo
 
 ## Artwork
 
-The approved Art Deco picture of the bitterroot was not in this workspace. The paths checked were `/workspace/rediviva-art-deco-approved.jpg` and `/home/workdir/attachments/image.jpg`. The file was not redrawn, and it is not in the tree or the image. When the original bytes are available they belong at `projects/ROCKNIX/packages/ui/onion-launcher/sources/branding/rediviva-art-deco.jpg` and would install to `/usr/share/onion-launcher/branding/rediviva-art-deco.jpg`. That path is branding only. It is not a menu background and not a boot splash. The picture is an approved original AI-generated image; the file was missing here, so no generator name or embedded metadata could be read from it.
+![Art Deco bitterroot](projects/ROCKNIX/packages/ui/onion-launcher/sources/branding/rediviva-art-deco.jpg)
+
+The picture is the approved original JPEG of an Art Deco bitterroot (*Lewisia rediviva*). The file in the tree is that JPEG, copied byte for byte: 1152×864, 275754 bytes, SHA256 `5e2554ecfeecd3e81059e3fb05ba29d02a43066bb42409fa14bc3cc2ec7912f2`. It was not redrawn or recompressed.
+
+The JPEG embeds a C2PA manifest. That manifest records the image as created by Grok Imagine, with digital source type trained algorithmic media (`http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia`). The author organization in the manifest is SpaceXAI. The claim generator is Grok Imagine 0.0.0 with c2pa_rs 0.76.2. The signature certificate subject is xAI Grok Imagine, and the certificate is a self-signed ephemeral certificate marked for local use, not a public certificate authority. The same notes are in `projects/ROCKNIX/packages/ui/onion-launcher/sources/branding/PROVENANCE.txt`.
+
+Repository path: `projects/ROCKNIX/packages/ui/onion-launcher/sources/branding/rediviva-art-deco.jpg`. Installed path: `/usr/share/onion-launcher/branding/rediviva-art-deco.jpg`. It is branding only. Menus still clear to solid charcoal, and text is not drawn over this picture. It is not a boot splash.
 
 ## Licenses
 
