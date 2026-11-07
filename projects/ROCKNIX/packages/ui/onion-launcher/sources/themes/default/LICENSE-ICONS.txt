@@ -12,9 +12,10 @@ Covered
   sources. The launcher does not load them.
 - settingsicons/icon-*-n.png and icon-*-f.png (42 files) in that same
   source directory. Normal is #A703F8. Focused is #FFFFFF.
-- icons/ in this folder (42 files). These are the recolored copies used at
-  runtime. Normal is #D8BC7E. Focused is #2B2A28. Size and alpha match the
-  source PNGs.
+- sources/themes/default/icons/ (42 files). These are the recolored copies
+  installed with the image at /usr/share/onion-launcher/themes/default/icons/.
+  Normal is #D8BC7E. Focused is #2B2A28. Size and alpha match the source PNGs.
+  A fresh flash uses this directory when no theme has been saved.
 
 Not covered
 

@@ -1,7 +1,7 @@
 {
   "format": 1,
   "name": "Default",
-  "author": "Rediviva",
+  "author": "Daniel",
   "screen": { "w": 640, "h": 480 },
   "colors": {
     "background": "#2B2A28",
@@ -33,14 +33,6 @@
     "footerY": 450,
     "grid1x4": 22,
     "grid3x4": 16
-  },
-  "assets": {
-    "background": "backgrounds/home.png",
-    "listRow": "backgrounds/list-row.png",
-    "listRowLarge": "backgrounds/list-row-large.png",
-    "topbar": "backgrounds/topbar.png",
-    "previewFrame": "backgrounds/preview-frame.png",
-    "footer": "backgrounds/footer.png"
   },
   "hideLabels": { "icons": false, "hints": false }
 }

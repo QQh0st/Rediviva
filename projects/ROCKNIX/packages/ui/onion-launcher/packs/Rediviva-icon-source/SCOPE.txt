@@ -11,9 +11,10 @@ Covered
 - The 42 PNG files in this directory's settingsicons/ folder
   (icon-<slug>-n.png and icon-<slug>-f.png).
 - The 42 recolored PNG derivatives in
-  projects/ROCKNIX/packages/ui/onion-launcher/packs/Rediviva/icons/.
-  Those keep the source size and alpha. Visible pixels change only from
-  normal #A703F8 to #D8BC7E and from focused #FFFFFF to #2B2A28.
+  projects/ROCKNIX/packages/ui/onion-launcher/sources/themes/default/icons/.
+  Those are the icons shipped as the built-in Default theme. They keep the
+  source size and alpha. Visible pixels change only from normal #A703F8 to
+  #D8BC7E and from focused #FFFFFF to #2B2A28.
 
 Not covered
 
@@ -34,9 +35,10 @@ in #a703f8. They contain no embedded images, external references, or fonts.
 What was checked here
 
 The 42 settingsicons PNGs are byte-identical to CyberOnion - Copy/icons/recolor/
-in the earlier remix zip (SHA256). The 42 files in packs/Rediviva/icons/
-are 48x48, the alpha bytes match those sources, and the only visible color
-change is the one named above. The 21 SVGs were read locally.
+in the earlier remix zip (SHA256). The 42 files in
+sources/themes/default/icons/ are 48x48, the alpha bytes match those sources,
+and the only visible color change is the one named above. The 21 SVGs were
+read locally.
 
 What was not checked here
 

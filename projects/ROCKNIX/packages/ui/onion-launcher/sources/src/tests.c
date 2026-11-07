@@ -647,31 +647,33 @@ static void test_branding_jpeg(void)
 
 static void test_rediviva_pack(void)
 {
-    const char *dir = "packs/Rediviva";
-    char theme_json[512];
+    const char *dir = "themes/default";
+    char path[512];
     Theme theme;
-    if (!file_exists("packs/Rediviva/theme.json") && file_exists("../packs/Rediviva/theme.json"))
-        dir = "../packs/Rediviva";
-    snprintf(theme_json, sizeof(theme_json), "%s/theme.json", dir);
-    expect(file_exists(theme_json), "Rediviva theme.json present");
-    if (!file_exists(theme_json))
+    if (!file_exists("themes/default/theme.json") && file_exists("sources/themes/default/theme.json"))
+        dir = "sources/themes/default";
+    snprintf(path, sizeof(path), "%s/theme.json", dir);
+    expect(file_exists(path), "shipped Default theme.json present");
+    if (!file_exists(path))
         return;
     setenv("ONION_SHARE", file_exists("fonts/Roboto-Regular.ttf") ? "." : "..", 1);
-    expect(theme_load(&theme, dir) == 0, "Rediviva pack loads");
-    expect(strcmp(theme.name, "Rediviva") == 0, "Rediviva display name");
-    expect(theme.background.r == 0x2B && theme.highlight.r == 0xE8 && theme.list_color.r == 0xF4, "Rediviva palette");
-    expect(theme.grid_selected.r == 0x2B && theme.hint_color.r == 0xD8, "Rediviva selected and hint");
-    expect(strstr(theme.list.name, "Roboto-Regular.ttf") != NULL, "Rediviva asks for bundled Roboto");
-    expect(strstr(theme.list.file, "Roboto-Regular.ttf") != NULL, "Rediviva resolves shared Roboto");
-    expect(theme.list.bold == 0, "Rediviva list is not faux bold");
-    snprintf(theme_json, sizeof(theme_json), "%s/fonts/unispace.ttf", dir);
-    expect(file_exists(theme_json) == 0, "unispace is not in the pack");
-    snprintf(theme_json, sizeof(theme_json), "%s/backgrounds/home.png", dir);
-    expect(file_exists(theme_json) == 0, "no menu background shipped");
-    snprintf(theme_json, sizeof(theme_json), "%s/icons/icon-shutdown-n.png", dir);
-    expect(file_exists(theme_json) == 1, "shutdown normal icon");
-    snprintf(theme_json, sizeof(theme_json), "%s/icons/icon-shutdown-f.png", dir);
-    expect(file_exists(theme_json) == 1, "shutdown focused icon");
+    expect(theme_load(&theme, dir) == 0, "shipped Default loads");
+    expect(strcmp(theme.name, "Default") == 0, "fresh image theme name is Default");
+    expect(theme.background.r == 0x2B && theme.highlight.r == 0xE8 && theme.list_color.r == 0xF4, "Default palette");
+    expect(theme.grid_selected.r == 0x2B && theme.hint_color.r == 0xD8, "Default selected and hint");
+    expect(strstr(theme.list.name, "Roboto-Regular.ttf") != NULL, "Default asks for bundled Roboto");
+    expect(strstr(theme.list.file, "Roboto-Regular.ttf") != NULL, "Default resolves shared Roboto");
+    expect(theme.list.bold == 0, "Default list is not faux bold");
+    snprintf(path, sizeof(path), "%s/fonts/unispace.ttf", dir);
+    expect(file_exists(path) == 0, "no font copied into Default");
+    snprintf(path, sizeof(path), "%s/backgrounds/home.png", dir);
+    expect(file_exists(path) == 0, "no menu background shipped");
+    snprintf(path, sizeof(path), "%s/icons/icon-shutdown-n.png", dir);
+    expect(file_exists(path) == 1, "shutdown normal icon ships with Default");
+    snprintf(path, sizeof(path), "%s/icons/icon-shutdown-f.png", dir);
+    expect(file_exists(path) == 1, "shutdown focused icon ships with Default");
+    snprintf(path, sizeof(path), "%s/CC0-1.0.txt", dir);
+    expect(file_exists(path) == 1, "icon CC0 notice ships with Default");
 }
 
 int main(void)

@@ -17,7 +17,7 @@ Rediviva is named for *Lewisia rediviva*, the bitterroot. The plant has an edibl
 
 ## Default theme
 
-The built-in theme is **Default** (`theme.json` under `projects/ROCKNIX/packages/ui/onion-launcher/sources/themes/default/`). It installs to `/usr/share/onion-launcher/themes/default/`. Colors:
+The built-in theme is **Default**. A fresh image installs it at `/usr/share/onion-launcher/themes/default/` and opens it when no theme has been saved. The palette, Roboto face names, and 42 settings icons are the Rediviva set Daniel checked on hardware. Home and console screens use the launcher's drawn glyphs. There is no background picture and no font file inside the theme. Colors:
 
 | Role | sRGB | Use |
 | --- | --- | --- |
@@ -28,7 +28,7 @@ The built-in theme is **Default** (`theme.json` under `projects/ROCKNIX/packages
 
 Ivory, pink, and gold against charcoal are 12.14:1, 7.05:1, and 7.79:1. Text on a pink or gold fill is charcoal. A solid selection is the filled shape plus a bar and an edge, not a color change by itself. Menus clear to solid charcoal. Text is not drawn over artwork.
 
-A folder you add under the theme paths is left alone. Applying a theme writes its directory to `/storage/.config/onion-launcher/current-theme` and does not rewrite the theme files. A saved path that still points at the retired Builtin or Dusk directories falls back to Default.
+A folder you add under the theme paths is left alone. Applying a theme writes its directory to `/storage/.config/onion-launcher/current-theme` and does not rewrite the theme files. On an upgrade, that saved path is what opens. Default is used when the file is missing, or when it still points at the retired Builtin or Dusk directories. Choosing Default again, or deleting the saved path, returns to the theme in the image.
 
 ## Fonts
 

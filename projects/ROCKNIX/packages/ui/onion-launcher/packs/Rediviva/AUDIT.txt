@@ -1,16 +1,17 @@
 Rediviva theme pack audit
-Pack: projects/ROCKNIX/packages/ui/onion-launcher/packs/Rediviva/
-Install copy: /storage/games-external/roms/themes/Rediviva
-(also scanned: /storage/games-external/roms/Themes, games-internal, /storage/roms/themes)
+Shipped theme: projects/ROCKNIX/packages/ui/onion-launcher/sources/themes/default/
+Image path: /usr/share/onion-launcher/themes/default/
 Discovery: theme_discover() in sources/src/theme.c, roots listed in open_themes() in sources/src/ui.c.
-A folder is listed only when it contains theme.json. This pack does not replace
-themes/default and does not write current-theme by itself.
+load_default_theme() in ui.c loads that directory when current-theme is missing
+or points at a retired Builtin/Dusk path. load_saved_theme() keeps any other
+saved directory. Nothing in startup writes current-theme.
 
 Decision
-The pack is a separate theme, not a silent replacement of built-in Default.
-Default stays the image theme until someone selects Rediviva, or until a later
-change copies this theme.json and these icons over themes/default on purpose.
-make install still copies only themes/default. No theme-system or hardware change.
+A fresh image installs this directory as the built-in Default theme. There is
+no second copy of the icons under packs/Rediviva. The SVG sources stay in
+packs/Rediviva-icon-source and are not installed. make install copies
+themes/default and the shared fonts. It does not copy a backgrounds folder
+or a theme-local fonts folder. No theme-system or hardware change.
 
 Colors
 background #2B2A28 charcoal, list/title/grid #F4EBDD ivory, highlight #E8A0CC orchid,
@@ -32,7 +33,7 @@ Original masks: packs/Rediviva-icon-source/settingsicons/ (42 PNGs) and
 packs/Rediviva-icon-source/svg/ (21 SVGs). Those PNGs are byte-identical to
 CyberOnion - Copy/icons/recolor/ in the remix zip (SHA256, all 42). Each is
 48x48 8-bit RGBA. On pixels with alpha above 0, -n is RGB #A703F8 and -f is
-#FFFFFF. packs/Rediviva/icons/ keeps the same width, height, and alpha bytes.
+#FFFFFF. sources/themes/default/icons/ keeps the same width, height, and alpha bytes.
 The only visible change is -n #A703F8 to #D8BC7E and -f #FFFFFF to #2B2A28
 (21284 visible pixels checked, none differed). Transparent pixels are not
 part of that color check. No new shapes.
@@ -137,7 +138,7 @@ Two different picture sets. They are not under the same terms.
    Covered files only:
    - packs/Rediviva-icon-source/svg/ (21 SVG sources, not loaded at runtime)
    - packs/Rediviva-icon-source/settingsicons/ (42 original PNGs)
-   - packs/Rediviva/icons/ (42 recolored PNGs)
+   - sources/themes/default/icons/ (42 recolored PNGs shipped as Default)
    The legal code is CC0-1.0.txt, copied from
    https://creativecommons.org/publicdomain/zero/1.0/legalcode.txt
    and left unchanged. SCOPE.txt and LICENSE-ICONS.txt state that boundary.

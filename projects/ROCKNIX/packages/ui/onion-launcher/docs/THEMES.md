@@ -136,9 +136,20 @@ to **Default** (`…/themes/default`).
 
 ## Bundled Default theme
 
-Installed at `/usr/share/onion-launcher/themes/default/`. Menu screens clear
-to `colors.background`. Default does not draw text over a picture. The Art Deco
-bitterroot JPEG is installed beside the package at
+A fresh image installs this theme at `/usr/share/onion-launcher/themes/default/`
+and opens it when `current-theme` is missing. Menu screens clear to
+`colors.background`. There is no `backgrounds/` directory and no font file in
+the theme. Title and battery name `Roboto-Medium.ttf`. List, hint, and grid
+name `Roboto-Regular.ttf`. Those files are the shared faces under
+`/usr/share/onion-launcher/fonts/`.
+
+`icons/` has the 42 settings pictures (`icon-<slug>-n.png` and `-f.png`).
+`-n` is gold. `-f` is charcoal, for the orchid selection fill. Home and
+console lists do not have picture icons in this theme. CC0 1.0 for this icon
+set only is `CC0-1.0.txt` and `LICENSE-ICONS.txt` in the same directory.
+The SVG originals are `packs/Rediviva-icon-source/svg/` and are not installed.
+
+The Art Deco bitterroot JPEG is installed beside the package at
 `/usr/share/onion-launcher/branding/rediviva-art-deco.jpg`. It is not a theme
 background and not a boot splash.
 
@@ -148,5 +159,5 @@ The package installs these files under `/usr/share/onion-launcher/fonts/`:
 - `Exo2-Bold.ttf`, `OFL.txt` (Exo 2, still the fallback face)
 
 There is no Dusk theme. A saved `current-theme` path that still points at
-Builtin or Dusk falls back to Default. Other theme folders and the saved
-preference are left as they are.
+Builtin or Dusk falls back to Default. Any other saved theme directory is
+loaded as saved. Other theme folders are left as they are.
