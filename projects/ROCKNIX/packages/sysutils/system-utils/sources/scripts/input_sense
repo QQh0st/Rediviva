@@ -199,11 +199,21 @@ notify_async() {
 notify_level() {
     local label="$1"
     local key="$2"
+    local floor="$3"
     local value=""
+    local step=0
 
     value="$(get_setting "${key}")"
-    [ -n "${value}" ] || return 0
-    notify_async "${label}: ${value}%" "-no-es"
+    [[ "${value}" =~ ^[0-9]+$ ]] || return 0
+    # 0-100 in steps of 5 is 0/20 through 20/20. Brightness starts at 1/20.
+    step=$(( (value + 2) / 5 ))
+    if [ "${step}" -lt "${floor}" ]; then
+        step="${floor}"
+    fi
+    if [ "${step}" -gt 20 ]; then
+        step=20
+    fi
+    notify_async "${label}: ${step}/20" "-no-es"
 }
 
 run_brightness() {
@@ -222,7 +232,7 @@ run_brightness() {
     if [ "${status}" -ne 0 ]; then
         ${DEBUG} && log $0 "brightness ${direction} failed (${status})"
     fi
-    notify_level "Brightness" "display.brightness"
+    notify_level "Brightness" "display.brightness" 1
 }
 
 ### Simple functions to execute button actions, including global kill.
@@ -412,7 +422,7 @@ set +e
           VOLUME_UP_PRESSED=false
           stop_volume_repeat
           if [ "${FN_A_PRESSED}" = false ] && [ "${FN_B_PRESSED}" = false ]; then
-            notify_level "Volume" "audio.volume"
+            notify_level "Volume" "audio.volume" 0
           fi
         fi
       ;;
@@ -432,7 +442,7 @@ set +e
           VOLUME_DOWN_PRESSED=false
           stop_volume_repeat
           if [ "${FN_A_PRESSED}" = false ] && [ "${FN_B_PRESSED}" = false ]; then
-            notify_level "Volume" "audio.volume"
+            notify_level "Volume" "audio.volume" 0
           fi
         fi
       ;;
