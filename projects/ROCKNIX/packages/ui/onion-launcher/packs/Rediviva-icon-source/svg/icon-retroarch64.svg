@@ -1,0 +1,57 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+  <defs>
+    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="0.4" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <g fill="none" stroke="#a703f8" stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)">
+
+    <!-- gamepad -->
+    <rect x="7" y="8" width="34" height="22" rx="6" stroke-width="2.8"/>
+    <path stroke-width="2.5" d="M 13.5 19 L 21.5 19 M 17.5 15 L 17.5 23"/>
+    <circle cx="29" cy="16.5" r="2.0" fill="#a703f8" stroke="none"/>
+    <circle cx="34" cy="20.5" r="2.0" fill="#a703f8" stroke="none"/>
+    <path stroke-width="2.4" d="M 12 8 L 12 5.5 M 36 8 L 36 5.5"/>
+    <!-- separator dots -->
+    <circle cx="24" cy="31.5" r="0.9" fill="#a703f8" stroke="none"/>
+    <rect x="17.67" y="33.50" width="1.57" height="1.57" fill="#a703f8" stroke="none"/>
+<rect x="16.25" y="33.50" width="1.57" height="1.57" fill="#a703f8" stroke="none"/>
+<rect x="14.84" y="33.50" width="1.57" height="1.57" fill="#a703f8" stroke="none"/>
+<rect x="13.42" y="33.50" width="1.57" height="1.57" fill="#a703f8" stroke="none"/>
+<rect x="12.00" y="33.50" width="1.57" height="1.57" fill="#a703f8" stroke="none"/>
+<rect x="12.00" y="34.92" width="1.57" height="1.57" fill="#a703f8" stroke="none"/>
+<rect x="12.00" y="36.34" width="1.57" height="1.57" fill="#a703f8" stroke="none"/>
+<rect x="12.00" y="37.75" width="1.57" height="1.57" fill="#a703f8" stroke="none"/>
+<rect x="12.00" y="39.17" width="1.57" height="1.57" fill="#a703f8" stroke="none"/>
+<rect x="12.00" y="40.59" width="1.57" height="1.57" fill="#a703f8" stroke="none"/>
+<rect x="12.00" y="42.01" width="1.57" height="1.57" fill="#a703f8" stroke="none"/>
+<rect x="13.42" y="37.75" width="1.57" height="1.57" fill="#a703f8" stroke="none"/>
+<rect x="14.84" y="37.75" width="1.57" height="1.57" fill="#a703f8" stroke="none"/>
+<rect x="16.25" y="37.75" width="1.57" height="1.57" fill="#a703f8" stroke="none"/>
+<rect x="17.67" y="37.75" width="1.57" height="1.57" fill="#a703f8" stroke="none"/>
+<rect x="17.67" y="39.17" width="1.57" height="1.57" fill="#a703f8" stroke="none"/>
+<rect x="17.67" y="40.59" width="1.57" height="1.57" fill="#a703f8" stroke="none"/>
+<rect x="17.67" y="42.01" width="1.57" height="1.57" fill="#a703f8" stroke="none"/>
+<rect x="16.25" y="42.01" width="1.57" height="1.57" fill="#a703f8" stroke="none"/>
+<rect x="14.84" y="42.01" width="1.57" height="1.57" fill="#a703f8" stroke="none"/>
+<rect x="13.42" y="42.01" width="1.57" height="1.57" fill="#a703f8" stroke="none"/>
+    <rect x="21.50" y="33.50" width="1.57" height="1.57" fill="#a703f8" stroke="none"/>
+<rect x="21.50" y="34.92" width="1.57" height="1.57" fill="#a703f8" stroke="none"/>
+<rect x="21.50" y="36.34" width="1.57" height="1.57" fill="#a703f8" stroke="none"/>
+<rect x="21.50" y="37.75" width="1.57" height="1.57" fill="#a703f8" stroke="none"/>
+<rect x="22.92" y="37.75" width="1.57" height="1.57" fill="#a703f8" stroke="none"/>
+<rect x="24.34" y="37.75" width="1.57" height="1.57" fill="#a703f8" stroke="none"/>
+<rect x="25.75" y="37.75" width="1.57" height="1.57" fill="#a703f8" stroke="none"/>
+<rect x="27.17" y="33.50" width="1.57" height="1.57" fill="#a703f8" stroke="none"/>
+<rect x="27.17" y="34.92" width="1.57" height="1.57" fill="#a703f8" stroke="none"/>
+<rect x="27.17" y="36.34" width="1.57" height="1.57" fill="#a703f8" stroke="none"/>
+<rect x="27.17" y="37.75" width="1.57" height="1.57" fill="#a703f8" stroke="none"/>
+<rect x="27.17" y="39.17" width="1.57" height="1.57" fill="#a703f8" stroke="none"/>
+<rect x="27.17" y="40.59" width="1.57" height="1.57" fill="#a703f8" stroke="none"/>
+<rect x="27.17" y="42.01" width="1.57" height="1.57" fill="#a703f8" stroke="none"/>
+<rect x="25.75" y="37.75" width="1.57" height="1.57" fill="#a703f8" stroke="none"/>
+
+  </g>
+</svg>

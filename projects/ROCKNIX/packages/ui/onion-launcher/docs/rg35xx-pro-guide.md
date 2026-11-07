@@ -132,7 +132,7 @@ games-internal/roms/Themes/Super Pocket/icons/gb.png
 
 The folder Dolphin shows as `STORAGE/roms` is not the folder the handheld reads. At boot, ROCKNIX covers `/storage/roms` with `games-internal/roms` (or with the TF2 card). A theme copied straight into `STORAGE/roms/Themes` sits underneath that cover, so Settings never sees it. Move those folders into `games-internal/roms/Themes`.
 
-Open **Settings**, then **Themes**, highlight the name from `theme.json`, and press the east button. **Default** is already installed under `/usr/share/onion-launcher/themes/default`, so the list is never empty. Applying a theme returns to Settings.
+Open **Settings**, then **Themes**, highlight the name from `theme.json`, and press the east button. **Default** is already installed under `/usr/share/onion-launcher/themes/default` on a fresh image, including its settings icons, so the list is never empty. Applying a theme returns to Settings. A theme you already chose stays selected after an upgrade. Default is what opens when that choice is missing.
 
 Settings starts with Shutdown and Restart, then Brightness, WIFI, Menu sound, and Sleep timer. Left and right change those three. Brightness is twenty steps, shown as `04/20`, and the backlight changes as soon as the number does. The step is stored as `backlight.level`. The M + Volume hotkey uses those same steps. Menu sound is `10/20` by default and stored as `audio.menu`. It loops `sound/bgm.mp3` from the current theme folder (`bgm.mp3` in the theme folder works too). 0 is silent. The track stops while a game or tool is open and starts again when the menu returns. Sleep timer steps through Off, 1, 2, 5, 10, 15, and 30 minutes, stored as `system.sleep.minutes`. The default is 5 min. While the menu is on screen, the backlight turns off after that long with no button press. The next button turns it back on. The handheld stays awake. Themes, Bluetooth, and Services follow those rows. The tool scripts come after Services: Start RetroArch, Start ScummVM, PortMaster, File Manager, RCLONE Backup, RClone Restore, Mount NFS, Remove ._ Files, Scan id Tech Games, then Scan ScummVM Games. Each script is listed once. A tool that is a script runs when you press the east button. A tool that is a folder opens, and Back returns to Settings. Games lists the RetroArch systems, plus ScummVM, PortMaster, and PICO-8. Standalone emulators and the Music Player are not installed. PC Engine CD uses `icons/pcecd.png`. TurboGrafx-CD uses that same picture and the short name TG-CD.
 
@@ -150,7 +150,7 @@ Recents, Favorites, Settings, and a console's game list use that same header whe
 
 Two details that change how a theme looks here:
 
-- Title, list, hint, battery, and grid each use the face named in `theme.json` (`fonts.<role>.file`). List defaults to bold. Fonts resolve from the theme `fonts/` folder, then the bundled Exo 2 Bold, then ROCKNIX system fonts (Liberation / Noto CJK). Absolute Miyoo paths are not used.
+- Title, list, hint, battery, and grid each use the face named in `theme.json` (`fonts.<role>.file`). A theme that omits the bold flag still gets a bold list. Default names Roboto Regular for list, hint, and grid, and Roboto Medium for the title and battery, with bold left off. Fonts resolve from the theme `fonts/` folder, then `/usr/share/onion-launcher/fonts/` (Roboto and Exo 2 Bold), then ROCKNIX system fonts (Liberation / Noto CJK). Absolute Miyoo paths are not used.
 
 ## 4. Back up saves
 

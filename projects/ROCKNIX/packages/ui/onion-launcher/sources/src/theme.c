@@ -31,12 +31,12 @@ void theme_defaults(Theme *theme)
     memset(theme, 0, sizeof(*theme));
     str_copy(theme->name, sizeof(theme->name), "Default");
     theme->format = 1;
-    role_defaults(&theme->title, 28, 255, 255, 255);
-    role_defaults(&theme->list, 24, 255, 255, 255);
+    role_defaults(&theme->title, 28, 0xF4, 0xEB, 0xDD);
+    role_defaults(&theme->list, 24, 0xF4, 0xEB, 0xDD);
     theme->list.bold = 1;
-    role_defaults(&theme->hint, 16, 215, 220, 228);
-    role_defaults(&theme->grid, 22, 255, 255, 255);
-    role_defaults(&theme->battery, 14, 255, 255, 255);
+    role_defaults(&theme->hint, 16, 0xD8, 0xBC, 0x7E);
+    role_defaults(&theme->grid, 22, 0xF4, 0xEB, 0xDD);
+    role_defaults(&theme->battery, 14, 0xD8, 0xBC, 0x7E);
     theme->grid1x4 = 22;
     theme->grid3x4 = 16;
     theme->battery_visible = 1;
@@ -53,12 +53,12 @@ void theme_defaults(Theme *theme)
     str_copy(theme->asset_topbar, sizeof(theme->asset_topbar), "backgrounds/topbar.png");
     str_copy(theme->asset_preview_frame, sizeof(theme->asset_preview_frame), "backgrounds/preview-frame.png");
     str_copy(theme->asset_footer, sizeof(theme->asset_footer), "backgrounds/footer.png");
-    color_set(&theme->page_color, 255, 255, 255);
-    color_set(&theme->total_color, 180, 186, 196);
-    color_set(&theme->grid_color, 255, 255, 255);
-    color_set(&theme->grid_selected, 255, 255, 255);
-    color_set(&theme->highlight, 122, 78, 214);
-    color_set(&theme->background, 18, 22, 32);
+    color_set(&theme->page_color, 0xD8, 0xBC, 0x7E);
+    color_set(&theme->total_color, 0xD8, 0xBC, 0x7E);
+    color_set(&theme->grid_color, 0xF4, 0xEB, 0xDD);
+    color_set(&theme->grid_selected, 0x2B, 0x2A, 0x28);
+    color_set(&theme->highlight, 0xE8, 0xA0, 0xCC);
+    color_set(&theme->background, 0x2B, 0x2A, 0x28);
 }
 
 int theme_parse_color(const char *text, ThemeColor *color)
@@ -270,6 +270,7 @@ int theme_load(Theme *theme, const char *dir)
         apply_color(colors, "battery", &theme->battery.color);
         apply_color(colors, "grid", &theme->grid_color);
         apply_color(colors, "gridSelected", &theme->grid_selected);
+        apply_color(colors, "icon", &theme->icon);
         theme->grid.color = theme->grid_color;
     }
 

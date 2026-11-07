@@ -1,0 +1,26 @@
+Rediviva branding image. The JPEG next to this file is the approved original.
+It was copied byte for byte. It was not redrawn, recompressed, or resized.
+
+File: rediviva-art-deco.jpg
+Bytes: 275754
+SHA256: 5e2554ecfeecd3e81059e3fb05ba29d02a43066bb42409fa14bc3cc2ec7912f2
+Format: baseline JPEG, JFIF, 1152×864, 8-bit, 3 components
+
+The file embeds a C2PA manifest (JUMBF, JPEG APP11). That manifest records:
+
+- Action: c2pa.created
+- Software agent: Grok Imagine
+- Digital source type: trained algorithmic media
+  http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia
+- Author: organization named SpaceXAI
+- Claim generator: Grok Imagine 0.0.0, org.contentauth.c2pa_rs 0.76.2
+- XMP instance ID: xmp:iid:2f9c8c34-da7a-4f04-a426-869de3831d1c
+- dc:title in the manifest: 72d5d9f3-6cd7-92d2-af17-d03eaa374fe9
+
+The signature certificate subject is "xAI Grok Imagine". The certificate is a
+self-signed ephemeral certificate marked for local use by the Content
+Authenticity SDK. It is not a public certificate authority.
+
+Installed path: /usr/share/onion-launcher/branding/rediviva-art-deco.jpg
+This file is branding. The launcher does not use it as a menu background,
+and it is not a boot splash. Menu text stays on solid charcoal.

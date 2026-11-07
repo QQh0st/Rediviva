@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+  <defs>
+    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="0.4" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <g fill="none" stroke="#a703f8" stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)">
+    <path stroke-width="2.8" d="
+      M 11 8 L 27 8 L 35 16 L 35 38 Q 35 40 33 40 L 11 40 Q 9 40 9 38 L 9 10 Q 9 8 11 8 Z"/>
+    <path stroke-width="2.2" d="M 27 8 L 27 16 L 35 16"/>
+    <!-- ._ hint: dot + underscore -->
+    <circle cx="16.5" cy="23" r="1.7" fill="#a703f8" stroke="none"/>
+    <path stroke-width="2.4" d="M 21 23 L 28.5 23"/>
+    <!-- X badge: stroke-only circle so X stays visible after recolor -->
+    <circle cx="34" cy="34" r="7.5" stroke-width="2.2"/>
+    <path stroke-width="2.6" d="M 30 30 L 38 38 M 38 30 L 30 38"/>
+  </g>
+</svg>

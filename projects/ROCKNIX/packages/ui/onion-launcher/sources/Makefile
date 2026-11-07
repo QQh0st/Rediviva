@@ -24,7 +24,7 @@ check: onion-launcher-tests
 	./onion-launcher-tests
 
 onion-launcher-tests: src/tests.c $(CORE_SRC)
-	$(CC) $(CFLAGS) -o $@ src/tests.c $(CORE_SRC)
+	$(CC) $(CFLAGS) -o $@ src/tests.c $(CORE_SRC) -lm
 
 demo: onion-launcher
 	python3 tests/make_demo.py demo
@@ -37,10 +37,25 @@ install: onion-launcher
 	install -m 0755 onion-launcher $(DESTDIR)$(PREFIX)/bin
 	install -d $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default
 	install -d $(DESTDIR)$(PREFIX)/share/onion-launcher/fonts
+	install -d $(DESTDIR)$(PREFIX)/share/onion-launcher/branding
+	test -f themes/default/theme.json
+	test -f themes/default/icons/icon-shutdown-n.png
+	test -f themes/default/icons/icon-shutdown-f.png
+	test -f themes/default/CC0-1.0.txt
+	test ! -e themes/default/backgrounds
+	test ! -e themes/default/fonts
 	cp -a themes/default/. $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/
-	# Ship only Exo2-Bold.ttf + OFL.txt (plus optional README).
-	install -m 0644 fonts/Exo2-Bold.ttf fonts/OFL.txt $(DESTDIR)$(PREFIX)/share/onion-launcher/fonts/
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/icon-wifi-n.png
+	# Exo 2 stays for themes that name it. Roboto static faces are the Default UI.
+	install -m 0644 fonts/Exo2-Bold.ttf fonts/OFL.txt \
+		fonts/Roboto-Regular.ttf fonts/Roboto-Medium.ttf fonts/Roboto-Bold.ttf \
+		fonts/Roboto-OFL.txt \
+		$(DESTDIR)$(PREFIX)/share/onion-launcher/fonts/
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/fonts/Roboto-Regular.ttf
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/fonts/Roboto-Medium.ttf
 	test ! -f fonts/README.txt || install -m 0644 fonts/README.txt $(DESTDIR)$(PREFIX)/share/onion-launcher/fonts/
+	install -m 0644 branding/rediviva-art-deco.jpg branding/PROVENANCE.txt \
+		$(DESTDIR)$(PREFIX)/share/onion-launcher/branding/
 	install -d $(DESTDIR)/usr/lib/autostart/daemons
 	install -m 0755 daemons/008-simplehttp $(DESTDIR)/usr/lib/autostart/daemons/008-simplehttp
 

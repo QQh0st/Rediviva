@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48" viewBox="0 0 48 48">
+  <defs>
+    <filter id="glow" x="-40%" y="-40%" width="180%" height="180%">
+      <feGaussianBlur stdDeviation="0.4" result="blur"/>
+      <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+  <g fill="none" stroke="#a703f8" stroke-linecap="round" stroke-linejoin="round" filter="url(#glow)">
+
+    <!-- back bubble -->
+    <rect x="8" y="10" width="22" height="18" rx="4" stroke-width="2.8"/>
+    <path stroke-width="2.2" d="M 14 28 L 14 34 L 20 28"/>
+    <!-- front bubble -->
+    <rect x="18" y="16" width="22" height="18" rx="4" stroke-width="2.8"/>
+    <path stroke-width="2.2" d="M 32 34 L 32 40 L 26 34"/>
+    <!-- A -->
+    <path stroke-width="2.0" d="M 15 23 L 19 14 L 23 23 M 16.5 20 L 21.5 20"/>
+    <!-- 文-ish: cross + base (simplified CJK mark) -->
+    <path stroke-width="2.0" d="M 25 22 L 33 22 M 29 19 L 29 29
+      M 26 26 L 29 29 L 32 26"/>
+
+  </g>
+</svg>
