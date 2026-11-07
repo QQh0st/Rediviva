@@ -1017,11 +1017,12 @@ static int step_from_percent(int percent)
     int step;
     if (percent < 0)
         percent = 0;
-    step = (percent + 5) / 10;
+    /* 5% is step 1 and 100% is step 20, matching the hotkey. */
+    step = (percent + 2) / 5;
     if (step < 1)
         step = 1;
-    if (step > 10)
-        step = 10;
+    if (step > 20)
+        step = 20;
     return step;
 }
 
@@ -1090,10 +1091,10 @@ static void apply_brightness(App *app)
     step = app->brightness_step;
     if (step < 1)
         step = 1;
-    if (step > 10)
-        step = 10;
+    if (step > 20)
+        step = 20;
     app->brightness_step = step;
-    apply_brightness_percent(app, step * 10);
+    apply_brightness_percent(app, step * 5);
 }
 
 static void set_display_power(int off)
@@ -1135,7 +1136,7 @@ static void format_adjust_badge(const App *app, Item *item)
         return;
     item->badge[0] = '\0';
     if (item->kind == KIND_BRIGHTNESS)
-        snprintf(item->badge, sizeof(item->badge), "%02d/10", app->brightness_step);
+        snprintf(item->badge, sizeof(item->badge), "%02d/20", app->brightness_step);
     else if (item->kind == KIND_MENUSOUND)
         snprintf(item->badge, sizeof(item->badge), "%d/20", app->menu_volume);
     else if (item->kind == KIND_SLEEP) {
@@ -1160,14 +1161,14 @@ static void load_prefs(App *app)
     char buf[64];
     int derived;
     int restored = 0;
-    app->brightness_step = 4;
+    app->brightness_step = 8;
     app->menu_volume = 10;
     app->sleep_minutes = 5;
     if (!app || app->dump_mode)
         return;
     buf[0] = '\0';
-    /* Hotkey steps store display.brightness. Prefer that over the 1-10
-     * slider so a later launcher start does not snap the panel backward. */
+    /* display.brightness is the percent (5-100). The badge is that value
+     * as a step from 1 to 20. backlight.level used to be Onion's 1-10. */
     if (rocknix_get("display.brightness", buf, sizeof(buf)) == 0 && buf[0]) {
         int percent = atoi(buf);
         if (percent >= 5 && percent <= 100) {
@@ -1180,6 +1181,10 @@ static void load_prefs(App *app)
         if (rocknix_get("backlight.level", buf, sizeof(buf)) == 0 && buf[0]) {
             int step = atoi(buf);
             if (step >= 1 && step <= 10) {
+                app->brightness_step = step * 2;
+                apply_brightness(app);
+                restored = 1;
+            } else if (step >= 11 && step <= 20) {
                 app->brightness_step = step;
                 apply_brightness(app);
                 restored = 1;
@@ -1188,7 +1193,7 @@ static void load_prefs(App *app)
     }
     if (!restored) {
         derived = read_backlight_step();
-        if (derived >= 1 && derived <= 10)
+        if (derived >= 1 && derived <= 20)
             app->brightness_step = derived;
     }
     buf[0] = '\0';
@@ -4129,22 +4134,21 @@ static void nudge_adjust(App *app, int sign)
     if (item->kind == KIND_BRIGHTNESS) {
         int percent = read_backlight_percent();
         int next;
-        /* Start from the panel, not the badge. M + Volume moves the
-         * backlight in 5% steps while this slider is on screen. */
+        /* One settings nudge is one hotkey step: 5%, shown as n/20. */
         if (percent < 0)
-            percent = app->brightness_step * 10;
+            percent = app->brightness_step * 5;
         if (sign < 0) {
-            if (percent <= 10)
+            if (percent <= 5)
                 next = percent;
             else {
-                next = percent - 10;
-                if (next < 10)
-                    next = 10;
+                next = percent - 5;
+                if (next < 5)
+                    next = 5;
             }
         } else if (percent >= 100) {
             next = percent;
         } else {
-            next = percent + 10;
+            next = percent + 5;
             if (next > 100)
                 next = 100;
         }

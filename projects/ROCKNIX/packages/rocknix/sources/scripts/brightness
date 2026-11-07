@@ -115,12 +115,12 @@ _sync_launcher_step() {
   # Screen 1 is the panel the launcher slider tracks.
   [ "${CURRENT_SETTING_KEY}" = "display.brightness" ] || return 0
 
-  step=$(( (percent + 5) / 10 ))
+  step=$(( percent / 5 ))
   if [ "${step}" -lt 1 ]; then
     step=1
   fi
-  if [ "${step}" -gt 10 ]; then
-    step=10
+  if [ "${step}" -gt 20 ]; then
+    step=20
   fi
   set_setting "backlight.level" "${step}"
 }
