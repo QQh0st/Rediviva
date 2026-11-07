@@ -4685,3 +4685,31 @@ int ui_dump(const char *home_ppm, const char *systems_ppm, const char *roms_ppm)
     SDL_Quit();
     return rc;
 }
+
+int ui_dump_settings(const char *settings_ppm)
+{
+    App app;
+    int rc = 0;
+    if (!settings_ppm)
+        return 0;
+    if (app_init(&app, 1) != 0)
+        return 1;
+    if (sdl_start(&app) != 0) {
+        app_shutdown(&app);
+        SDL_Quit();
+        return 1;
+    }
+    open_fonts(&app);
+    open_settings(&app);
+    app.selected = 0;
+    ensure_visible(&app);
+    draw_list(&app);
+    SDL_RenderPresent(app.renderer);
+    if (save_ppm(app.renderer, settings_ppm) != 0)
+        rc = 1;
+    app_shutdown(&app);
+    TTF_Quit();
+    IMG_Quit();
+    SDL_Quit();
+    return rc;
+}

@@ -645,6 +645,35 @@ static void test_branding_jpeg(void)
     expect(strncmp(line, expect_sha, 64) == 0, "branding jpeg sha256");
 }
 
+static void test_rediviva_pack(void)
+{
+    const char *dir = "packs/Rediviva";
+    char theme_json[512];
+    Theme theme;
+    if (!file_exists("packs/Rediviva/theme.json") && file_exists("../packs/Rediviva/theme.json"))
+        dir = "../packs/Rediviva";
+    snprintf(theme_json, sizeof(theme_json), "%s/theme.json", dir);
+    expect(file_exists(theme_json), "Rediviva theme.json present");
+    if (!file_exists(theme_json))
+        return;
+    setenv("ONION_SHARE", file_exists("fonts/Roboto-Regular.ttf") ? "." : "..", 1);
+    expect(theme_load(&theme, dir) == 0, "Rediviva pack loads");
+    expect(strcmp(theme.name, "Rediviva") == 0, "Rediviva display name");
+    expect(theme.background.r == 0x2B && theme.highlight.r == 0xE8 && theme.list_color.r == 0xF4, "Rediviva palette");
+    expect(theme.grid_selected.r == 0x2B && theme.hint_color.r == 0xD8, "Rediviva selected and hint");
+    expect(strstr(theme.list.name, "Roboto-Regular.ttf") != NULL, "Rediviva asks for bundled Roboto");
+    expect(strstr(theme.list.file, "Roboto-Regular.ttf") != NULL, "Rediviva resolves shared Roboto");
+    expect(theme.list.bold == 0, "Rediviva list is not faux bold");
+    snprintf(theme_json, sizeof(theme_json), "%s/fonts/unispace.ttf", dir);
+    expect(file_exists(theme_json) == 0, "unispace is not in the pack");
+    snprintf(theme_json, sizeof(theme_json), "%s/backgrounds/home.png", dir);
+    expect(file_exists(theme_json) == 0, "no menu background shipped");
+    snprintf(theme_json, sizeof(theme_json), "%s/icons/icon-shutdown-n.png", dir);
+    expect(file_exists(theme_json) == 1, "shutdown normal icon");
+    snprintf(theme_json, sizeof(theme_json), "%s/icons/icon-shutdown-f.png", dir);
+    expect(file_exists(theme_json) == 1, "shutdown focused icon");
+}
+
 int main(void)
 {
     char root[] = "/tmp/onion-launcher-test-XXXXXX";
@@ -661,6 +690,7 @@ int main(void)
     test_font_resolution(root);
     test_default_palette();
     test_branding_jpeg();
+    test_rediviva_pack();
     if (failures) {
         fprintf(stderr, "%d failure(s)\n", failures);
         return 1;

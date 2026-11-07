@@ -1,0 +1,139 @@
+Rediviva theme pack audit
+Pack: projects/ROCKNIX/packages/ui/onion-launcher/packs/Rediviva/
+Install copy: /storage/games-external/roms/themes/Rediviva
+(also scanned: /storage/games-external/roms/Themes, games-internal, /storage/roms/themes)
+Discovery: theme_discover() in sources/src/theme.c, roots listed in open_themes() in sources/src/ui.c.
+A folder is listed only when it contains theme.json. This pack does not replace
+themes/default and does not write current-theme by itself.
+
+Decision
+The pack is a separate theme, not a silent replacement of built-in Default.
+Default stays the image theme until someone selects Rediviva, or until a later
+change copies this theme.json and these icons over themes/default on purpose.
+make install still copies only themes/default. No theme-system or hardware change.
+
+Colors
+background #2B2A28 charcoal, list/title/grid #F4EBDD ivory, highlight #E8A0CC orchid,
+hint/page/total/battery/icon #D8BC7E gold, gridSelected #2B2A28 charcoal.
+Ivory/pink/gold against charcoal: 12.14 / 7.05 / 7.79.
+Charcoal on orchid: 7.05. Gold on orchid is 1.10, so selected icons are not gold.
+
+Fonts
+theme.json names Roboto-Regular.ttf and Roboto-Medium.ttf by basename, bold false.
+theme_resolve_font() in theme.c searches the theme fonts/ directory, then
+/usr/share/onion-launcher/fonts/<file>, then Exo2-Bold.ttf.
+The image already ships those Roboto files and their OFL. This pack has no fonts/
+directory. unispace.ttf from the source zip is not included. Its name table says
+"(c) 2000-2014 Typodermic Fonts Inc." and points at a license that was not in the zip.
+No Exo or Roboto file already in the tree was deleted.
+
+Recolor
+Source: CyberOnion - Copy/icons/recolor/ in the supplied zip. 42 files, each 48x48,
+8-bit RGBA. -n pixels are RGB #A703F8 with an alpha mask. -f pixels are RGB #FFFFFF
+with the same alpha mask. sources/tests/recolor_settings_icons.py copies that alpha
+and writes one RGB color: -n #D8BC7E, -f #2B2A28. Dimensions and the alpha plane
+match the source. No new shapes.
+
+All 42 are referenced. None were left out of the pack.
+Loader: icon_path_for_item() in ui.c, only when view == VIEW_SETTINGS, calls
+theme_settings_icon() in theme.c. That table is SETTINGS_ICON and names
+icon-<slug>-n.png and icon-<slug>-f.png.
+Rows added in open_settings() in ui.c: Shutdown, Restart, Language, Brightness,
+WIFI, Menu sound, Sleep timer (label matches sleeptimer; the stem "sleep" is not
+used once the label matches), Themes, Bluetooth, Services.
+Tool labels that match the same table are in
+projects/ROCKNIX/packages/misc/modules/sources/gamelist.xml:
+Start RetroArch (32-bit), Start RetroArch (64-bit), Start ScummVM, PortMaster,
+File Manager, RCLONE Backup, RCLONE Restore, Mount NFS, Remove ._ Files,
+Scan id Tech Games, Scan ScummVM Games.
+Slugs shipped, both -n and -f:
+bluetooth, brightness, filemanager, language, menusound, mountnfs, portmaster,
+rclonebackup, rclonerestore, removedotfiles, restart, retroarch32, retroarch64,
+scanidtech, scanscummvm, scummvm, services, shutdown, sleeptimer, themes, wifi.
+
+Selected settings row: no list-row image is shipped, so draw_list() fills the row
+with highlight and draws the -f icon on that fill. The -f RGB is charcoal.
+Unselected rows draw the -n icon on the charcoal page. The -n RGB is gold.
+
+Other PNGs in the zip
+None of these were recolored or copied into the pack.
+"Conditional" means this launcher looks the name up, but only on a path this pack
+does not enable. Shipping them would turn that path on or would ship art this
+pack is not using. "Leftover" means no lookup in this launcher.
+
+Conditional, not shipped
+icons/gb.png and icons/fc.png
+  theme_has_system_icons() in ui.c. If either file exists, the console list uses
+  draw_onion_systems() instead of the solid highlight grid.
+icons/<stem>.png for console ids from catalog_onion_icon() in catalog.c
+  (ICON_MAP), then icon_path_for_item() looks up <stem>-f.png, <stem>-n.png, <stem>.png.
+  Present in the zip and returned by ICON_MAP: 32X (from sega32x), 5200, 7800,
+  amiga, arcade, atari, atarist, c64, col, cpc, cps1, cps2, cps3, dos, fairchild
+  (from channelf), fc, fds, gb, gba, gbc, gg, gw, itv (from intellivision),
+  lynx, md, megaduck, ms, msx, nds, neocd, neogeo, ngp, ody, pce, pcecd, pico,
+  poke (from pokemini), ports, ps, satella (from saturn), scummvm, segacd, sfc,
+  sgb, supervision, tic (from tic80), vb (from virtualboy), vectrex, ws.
+  In the zip but not an ICON_MAP target, so used only if a system id already
+  equals that stem: search, segasgone, sgfx, sufami, vdp, video, zxs.
+icons/sel/<same names>
+  Not requested by any call. draw_onion_systems() comment mentions icons/sel.
+  The code asks for <stem>-f.png / <stem>-n.png / <stem>.png, not sel/<stem>.png.
+icons/*-alt.png (dos-alt, fc-alt, gba-alt, md-alt, pico-alt, sfc-alt, tic-alt, scummvm-alt)
+  No lookup appends -alt.
+icons/ic-game-n.png and icons/ic-game-f.png
+  theme_has_onion_home() requires ic-game-n.png before draw_onion_home().
+icons/ic-recent-n.png, ic-recent-f.png, ic-favorite-n.png, ic-favorite-f.png,
+  ic-setting-n.png, ic-setting-f.png
+  icon_path_for_item() and onion_icon_base() on the onion home path only.
+icons/ic-app-n.png, ic-app-f.png, ic-retroarch-n.png, ic-retroarch-f.png
+  No matching stem in rebuild_home() or theme_settings_icon().
+icons/bg-title.png, icons/div-line-h.png
+  blit_asset() in draw_onion_home(), which this pack does not enter.
+icons/icon-A-54.png, icons/icon-B-54.png
+  draw_onion_footer().
+icons/power-0%-icon.png, power-20%-icon.png, power-50%-icon.png, power-80%-icon.png,
+  power-full-icon.png
+  power_icon_name() / draw_battery_widget(). Without them the procedural header
+  still prints the percent as text.
+icons/icon-folder.png
+  icon_path_for_item() for stem "folder". Game folders then use the drawn glyph.
+icons/icon-brightness-48.png, icons/icon-setting-wifi.png, icons/icon-Shutdown.png
+  Names do not match icon-brightness-n.png, icon-wifi-n.png, or icon-shutdown-n.png.
+  theme_asset() is case-sensitive. These are not the settings files.
+
+Leftover, not shipped
+icons/app/*.png (activity, advancemenu, battery_monitor, clock, commander, dice,
+  display, ereader, expert, ffplay, gallery, gameswitcher, guest_off, guest_on,
+  logotweak, manual, music, pacman, pdf, retroarch, search, terminal, themes,
+  tweaks, tweaks_advanced, tweaks_icons, tweaks_menu_button, tweaks_network,
+  tweaks_system, tweaks_tools, tweaks_user_interface)
+  No path in this launcher opens icons/app/.
+icons/ic-power-charge-100%.png
+  power_icon_name() does not use this name.
+icons/sound-icon.png, icons/thumb-default.png
+  No string match in the launcher sources for these filenames.
+
+Backgrounds
+The zip has no backgrounds directory. This pack does not add one.
+theme.json omits assets, so the loader's default names (backgrounds/home.png and
+the list-row names) are used and the files are absent. draw_background() clears
+to colors.background. draw_list() uses the highlight fill.
+
+License and attribution
+Upstream theme: CyberOnion [Atomic] by Aemiii91
+https://github.com/OnionUI/Themes/tree/main/themes/CyberOnion%20(2-pack)%20by%20Aemiii91/CyberOnion%20[Atomic]%20by%20Aemiii91
+config.json author is Aemiii91.
+readme.md in that folder credits:
+- background music, Isle of Rain by Savfk, CC BY 4.0 (not included here)
+- app icons, Icons8 Dotted, https://icons8.com/
+The OnionUI/Themes repo root has CONTRIBUTING.md and no LICENSE file.
+CONTRIBUTING.md does not grant a reuse license. It says a theme can be removed
+after a takedown request.
+The console, skin, and app PNGs are not in this pack because that grant is missing
+and because this launcher does not need them for the solid-charcoal settings theme.
+The 48x48 recolor files are a separate set supplied in the remix zip. They are not
+the upstream icons/app files (those are 74x74 and the themes picture is a different
+shape). No license file was attached to the recolor set. They are included because
+they were supplied for this pack and every one is named by theme_settings_icon().
+unispace.ttf is Typodermic and is not included.
+Roboto stays under its existing OFL in sources/fonts/Roboto-OFL.txt.

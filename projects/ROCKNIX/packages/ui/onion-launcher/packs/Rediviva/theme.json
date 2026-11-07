@@ -1,0 +1,38 @@
+{
+  "format": 1,
+  "name": "Rediviva",
+  "author": "Daniel",
+  "screen": { "w": 640, "h": 480 },
+  "colors": {
+    "background": "#2B2A28",
+    "highlight": "#E8A0CC",
+    "list": "#F4EBDD",
+    "title": "#F4EBDD",
+    "hint": "#D8BC7E",
+    "page": "#D8BC7E",
+    "total": "#D8BC7E",
+    "battery": "#D8BC7E",
+    "grid": "#F4EBDD",
+    "gridSelected": "#2B2A28",
+    "icon": "#D8BC7E"
+  },
+  "fonts": {
+    "title": { "file": "Roboto-Medium.ttf", "size": 28, "bold": false, "outline": 0 },
+    "list": { "file": "Roboto-Regular.ttf", "size": 24, "bold": false, "outline": 0 },
+    "hint": { "file": "Roboto-Regular.ttf", "size": 16, "bold": false, "outline": 0 },
+    "battery": { "file": "Roboto-Medium.ttf", "size": 14, "bold": false, "outline": 0 },
+    "grid": { "file": "Roboto-Regular.ttf", "size": 22, "bold": false, "outline": 0 }
+  },
+  "battery": { "visible": true, "align": "center", "offsetX": 0, "offsetY": 0 },
+  "layout": {
+    "listRowH": 60,
+    "listTextPadX": 20,
+    "homeIconSlots": 4,
+    "systemsCols": 4,
+    "systemsRows": 2,
+    "footerY": 450,
+    "grid1x4": 22,
+    "grid3x4": 16
+  },
+  "hideLabels": { "icons": false, "hints": false }
+}
