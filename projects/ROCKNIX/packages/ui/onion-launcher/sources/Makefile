@@ -43,20 +43,18 @@ install: onion-launcher
 	test -f themes/default/icons/icon-shutdown-f.png
 	test -f themes/default/CC0-1.0.txt
 	# Default ships no menu art and no theme-private fonts. Docker image
-	# builds copy the working tree, so an empty leftover directory must not
-	# fail install. A directory that contains a file is still an error.
+	# builds copy the working tree, so a local backgrounds or fonts
+	# directory must not fail install and must not be packaged.
+	cp -a themes/default/. $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/
+	rm -rf $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/backgrounds \
+		$(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/fonts
 	@for extra in backgrounds fonts; do \
 	  dir=themes/default/$$extra; \
 	  if [ -e "$$dir" ]; then \
-	    if find "$$dir" -type f -print -quit | grep -q .; then \
-	      echo "Default theme must not ship $$dir" >&2; \
-	      find "$$dir" -type f >&2; \
-	      exit 1; \
-	    fi; \
-	    rm -rf "$$dir"; \
+	    echo "Left $$dir out of the image" >&2; \
+	    find "$$dir" -type f >&2 || true; \
 	  fi; \
 	done
-	cp -a themes/default/. $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/
 	test ! -e $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/backgrounds
 	test ! -e $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/fonts
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/icon-wifi-n.png
