@@ -1,0 +1,160 @@
+#!/bin/bash
+# Render the home screen and both system-grid pages, and check the selection.
+set -e
+cd "$(dirname "$0")/.."
+root="$(mktemp -d)"
+trap 'rm -rf "$root"' EXIT
+
+python3 - "$root" << 'PY'
+import sys
+from pathlib import Path
+root = Path(sys.argv[1])
+systems = [
+    ("atari7800", "Atari 7800", ".a78"),
+    ("gamegear", "Game Gear", ".gg"),
+    ("gb", "GB", ".gb"),
+    ("gbc", "GBC", ".gbc"),
+    ("mastersystem", "Master System", ".sms"),
+    ("genesis", "Genesis", ".md"),
+    ("nes", "NES", ".nes"),
+    ("ngp", "NG Pocket", ".ngp"),
+    ("pcengine", "PC Engine", ".pce"),
+    ("pcenginecd", "PC Engine CD", ".chd"),
+    ("pico8", "PICO-8", ".p8"),
+    ("ports", "Ports", ".sh"),
+    ("sega32x", "Sega 32X", ".32x"),
+    ("segacd", "Sega CD", ".chd"),
+    ("snes", "SNES", ".sfc"),
+]
+parts = ["<?xml version=\"1.0\"?>", "<systemList>"]
+for name, full, ext in systems:
+    folder = root / "roms" / name
+    folder.mkdir(parents=True)
+    (folder / ("Game" + ext)).write_text("rom")
+    parts.append(
+        "<system>"
+        f"<name>{name}</name><fullname>{full}</fullname>"
+        f"<path>/storage/roms/{name}</path>"
+        f"<extension>{ext}</extension>"
+        "<command>/bin/true %ROM%</command>"
+        f"<theme>{name}</theme>"
+        "</system>"
+    )
+parts.append("</systemList>")
+(root / "es_systems.cfg").write_text("\n".join(parts) + "\n")
+(root / "state").mkdir()
+print("library", len(systems))
+PY
+
+share="$(pwd)"
+out="$root/frames"
+mkdir -p "$out"
+ONION_SYSTEMS="$root/es_systems.cfg" \
+ONION_ROM_PREFIX="$root/roms" \
+ONION_STATE_DIR="$root/state" \
+ONION_SHARE="$share" \
+SDL_VIDEODRIVER=offscreen \
+  ./onion-launcher --dump-nav "$out"
+
+# A custom highlight must drive the brackets, including a system with no picture.
+custom="$root/custom-theme"
+mkdir -p "$custom/icons"
+ln -s "$share/themes/default/icons/"*.png "$custom/icons/"
+rm -f "$custom/icons/gb.png"
+cat > "$custom/theme.json" << 'EOF'
+{
+  "format": 1,
+  "name": "Pocket Custom",
+  "colors": {
+    "background": "#101820",
+    "highlight": "#33CC66",
+    "list": "#F4EBDD",
+    "title": "#F4EBDD",
+    "hint": "#D8BC7E",
+    "page": "#D8BC7E",
+    "grid": "#F4EBDD",
+    "gridSelected": "#101820"
+  }
+}
+EOF
+printf '%s\n' "$custom" > "$root/state/current-theme"
+python3 - "$root" << 'PY'
+import sys
+from pathlib import Path
+root = Path(sys.argv[1])
+parts = ["<?xml version=\"1.0\"?>", "<systemList>"]
+for name, full, ext in (("gb", "GB", ".gb"), ("fc", "NES", ".nes")):
+    folder = root / "missing" / name
+    folder.mkdir(parents=True)
+    (folder / ("Game" + ext)).write_text("rom")
+    parts.append(
+        "<system>"
+        f"<name>{name}</name><fullname>{full}</fullname>"
+        f"<path>/storage/roms/{name}</path>"
+        f"<extension>{ext}</extension>"
+        "<command>/bin/true %ROM%</command>"
+        f"<theme>{name}</theme>"
+        "</system>"
+    )
+parts.append("</systemList>")
+(root / "missing.cfg").write_text("\n".join(parts) + "\n")
+PY
+custom_out="$root/custom-frames"
+mkdir -p "$custom_out"
+ONION_SYSTEMS="$root/missing.cfg" \
+ONION_ROM_PREFIX="$root/missing" \
+ONION_STATE_DIR="$root/state" \
+ONION_SHARE="$share" \
+SDL_VIDEODRIVER=offscreen \
+  ./onion-launcher --dump-nav "$custom_out"
+
+python3 - "$out" "$custom_out" << 'PY'
+import hashlib, sys
+from pathlib import Path
+out = Path(sys.argv[1])
+custom = Path(sys.argv[2])
+gb = Path("themes/default/icons/gb.png")
+digest = hashlib.sha256(gb.read_bytes()).hexdigest()
+expect = "7122db535c4aa61180800debb5f79681df564d7a844cb1922a809de9966085f2"
+if digest != expect:
+    raise SystemExit(f"gb.png changed: {digest}")
+
+def ppm(path):
+    data = path.read_bytes()
+    header, rest = data.split(b"\n", 1)
+    if header != b"P6":
+        raise SystemExit(path)
+    size, rest = rest.split(b"\n", 1)
+    w, h = (int(n) for n in size.split())
+    depth, pixels = rest.split(b"\n", 1)
+    if w != 640 or h != 480 or depth != b"255" or len(pixels) != w * h * 3:
+        raise SystemExit(f"{path} is {w}x{h} {len(pixels)} bytes")
+    return w, h, pixels
+
+def px(pixels, x, y):
+    i = (y * 640 + x) * 3
+    return pixels[i:i+3]
+
+for name in ("home-recents.ppm", "home-favorites.ppm", "grid-page1-first.ppm",
+             "grid-page1-fourth.ppm", "grid-page2-first.ppm", "grid-page2-last.ppm",
+             "grid-return.ppm", "gamelist.ppm"):
+    ppm(out / name)
+# Page 2's empty eighth cell stays the page color. The focused cell does not.
+_, _, last = ppm(out / "grid-page2-last.ppm")
+# Slot 7 bracket point for a 120x130 icon: art (500, 224), sample (498, 222).
+empty = px(last, 498, 222)
+if empty != bytes((0x2B, 0x2A, 0x28)):
+    raise SystemExit(f"partial page painted an empty cell {empty.hex()}")
+# Last visible console is slot 6: art (340, 224), sample (338, 222), orchid.
+focus = px(last, 338, 222)
+if focus != bytes((0xE8, 0xA0, 0xCC)):
+    raise SystemExit(f"page 2 focus is {focus.hex()}")
+# Custom theme's first console has no gb.png. Its bracket is the custom green.
+_, _, custom_grid = ppm(custom / "grid-page1-first.ppm")
+custom_focus = px(custom_grid, 18, 50)
+if custom_focus != bytes((0x33, 0xCC, 0x66)):
+    raise SystemExit(f"custom focus is {custom_focus.hex()}, not the theme highlight")
+print("nav frames ok")
+PY
+
+echo "navigation checks passed"

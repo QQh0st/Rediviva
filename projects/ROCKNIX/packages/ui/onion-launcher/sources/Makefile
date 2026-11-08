@@ -23,6 +23,9 @@ onion-launcher: $(CORE_SRC) $(UI_SRC)
 check: onion-launcher-tests
 	./onion-launcher-tests
 
+check-nav: onion-launcher
+	./tests/check_nav.sh
+
 onion-launcher-tests: src/tests.c $(CORE_SRC)
 	$(CC) $(CFLAGS) -o $@ src/tests.c $(CORE_SRC) -lm
 

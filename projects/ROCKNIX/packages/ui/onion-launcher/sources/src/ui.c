@@ -275,6 +275,20 @@ static SDL_Color label_ink(const App *app, int selected, int on_fill)
     return idle;
 }
 
+/* gridSelected is the ink used on a highlight fill. On the Default page that
+   color is charcoal on charcoal, so it cannot mark a system label. The system
+   grid uses the highlight itself, and falls back to a contrasting ink when a
+   custom highlight would disappear into the page. */
+static SDL_Color focus_mark(const App *app)
+{
+    SDL_Color page = color_of(app->theme.background, 0x2B, 0x2A, 0x28);
+    SDL_Color mark = color_of(app->theme.highlight, 0xE8, 0xA0, 0xCC);
+    SDL_Color idle = color_of(app->theme.grid_color, 0xF4, 0xEB, 0xDD);
+    if (contrast_ratio(mark, page) >= 3.0)
+        return mark;
+    return ink_on_fill(page, mark, idle);
+}
+
 static SDL_Color icon_ink(const App *app)
 {
     SDL_Color background = color_of(app->theme.background, 0x2B, 0x2A, 0x28);
@@ -334,6 +348,33 @@ static void draw_focus_fill(SDL_Renderer *renderer, SDL_Rect rect, SDL_Color fil
     edge.w = 2;
     edge.h = rect.h;
     SDL_RenderFillRect(renderer, &edge);
+}
+
+/* Four corner brackets. They sit on the page around the picture, so the
+   focus is a shape even when the picture itself does not change. */
+static void draw_focus_brackets(SDL_Renderer *renderer, SDL_Rect art, SDL_Color stroke)
+{
+    const int thick = 3;
+    const int arm = 16;
+    int corner;
+    SDL_SetRenderDrawColor(renderer, stroke.r, stroke.g, stroke.b, 255);
+    for (corner = 0; corner < 4; corner++) {
+        int left = corner == 0 || corner == 2;
+        int top = corner < 2;
+        int x0 = left ? art.x - thick : art.x + art.w;
+        int y0 = top ? art.y - thick : art.y + art.h - thick;
+        SDL_Rect seg;
+        seg.w = arm;
+        seg.h = thick;
+        seg.x = left ? x0 : x0 - arm + thick;
+        seg.y = y0;
+        SDL_RenderFillRect(renderer, &seg);
+        seg.w = thick;
+        seg.h = arm;
+        seg.x = left ? x0 : x0;
+        seg.y = top ? y0 : y0 - arm + thick;
+        SDL_RenderFillRect(renderer, &seg);
+    }
 }
 
 static int clamp_size(int size, int fallback, int cap)
@@ -2051,6 +2092,22 @@ static void draw_battery_widget(App *app)
     }
 }
 
+static void draw_footer_button(App *app, const char *icon, const char *label, int *x, SDL_Color hint)
+{
+    int icon_w = 0;
+    int icon_h = 0;
+    int text_w = 0;
+    int text_h = 0;
+    if (asset_size(app, icon, &icon_w, &icon_h)) {
+        blit_asset(app, icon, *x, 450 - icon_h / 2, NULL, NULL);
+        *x += icon_w + 6;
+    }
+    if (!app->font_small || TTF_SizeUTF8(app->font_small, label, &text_w, &text_h) != 0)
+        return;
+    draw_text(app, app->font_small, label, *x, 450 - text_h / 2, hint, text_w + 4);
+    *x += text_w + 22;
+}
+
 static void draw_onion_footer(App *app, const char *page_text)
 {
     int a_w = 0;
@@ -2059,17 +2116,24 @@ static void draw_onion_footer(App *app, const char *page_text)
     int b_h = 0;
     int text_w = 0;
     int text_h = 0;
+    int named = app->view == VIEW_HOME || app->view == VIEW_SYSTEMS;
     SDL_Color hint = color_of(app->theme.hint_color, 220, 224, 230);
     if (app->theme.hide_hints)
         return;
     blit_asset(app, app->theme.asset_footer, 0, 420, NULL, NULL);
-    if (asset_size(app, "icon-A-54.png", &a_w, &a_h))
-        blit_asset(app, "icon-A-54.png", 20, 450 - a_h / 2, NULL, NULL);
-    if (asset_size(app, "icon-B-54.png", &b_w, &b_h))
-        blit_asset(app, "icon-B-54.png", 158 + a_w, 450 - b_h / 2, NULL, NULL);
-    if (app->font_small && TTF_SizeUTF8(app->font_small, "SELECT", &text_w, &text_h) == 0) {
-        draw_text(app, app->font_small, "SELECT", 26 + a_w, 450 - text_h / 2, hint, 140);
-        draw_text(app, app->font_small, "BACK", 164 + a_w + b_w, 450 - text_h / 2, hint, 120);
+    if (named) {
+        int x = 16;
+        draw_footer_button(app, "icon-A-54.png", "A Select", &x, hint);
+        draw_footer_button(app, "icon-B-54.png", "B Back", &x, hint);
+    } else {
+        if (asset_size(app, "icon-A-54.png", &a_w, &a_h))
+            blit_asset(app, "icon-A-54.png", 20, 450 - a_h / 2, NULL, NULL);
+        if (asset_size(app, "icon-B-54.png", &b_w, &b_h))
+            blit_asset(app, "icon-B-54.png", 158 + a_w, 450 - b_h / 2, NULL, NULL);
+        if (app->font_small && TTF_SizeUTF8(app->font_small, "SELECT", &text_w, &text_h) == 0) {
+            draw_text(app, app->font_small, "SELECT", 26 + a_w, 450 - text_h / 2, hint, 140);
+            draw_text(app, app->font_small, "BACK", 164 + a_w + b_w, 450 - text_h / 2, hint, 120);
+        }
     }
     if (page_text && page_text[0] && app->font_small &&
         TTF_SizeUTF8(app->font_small, page_text, &text_w, &text_h) == 0) {
@@ -2128,7 +2192,11 @@ static void draw_onion_title(App *app)
 
 /* Console list: four columns, two rows, icons at their real size.
    The label uses the grid font and sits in the clear band under the glyph.
-   The focused icon is icons/sel, not a solid bar. */
+   The picture is not swapped for a selected asset on Default: there is no
+   icons/sel set, and gridSelected is charcoal on the charcoal page, so a
+   label recolor through label_ink() draws the same ivory as the idle label.
+   Corner brackets and a highlight-colored caption mark the focus instead.
+   A theme that does ship icons/sel/<stem>.png or <stem>-f.png still uses it. */
 static void draw_onion_systems(App *app)
 {
     static const int col_w = 160;
@@ -2164,7 +2232,14 @@ static void draw_onion_systems(App *app)
             continue;
         }
         selected = index == app->selected;
-        icon_path_for_item(app, item, selected, icon, sizeof(icon));
+        icon[0] = '\0';
+        if (selected) {
+            char sel_name[160];
+            snprintf(sel_name, sizeof(sel_name), "icons/sel/%s.png", item->icon_stem);
+            theme_asset(&app->theme, sel_name, icon, sizeof(icon));
+        }
+        if (!icon[0])
+            icon_path_for_item(app, item, selected, icon, sizeof(icon));
         texture = cached_texture(app, icon);
         dest.w = 120;
         dest.h = 130;
@@ -2184,12 +2259,14 @@ static void draw_onion_systems(App *app)
             SDL_RenderCopy(app->renderer, texture, NULL, &dest);
         else if (item->icon_stem[0])
             draw_glyph(app, item->icon_stem, item->label, dest, icon_ink(app));
+        if (selected)
+            draw_focus_brackets(app->renderer, dest, focus_mark(app));
         if (!app->theme.hide_icon_labels && labels && item->label[0]) {
             int text_w = 0;
             int text_h = 0;
             int text_x = dest.x;
             TTF_Font *used = labels;
-            SDL_Color ink = label_ink(app, selected, 0);
+            SDL_Color ink = selected ? focus_mark(app) : label_ink(app, 0, 0);
             if (TTF_SizeUTF8(used, item->label, &text_w, &text_h) == 0 &&
                 text_w > col_w - 8 && app->font_grid3_small) {
                 used = app->font_grid3_small;
@@ -4716,6 +4793,322 @@ int ui_dump_settings(const char *settings_ppm)
     SDL_RenderPresent(app.renderer);
     if (save_ppm(app.renderer, settings_ppm) != 0)
         rc = 1;
+    app_shutdown(&app);
+    TTF_Quit();
+    IMG_Quit();
+    SDL_Quit();
+    return rc;
+}
+
+static SDL_Surface *grab_frame(SDL_Renderer *renderer)
+{
+    SDL_Surface *surface = SDL_CreateRGBSurfaceWithFormat(0, SCREEN_W, SCREEN_H, 24, SDL_PIXELFORMAT_RGB24);
+    if (!surface)
+        return NULL;
+    if (SDL_RenderReadPixels(renderer, NULL, SDL_PIXELFORMAT_RGB24, surface->pixels, surface->pitch) != 0) {
+        SDL_FreeSurface(surface);
+        return NULL;
+    }
+    return surface;
+}
+
+static void frame_pixel(const SDL_Surface *frame, int x, int y, SDL_Color *out)
+{
+    const unsigned char *px;
+    out->a = 255;
+    if (!frame || x < 0 || y < 0 || x >= frame->w || y >= frame->h) {
+        out->r = out->g = out->b = 0;
+        return;
+    }
+    px = (const unsigned char *)frame->pixels + y * frame->pitch + x * 3;
+    out->r = px[0];
+    out->g = px[1];
+    out->b = px[2];
+}
+
+static int color_near(SDL_Color got, SDL_Color want, int tol)
+{
+    return abs((int)got.r - (int)want.r) <= tol &&
+           abs((int)got.g - (int)want.g) <= tol &&
+           abs((int)got.b - (int)want.b) <= tol;
+}
+
+/* The system pictures are 120x130. The top-left bracket is the 3px stroke
+   just outside that rectangle, so (art_x - 2, art_y - 2) is on the stroke. */
+static void system_bracket_point(int slot, int *x, int *y)
+{
+    int col = slot % 4;
+    int row = slot / 4;
+    int art_x = col * 160 + 20;
+    int art_y = row == 0 ? 52 : 224;
+    *x = art_x - 2;
+    *y = art_y - 2;
+}
+
+static int frame_shows_text(const SDL_Surface *frame, TTF_Font *font, const char *text, SDL_Color color)
+{
+    SDL_Surface *glyph;
+    SDL_Surface *rgba;
+    int x;
+    int y;
+    int opaque = 0;
+    int gy;
+    int gx;
+    if (!frame || !font || !text || !text[0])
+        return 0;
+    glyph = TTF_RenderUTF8_Blended(font, text, color);
+    if (!glyph)
+        return 0;
+    rgba = SDL_ConvertSurfaceFormat(glyph, SDL_PIXELFORMAT_RGBA32, 0);
+    SDL_FreeSurface(glyph);
+    if (!rgba)
+        return 0;
+    for (gy = 0; gy < rgba->h; gy++) {
+        for (gx = 0; gx < rgba->w; gx++) {
+            Uint32 pix = *(Uint32 *)((unsigned char *)rgba->pixels + gy * rgba->pitch + gx * 4);
+            Uint8 r, g, b, a;
+            SDL_GetRGBA(pix, rgba->format, &r, &g, &b, &a);
+            if (a >= 200)
+                opaque++;
+        }
+    }
+    if (opaque < 8) {
+        SDL_FreeSurface(rgba);
+        return 0;
+    }
+    for (y = 400; y + rgba->h <= frame->h; y++) {
+        for (x = 0; x + rgba->w <= 460; x++) {
+            int hits = 0;
+            int need = 0;
+            for (gy = 0; gy < rgba->h; gy++) {
+                for (gx = 0; gx < rgba->w; gx++) {
+                    Uint32 pix = *(Uint32 *)((unsigned char *)rgba->pixels + gy * rgba->pitch + gx * 4);
+                    Uint8 r, g, b, a;
+                    SDL_Color screen;
+                    SDL_GetRGBA(pix, rgba->format, &r, &g, &b, &a);
+                    if (a < 200)
+                        continue;
+                    need++;
+                    frame_pixel(frame, x + gx, y + gy, &screen);
+                    if (abs((int)screen.r - (int)r) + abs((int)screen.g - (int)g) + abs((int)screen.b - (int)b) <= 90)
+                        hits++;
+                }
+            }
+            if (need > 0 && hits * 100 >= need * 65) {
+                SDL_FreeSurface(rgba);
+                return 1;
+            }
+        }
+    }
+    SDL_FreeSurface(rgba);
+    return 0;
+}
+
+static int draw_save(App *app, const char *dir, const char *name, SDL_Surface **frame)
+{
+    char path[512];
+    draw_list(app);
+    if (frame) {
+        SDL_FreeSurface(*frame);
+        *frame = grab_frame(app->renderer);
+        if (!*frame)
+            return -1;
+    }
+    snprintf(path, sizeof(path), "%s/%s", dir, name);
+    return save_ppm(app->renderer, path);
+}
+
+static int expect_mark(const SDL_Surface *frame, int slot, int on, SDL_Color mark, SDL_Color page)
+{
+    int x;
+    int y;
+    SDL_Color px;
+    SDL_Color want = on ? mark : page;
+    system_bracket_point(slot, &x, &y);
+    frame_pixel(frame, x, y, &px);
+    if (color_near(px, want, on ? 12 : 20))
+        return 0;
+    fprintf(stderr, "system slot %d %s: pixel %d,%d is #%02x%02x%02x, wanted #%02x%02x%02x\n",
+            slot, on ? "focused" : "idle", x, y, px.r, px.g, px.b, want.r, want.g, want.b);
+    return -1;
+}
+
+static int expect_phrase(const SDL_Surface *frame, TTF_Font *font, const char *text, SDL_Color color, int present)
+{
+    int found = frame_shows_text(frame, font, text, color);
+    if (found == present)
+        return 0;
+    fprintf(stderr, "footer %s \"%s\"\n", present ? "missing" : "unexpected", text);
+    return -1;
+}
+
+int ui_dump_navigation(const char *dir)
+{
+    App app;
+    SDL_Surface *frame = NULL;
+    SDL_Color mark;
+    SDL_Color page;
+    SDL_Color hint;
+    int rc = 0;
+    int games;
+    int center_r = -1;
+    int center_g = -1;
+    int center_b = -1;
+    if (!dir || !dir[0])
+        return 1;
+    if (app_init(&app, 1) != 0)
+        return 1;
+    if (sdl_start(&app) != 0) {
+        app_shutdown(&app);
+        SDL_Quit();
+        return 1;
+    }
+    open_fonts(&app);
+    mark = focus_mark(&app);
+    page = color_of(app.theme.background, 0x2B, 0x2A, 0x28);
+    hint = color_of(app.theme.hint_color, 0xD8, 0xBC, 0x7E);
+
+    app.selected = 0;
+    if (draw_save(&app, dir, "home-recents.ppm", &frame) != 0)
+        rc = 1;
+    if (expect_phrase(frame, app.font_small, "A Select", hint, 1) != 0 ||
+        expect_phrase(frame, app.font_small, "B Back", hint, 1) != 0 ||
+        expect_phrase(frame, app.font_small, "Y Favorite", hint, 0) != 0)
+        rc = 1;
+    {
+        SDL_Surface *recents = frame ? SDL_ConvertSurfaceFormat(frame, SDL_PIXELFORMAT_RGB24, 0) : NULL;
+        int changed_recent = 0;
+        int changed_favorite = 0;
+        int ix;
+        int iy;
+        app.selected = 1;
+        if (draw_save(&app, dir, "home-favorites.ppm", &frame) != 0)
+            rc = 1;
+        if (recents && frame) {
+            for (iy = 100; iy < 160; iy++) {
+                for (ix = 20; ix < 120; ix++) {
+                    SDL_Color a;
+                    SDL_Color b;
+                    frame_pixel(recents, ix, iy, &a);
+                    frame_pixel(frame, ix, iy, &b);
+                    if (!color_near(a, b, 8))
+                        changed_recent++;
+                }
+                for (ix = 175; ix < 275; ix++) {
+                    SDL_Color a;
+                    SDL_Color b;
+                    frame_pixel(recents, ix, iy, &a);
+                    frame_pixel(frame, ix, iy, &b);
+                    if (!color_near(a, b, 8))
+                        changed_favorite++;
+                }
+            }
+        }
+        SDL_FreeSurface(recents);
+        if (changed_recent < 200 || changed_favorite < 200) {
+            fprintf(stderr, "home selection did not move (%d recent pixels, %d favorite pixels)\n",
+                    changed_recent, changed_favorite);
+            rc = 1;
+        }
+    }
+
+    for (games = 0; games < app.item_count; games++) {
+        if (app.items[games].kind == KIND_GAMES) {
+            app.selected = games;
+            activate(&app);
+            break;
+        }
+    }
+    if (app.view != VIEW_SYSTEMS || app.item_count < 1 || !app.items[0].icon_stem[0]) {
+        fprintf(stderr, "system grid did not open\n");
+        rc = 1;
+        goto done;
+    }
+
+    app.selected = 0;
+    ensure_visible(&app);
+    if (draw_save(&app, dir, "grid-page1-first.ppm", &frame) != 0)
+        rc = 1;
+    if (expect_mark(frame, 0, 1, mark, page) != 0 || expect_mark(frame, 1, 0, mark, page) != 0)
+        rc = 1;
+    if (expect_phrase(frame, app.font_small, "A Select", hint, 1) != 0 ||
+        expect_phrase(frame, app.font_small, "B Back", hint, 1) != 0 ||
+        expect_phrase(frame, app.font_small, "Y Favorite", hint, 0) != 0)
+        rc = 1;
+    {
+        SDL_Color mid;
+        frame_pixel(frame, 80, 117, &mid);
+        center_r = mid.r;
+        center_g = mid.g;
+        center_b = mid.b;
+    }
+
+    if (app.item_count > 1) {
+        int dest = app.item_count > 3 ? 3 : app.item_count - 1;
+        move_selection(&app, dest - app.selected);
+        if (draw_save(&app, dir, "grid-page1-fourth.ppm", &frame) != 0)
+            rc = 1;
+        if (expect_mark(frame, dest, 1, mark, page) != 0 || expect_mark(frame, 0, 0, mark, page) != 0)
+            rc = 1;
+    }
+    {
+        SDL_Color mid;
+        frame_pixel(frame, 80, 117, &mid);
+        if (mid.r != center_r || mid.g != center_g || mid.b != center_b) {
+            fprintf(stderr, "moving the selection repainted the idle system picture\n");
+            rc = 1;
+        }
+    }
+
+    if (app.item_count > 8) {
+        int last = app.item_count - 1;
+        int last_slot;
+        move_selection(&app, 8 - app.selected);
+        if (app.scroll != 8) {
+            fprintf(stderr, "page 2 did not start at item 8 (scroll %d)\n", app.scroll);
+            rc = 1;
+        }
+        if (draw_save(&app, dir, "grid-page2-first.ppm", &frame) != 0)
+            rc = 1;
+        if (expect_mark(frame, 0, 1, mark, page) != 0 || expect_mark(frame, 1, 0, mark, page) != 0)
+            rc = 1;
+        move_selection(&app, last - app.selected);
+        last_slot = last - app.scroll;
+        if (draw_save(&app, dir, "grid-page2-last.ppm", &frame) != 0)
+            rc = 1;
+        if (expect_mark(frame, last_slot, 1, mark, page) != 0 || expect_mark(frame, 0, 0, mark, page) != 0)
+            rc = 1;
+        if (last_slot < 7 && expect_mark(frame, 7, 0, mark, page) != 0)
+            rc = 1;
+    }
+
+    app.selected = 0;
+    ensure_visible(&app);
+    activate(&app);
+    if (app.view != VIEW_GAMES) {
+        fprintf(stderr, "opening a system did not reach the game list\n");
+        rc = 1;
+    } else if (draw_save(&app, dir, "gamelist.ppm", &frame) != 0) {
+        rc = 1;
+    } else if (expect_phrase(frame, app.font_small, "A Open", hint, 1) != 0 ||
+               expect_phrase(frame, app.font_small, "B Back", hint, 1) != 0 ||
+               expect_phrase(frame, app.font_small, "Y Favorite", hint, 1) != 0 ||
+               expect_phrase(frame, app.font_small, "A Select", hint, 0) != 0) {
+        rc = 1;
+    }
+    go_back(&app);
+    if (app.view != VIEW_SYSTEMS) {
+        fprintf(stderr, "back from the game list did not return to the grid\n");
+        rc = 1;
+    } else if (draw_save(&app, dir, "grid-return.ppm", &frame) != 0) {
+        rc = 1;
+    } else if (expect_mark(frame, 0, 1, mark, page) != 0 ||
+               expect_phrase(frame, app.font_small, "A Select", hint, 1) != 0) {
+        rc = 1;
+    }
+
+done:
+    SDL_FreeSurface(frame);
     app_shutdown(&app);
     TTF_Quit();
     IMG_Quit();
