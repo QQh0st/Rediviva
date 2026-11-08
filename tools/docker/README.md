@@ -20,25 +20,16 @@ docker build --pull -t libreelec tools/docker/noble
 
 See https://docs.docker.com/engine/reference/commandline/build/ for details on `docker build` usage.
 
-**Build LibreELEC image inside a container**
+**Build the H700 image inside a container**
 
-Change to your LibreELEC.tv development directory that you checked out with <br>
- `git clone https://github.com/`**myname**`/LibreELEC.tv.git`
-
- ```
- cd LibreELEC.tv
- ```
-
-Then use the following command to build LibreELEC images inside a new container based on the docker image tagged with `libreelec`. (The `pwd` uses the current directory - which must have the LibreELEC `Makefile` in it.)
+This tree only builds `PROJECT=ROCKNIX` `DEVICE=H700`. The container helper comes from LibreELEC and the image tag is still `libreelec`. Run it from this repository:
 
 ```
 docker run --rm --log-driver none -v `pwd`:/build -w /build -it libreelec make image
 ```
 
-Use `--env`, `-e` or `--env-file` to pass environment variables used by the LibreELEC buildsystem.
-
 ```
-docker run --rm --log-driver none -v `pwd`:/build -w /build -it -e PROJECT=RPi -e DEVICE=RPi4 -e ARCH=arm libreelec make image
+docker run --rm --log-driver none -v `pwd`:/build -w /build -it -e PROJECT=ROCKNIX -e DEVICE=H700 -e ARCH=aarch64 libreelec make image
 ```
 
 See https://docs.docker.com/engine/reference/commandline/run/ for details on `docker run` usage.

@@ -29,43 +29,11 @@ raconf="--config /storage/.config/retroarch/retroarch.cfg"
 [[ -f "$controlfolder/funcs.txt" ]] && source $controlfolder/funcs.txt
 
 # $param_device / $LOWRES / $ANALOG_STICKS (also set by device_info.txt) are used in port launch scripts
+# Model strings come from the H700 device tree. RG35XX Pro has four analog
+# mux channels. The clamshells match the Plus. Unmatched H700 models use that
+# same no-stick profile.
 case "${QUIRK_DEVICE}" in
-  "Anbernic RG552")
-    param_device="rg552"
-    LOWRES="N"
-    ANALOG_STICKS="2"
-  ;;
-  "Hardkernel ODROID-GO-Ultra"|"Powkiddy RGB10 MAX 3 Pro")
-    param_device="s922x"
-    LOWRES="N"
-    ANALOG_STICKS="2"
-  ;;
-  "Powkiddy x55")
-    param_device="x55"
-    LOWRES="N"
-    ANALOG_STICKS="2"
-  ;;
-  "Anbernic RG351M")
-    param_device="anbernic"
-    LOWRES="Y"
-    ANALOG_STICKS="2"
-  ;;
-  "Anbernic RG351V")
-    param_device="anbernic"
-    LOWRES="N"
-    ANALOG_STICKS="1"
-  ;;
-  "ODROID-GO Advance*"|"Powkiddy RGB10")
-    param_device="oga"
-    LOWRES="Y"
-    ANALOG_STICKS="1"
-  ;;
-  "ODROID-GO Super")
-    param_device="ogs"
-    LOWRES="N"
-    ANALOG_STICKS="2"
-  ;;
-  "Anbernic RG35XX H"|"Anbernic RG40XX H"|"Anbernic RG CubeXX")
+  "Anbernic RG35XX H"|"Anbernic RG40XX H"|"Anbernic RG35XX Pro")
     param_device="anbernic"
     LOWRES="N"
     ANALOG_STICKS="2"
@@ -75,15 +43,10 @@ case "${QUIRK_DEVICE}" in
     LOWRES="N"
     ANALOG_STICKS="1"
   ;;
-  "Anbernic RG35XX Plus"|"Anbernic RG35XX 2024"|"Anbernic RG28XX")
+  "Anbernic RG35XX Plus"|"Anbernic RG35XX 2024"|"Anbernic RG35XX SP"|"Anbernic RG28XX"|*)
     param_device="anbernic"
     LOWRES="N"
     ANALOG_STICKS="0"
-  ;;
-  *)
-    param_device="rg552"
-    LOWRES="N"
-    ANALOG_STICKS="2"
   ;;
 esac
 

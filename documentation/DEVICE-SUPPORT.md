@@ -51,25 +51,18 @@ The dts files for those five boards were deleted from `projects/ROCKNIX/devices/
 
 Base trees that are not in `devices/H700/linux/dts/` still build, because they ship inside the Linux 7.2 tarball (`projects/ROCKNIX/packages/linux/package.mk`, `PKG_VERSION="7.2"`) and the H700 patch series edits them. Those four are `rg35xx-2024`, `rg35xx-h`, `rg35xx-plus`, and `rg35xx-sp`.
 
-## Build and CI entry points
+## Build entry points
 
 | Location | What it does now |
 | --- | --- |
 | `Makefile` | `world` and `make` build `DEVICE=H700` only. `make update` uses H700 |
-| `config/options` | Default `DEVICE` is `H700`. Any other `PROJECT=ROCKNIX` device stops the build |
-| `.github/workflows/build-nightly.yml` | Matrix is H700 only, including the scheduled run |
-| `.github/workflows/update-kernel-configs-docs.yml` | Matrix is H700 only |
-| `.github/workflows/update-mirror-sources.yml` | Matrix is H700 only |
-| `tools/imgburn.sh` | Usage example is H700 |
-| `.github/scripts/generate-release-body.sh` | Reads `config.xml`, so release notes follow the trimmed list |
+| `config/options` | Defaults are `DISTRO=ROCKNIX`, `PROJECT=ROCKNIX`, `DEVICE=H700`. Any other distro, project, or device stops the build before those files are read |
+| `scripts/check-h700-support` | Requires the DDR3 and DDR4 `<file>` lists to be the 14 trees above, and requires the six 640×480 panel blobs. A 720 or 720×720 panel or tree fails the build |
+| `scripts/test-h700-support` | Checks a valid H700 config, a rejected SoC, a rejected project, a rejected distro, and the board and panel names |
 
-These workflows still contain `if:` lines that name other SoCs. They do not add those SoCs to the matrix. For an H700 build they either still run (`build-aarch64.yml`, which includes H700) or they stay skipped, which is how H700 already behaved:
+There is no `.github/workflows` directory in this tree. Release and nightly matrices are not configured here. `.github` only has an issue template and a pull-request template.
 
-- `.github/workflows/build-aarch64-emu-libretro.yml`
-- `.github/workflows/build-aarch64-emu-standalone.yml`
-- `.github/workflows/build-aarch64-qt6.yml`
-- `.github/workflows/build-aarch64-toolchain.yml`
-- `.github/workflows/build-aarch64.yml`
+`tools/imgburn.sh` selects an image by device name. The usage example is H700.
 
 ## Device directories that were removed
 
@@ -125,39 +118,28 @@ The same handheld names were removed from `projects/ROCKNIX/packages/rocknix/con
 
 `projects/ROCKNIX/packages/emulators/libretro/retroarch/retroarch-joypads/gamepads/H700 Gamepad.cfg` is the onboard pad. Its display name is `Anbernic RG35XX Gamepad`.
 
+## Removed because nothing in the H700 image used them
+
+These directories were other products. Package lookup for `PROJECT=ROCKNIX` does not search them, and no script, Makefile rule, or ROCKNIX package referenced them. They are gone:
+
+- `projects/Allwinner`, `projects/Amlogic`, `projects/ARM`, `projects/Generic`, `projects/NXP`, `projects/Qualcomm`, `projects/RPi`, `projects/Rockchip`, `projects/Samsung`
+- `distributions/LibreELEC` and `distributions/LEIoT`
+- `tools/RPi`
+
+The same pass removed packages whose only callers were those other SoCs: `rkbin`, `rkmpp`, `librga`, `mkbootimg`, `extra-firmware`, `generic-dsi`, `mali-bifrost`, `libmali-vulkan`, `g610-mali-csffw`, and `ap6611s`. The Rockchip RK817 kernel patches, the Rockchip UCM overlay, and the 720×480 / 720×720 panel blobs are gone with them.
+
+`projects/ROCKNIX/packages/apps/portmaster/sources/control.txt` only matches the model strings in the table above. RG35XX H, RG40XX H, and RG35XX Pro report two analog sticks. RG40XX V reports one. RG35XX Plus, RG35XX 2024, RG35XX SP, and RG28XX report none. An unmatched model uses that no-stick profile. It does not report itself as an RG552.
+
 ## Left in the tree on purpose
 
-These do not add a bootable board. `config/options` rejects `DEVICE` other than `H700` before a package recipe runs.
+**Shared build infrastructure.** `packages/`, `config/`, `scripts/`, `tools/` (other than `tools/RPi`), `distributions/ROCKNIX`, and `projects/ROCKNIX` are the image build. H700 uses them.
 
-**LibreELEC project trees.** The ROCKNIX image is `PROJECT=ROCKNIX`. Package lookup does not search the other project directories. They are the upstream LibreELEC ports, not the handheld image:
+**Graphics the H700 image actually links.** `GRAPHIC_DRIVERS` is `panfrost` and `OPENGLES` is `mesa`. `libmali` stays so a Mali-G31 blob can still be built if that package is selected. `MALI_FAMILY` is `g31`. Wayland, sway, and wlroots stay. The H700 device-tree overlay package stays because `ROCKNIX_DEVICE_TREE_OVERLAYS` is `yes`.
 
-- `projects/Allwinner` (A64, H2-plus, H3, H5, H6, R40)
-- `projects/Amlogic`
-- `projects/ARM`
-- `projects/Generic`
-- `projects/NXP`
-- `projects/Qualcomm`
-- `projects/Rockchip` (RK3288, RK3328, RK3399, RK356X, RK3576, RK3588 SBCs)
-- `projects/RPi`
-- `projects/Samsung`
-- `distributions/LibreELEC` and `distributions/LEIoT`
+**Kernel suspend patches.** `projects/ROCKNIX/devices/H700/patches/linux/0158`, `0161`, `0162`, and `0163` gate clocks and pads on the H700. Their commit text records measurements taken on an RG34XX-SP. The comments stay. The board itself is not in the image.
 
-**SoC branches inside shared recipes.** These files still name other SoCs in `case` statements. The H700 arm is the one that runs. Rewriting them does not change which board boots, and it is easy to break the H700 flags while doing it:
+**Emulator game systems.** `config/emulators/*.conf` names game systems (Game Boy, Mega Duck, and the rest). Those are not handheld boards.
 
-`projects/ROCKNIX/packages/linux/package.mk`, `graphics/vulkan-wsi-layer/package.mk`, `graphics/gpudriver/package.mk`, `graphics/libmali/package.mk`, `graphics/libmali-vulkan/package.mk`, `graphics/mesa/package.mk`, `wayland/compositor/sway/package.mk`, `wayland/lib/wlroots/package.mk`, `virtual/gamesupport/package.mk`, `devel/glibc/package.mk`, `devel/libfmt/package.mk`, `debug/strace/package.mk`, `compat/box64/package.mk`, `compat/box86/package.mk`, `multimedia/mpv/package.mk`, `multimedia/rkmpp/package.mk`, `multimedia/ffmpeg/package.mk`, `linux-firmware/kernel-firmware/package.mk`, `linux-firmware/extra-firmware/package.mk`, `linux-firmware/g610-mali-csffw/package.mk`, `linux-drivers/mali-bifrost/package.mk`, `kernel-drivers/device-tree-overlays/package.mk`, `misc/modules/package.mk`, `rocknix/package.mk`, `apps/sdltouchtest/package.mk`, `apps/gamepadtester/package.mk`, `apps/mangohud/package.mk`, `tools/rkbin/package.mk`, and the per-core `package.mk` files under `emulators/standalone/mupen64plus-sa/`, plus `mednafen`, `melonds-sa`, `drastic-sa`, `dsperate-sa`, `scummvm-sa`, `aethersx2-sa`, `armsx2-sa`, `parallel-n64-lr`, and `pokemini-lr`.
+**Licenses and credits.** SPDX headers, the LibreELEC and ROCKNIX copyright lines, `README.md` attribution, and the CC0, CC BY 4.0, and OFL files stay. The docker helper in `tools/docker` is the LibreELEC container. Its image tag is still `libreelec`. The example build command is `PROJECT=ROCKNIX DEVICE=H700`.
 
-**Runtime scripts with a branch for another handheld.** They key off `HW_DEVICE` or `QUIRK_DEVICE`. On this image `HW_DEVICE` is H700, and the model strings are the models in the table above:
-
-- `projects/ROCKNIX/packages/rocknix/sources/scripts/runemu.sh`
-- `projects/ROCKNIX/packages/rocknix/sources/scripts/setsettings.sh`
-- `projects/ROCKNIX/packages/rocknix/sources/scripts/bezels.sh`
-- `projects/ROCKNIX/packages/emulators/standalone/yabasanshiro-sa/scripts/start_yabasanshiro.sh`
-- `projects/ROCKNIX/packages/emulators/standalone/melonds-sa/scripts/start_melonds.sh`
-- `projects/ROCKNIX/packages/emulators/standalone/azahar-sa/scripts/start_azahar.sh`
-- `projects/ROCKNIX/packages/emulators/standalone/steam/scripts/start_steam.sh`
-- `projects/ROCKNIX/packages/emulators/standalone/mednafen/scripts/start_mednafen.sh`
-- `projects/ROCKNIX/packages/tools/gamepadcalibration/scripts/GPcal.sh`
-- `projects/ROCKNIX/packages/apps/qterminal/scripts/qterminal.sh`
-- `projects/ROCKNIX/packages/virtual/emulators/sources/Start MelonDS.sh`
-
-Emulator packages that copy `config/${DEVICE}` and never had an H700 directory (dolphin, cemu, rpcs3, xemu, supermodel, azahar, aethersx2, and the rest) are unchanged. They were already outside the H700 package set. Their other-SoC config directories are gone.
+**Generic runtime tests.** Some scripts still test `DEVICE_HAS_DUAL_SCREEN`. Nothing in this tree sets that variable, so those branches do not run. They are ordinary conditionals, not a second device.

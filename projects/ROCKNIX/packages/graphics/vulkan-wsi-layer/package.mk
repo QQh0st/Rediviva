@@ -13,12 +13,7 @@ PKG_LONGDESC="Implements Vulkan extensions for Window System Integration inside 
 PKG_TOOLCHAIN="cmake"
 
 pre_configure_target() {
-if [ "${DEVICE}" = "RK3588" ]; then
-  #BSP name?, probably can be removed when moving to mainline
-  HEAP_NAME=cma
-else
-  HEAP_NAME=linux,cma
-fi
+HEAP_NAME=linux,cma
 
 if [ "${ARCH}" = "aarch64" ]; then
   INCLUDE_ARCH=arm64
