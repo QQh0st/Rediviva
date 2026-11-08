@@ -38,6 +38,21 @@ TARGET_ARCH="${ARCH}"
 # include helper functions
 . config/functions
 
+# Handheld support in this tree is the Anbernic H700 640x480 image only.
+# Empty DISTRO/PROJECT/DEVICE are filled in above, so clean and host tooling still run.
+# These checks run before any distro or project file is sourced.
+if [ "${DISTRO}" != "ROCKNIX" ]; then
+  die "This tree only builds DISTRO=ROCKNIX. Requested DISTRO=${DISTRO}."
+fi
+if [ "${PROJECT}" != "ROCKNIX" ]; then
+  die "This tree only builds PROJECT=ROCKNIX. Requested PROJECT=${PROJECT}."
+fi
+if [ "${DEVICE}" != "H700" ]; then
+  die "This tree only builds DEVICE=H700 (Anbernic 640x480). Requested DEVICE=${DEVICE}."
+fi
+. "${ROOT}/scripts/check-h700-support"
+check_h700_support || die "H700 device-tree or panel allowlist check failed."
+
 # read DISTRO version information
 . "${DISTRO_DIR}/${DISTRO}/version" || die "\nERROR: No distro version present\n"
 
@@ -55,17 +70,6 @@ fi
 if [ -f "${PROJECT_DIR}/${PROJECT}/devices/${DEVICE}/options" ]; then
   . "${PROJECT_DIR}/${PROJECT}/devices/${DEVICE}/options"
 fi
-
-# Handheld support in this tree is the Anbernic H700 640x480 image only.
-# Empty PROJECT/DEVICE are filled in above, so clean and host tooling still run.
-if [ "${PROJECT}" != "ROCKNIX" ]; then
-  die "This tree only builds PROJECT=ROCKNIX. Requested PROJECT=${PROJECT}."
-fi
-if [ "${DEVICE}" != "H700" ]; then
-  die "This tree only builds DEVICE=H700 (Anbernic 640x480). Requested DEVICE=${DEVICE}."
-fi
-. "${ROOT}/scripts/check-h700-support"
-check_h700_support || die "H700 device-tree or panel allowlist check failed."
 
 # read architecture defaults
 if [ -f "config/arch.${TARGET_ARCH}" ]; then

@@ -17,11 +17,6 @@ PKG_MESON_OPTS_TARGET="-Dgdk-pixbuf=disabled \
                        -Dtests=disabled \
                        -Dnls=disabled"
 
-  # Fix missing dispmanx
-  if [ "${DEVICE}" = "RPi4" -o "${DEVICE}" = "RPi2" ]; then
-    PKG_MESON_OPTS_TARGET+=" -Drpicamsrc=disabled"
-  fi
-
 pre_configure_target() {
   export TARGET_LDFLAGS="${LDFLAGS} -lm -logg"
 }

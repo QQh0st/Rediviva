@@ -1026,42 +1026,6 @@ melonds_touch_mode = "auto"
 EOF
         fi
 
-        local FIT_SCALE="" FIT_GAP="" FIT_WIDTH="" FIT_HEIGHT=""
-        case "${QUIRK_DEVICE}" in
-            "AYN Thor"|"AYN Thor Lite"|"Retroid Pocket Mini V2")
-                ### 1240x1080 bottom panel
-                FIT_SCALE="85"
-                FIT_GAP="15"
-                FIT_WIDTH="1440"
-                FIT_HEIGHT="2079"
-                ;;
-            "Retroid Pocket Mini")
-                ### 1240x930 bottom panel, the secondary screen nearly fills it
-                FIT_SCALE="85"
-                FIT_GAP="1"
-                FIT_WIDTH="1440"
-                FIT_HEIGHT="2004"
-                ;;
-        esac
-
-        if [ -n "${FIT_SCALE}" ]
-        then
-            local SCREEN_SIZING="$(get_setting "screen_sizing" "${PLATFORM}" "${ROM}")"
-            if [ "${SCREEN_SIZING}" = "1" ]
-            then
-                set_melondsds_opt "${MELONDSDSDIR}/melonDS DS.opt" "melonds_secondary_screen_scale" "100"
-                set_melondsds_opt "${MELONDSDSDIR}/melonDS DS.opt" "melonds_screen_gap" "0"
-            else
-                set_melondsds_opt "${MELONDSDSDIR}/melonDS DS.opt" "melonds_secondary_screen_scale" "${FIT_SCALE}"
-                set_melondsds_opt "${MELONDSDSDIR}/melonDS DS.opt" "melonds_screen_gap" "${FIT_GAP}"
-                add_setting "none" "aspect_ratio_index" "23"
-                add_setting "none" "custom_viewport_height" "${FIT_HEIGHT}"
-                add_setting "none" "custom_viewport_width" "${FIT_WIDTH}"
-                add_setting "none" "video_viewport_bias_x" "0.500000"
-                add_setting "none" "video_viewport_bias_y" "-0.000000"
-            fi
-        fi
-
         if [ "${PLATFORM}" = "ndsiware" ]
         then
             sed -i '/melonds_console_mode = /c\melonds_console_mode = "dsi"' "${MELONDSDSDIR}/melonDS DS.opt"

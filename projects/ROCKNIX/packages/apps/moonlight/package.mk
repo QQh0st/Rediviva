@@ -44,11 +44,6 @@ else
   }
 fi
 
-if [[ "${DEVICE}" == RK* ]]
-then
-  PKG_DEPENDS_TARGET+=" librga rkmpp"
-fi
-
 if [ ! "${OPENGL}" = "no" ]; then
   PKG_DEPENDS_TARGET+=" ${OPENGL} glu libglvnd"
 fi
