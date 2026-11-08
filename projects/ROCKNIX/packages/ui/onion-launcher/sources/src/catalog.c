@@ -460,6 +460,12 @@ static const IconMap ICON_MAP[] = {
     {"gbc", "gbc"},
     {"gba", "gba"},
     {"sgb", "sgb"},
+    /* Native theme ids that do not match the approved artwork filenames. */
+    {"sg-1000", "segasgone"},
+    {"supergrafx", "sgfx"},
+    {"zxspectrum", "zxs"},
+    {"satellaview", "satella"},
+    {"pc", "dos"},
     {NULL, NULL}
 };
 

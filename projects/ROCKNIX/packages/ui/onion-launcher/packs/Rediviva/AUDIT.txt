@@ -143,7 +143,8 @@ Two different picture sets. They are not under the same terms.
    https://creativecommons.org/publicdomain/zero/1.0/legalcode.txt
    and left unchanged. SCOPE.txt and LICENSE-ICONS.txt state that boundary.
    CC0 does not apply to fonts, the bitterroot JPEG, theme.json, launcher
-   code, or the repository as a whole.
+   code, or the repository as a whole. The JPEG and the later system and
+   home pictures are under CC BY 4.0, in their own notices.
    The README.md stored with the SVGs says the art is original line art
    matching the look of Icons8 Dotted and CyberOnion [Atomic], and that it
    is not Icons8 assets. That README and the SVG markup were read for this

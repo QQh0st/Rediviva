@@ -18,10 +18,13 @@ Covered
 
 Not covered
 
-This dedication does not apply to Roboto, Exo 2, their license files, the
-Art Deco bitterroot JPEG, theme.json, launcher code, the repository README,
-or any CyberOnion, OnionUI, or Icons8 file. Those upstream pictures are not
-in this icon set and are not redistributed here.
+This dedication does not apply to Roboto, Exo 2, their license files,
+theme.json, launcher code, the repository README, or any CyberOnion,
+OnionUI, or Icons8 file. The system and home PNGs later added beside the
+42 settings files, their high-resolution extracts, and the Art Deco
+bitterroot JPEG are not part of this dedication. Daniel licensed those
+under CC BY 4.0. See LICENSE-SYSTEM-ART.txt and
+sources/branding/PROVENANCE.txt.
 
 What the files themselves say
 

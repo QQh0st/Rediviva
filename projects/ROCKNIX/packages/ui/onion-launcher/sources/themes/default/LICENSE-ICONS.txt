@@ -19,9 +19,11 @@ Covered
 
 Not covered
 
-CC0 here does not apply to Roboto, Exo 2, the bitterroot JPEG, theme.json,
-the launcher, or any CyberOnion, OnionUI, or Icons8 file. Those upstream
-pictures are not in this folder.
+CC0 here does not apply to Roboto, Exo 2, theme.json, the launcher, or any
+CyberOnion, OnionUI, or Icons8 file. The system and home PNGs in this
+folder, and the bitterroot JPEG, are separate works under CC BY 4.0. See
+LICENSE-SYSTEM-ART.txt and the branding notice. Those upstream pictures
+are not in this settings set.
 
 Credits
 

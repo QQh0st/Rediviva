@@ -2157,6 +2157,12 @@ static void draw_onion_systems(App *app)
         row = i / 4;
         if (row > 1)
             break;
+        if (!item->icon_stem[0]) {
+            if (labels && item->label[0])
+                draw_text(app, labels, item->label, 16, row_y[0] + 24,
+                          label_ink(app, 0, 0), SCREEN_W - 32);
+            continue;
+        }
         selected = index == app->selected;
         icon_path_for_item(app, item, selected, icon, sizeof(icon));
         texture = cached_texture(app, icon);
@@ -2193,7 +2199,10 @@ static void draw_onion_systems(App *app)
                 text_x = col * col_w + 4;
             else if (text_w > 0)
                 text_x = col * col_w + (col_w - text_w) / 2;
-            draw_text(app, used, item->label, text_x, dest.y + dest.h - text_h - 2, ink, col_w - 8);
+            /* The caption used to sit inside the texture. These 120x130
+               illustrations fill that canvas, so the caption covered the
+               hardware. Keep the full picture and put the words under it. */
+            draw_text(app, used, item->label, text_x, dest.y + dest.h + 2, ink, col_w - 8);
         }
     }
 

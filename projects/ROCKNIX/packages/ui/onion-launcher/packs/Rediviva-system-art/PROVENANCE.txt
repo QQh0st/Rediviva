@@ -1,0 +1,52 @@
+Rediviva system and home artwork
+
+Daniel approved the supplied review draft for the shipped Default theme
+("perfect. Ready to add these to the repo so we can ship it with the
+default theme in the flash."). The pixels were not regenerated.
+
+What this directory is
+  MANIFEST.md and validation.json are the review draft, kept as supplied.
+  large/ holds the high-resolution extracts. scripts/ holds the draft's
+  processing scripts. None of these are installed on the image.
+  Contact sheets and reference photos are not in this pack. The review ZIP
+  did not contain the Wikimedia originals; MANIFEST.md only names the URLs
+  that were used as shape inputs.
+
+What the image installs
+  Runtime copies live in sources/themes/default/icons/ next to the existing
+  settings icons. That is 54 system PNGs (the 53 review names plus
+  megaduck.png) and 8 home PNGs. megaduck.png is included because
+  config/emulators/megaduck.conf sets SYSTEM_THEME="megaduck" and
+  catalog_onion_icon() already asks for megaduck.png.
+
+License
+  Daniel chose CC BY 4.0 for this artwork.
+  Rediviva system and home-screen artwork — Rediviva project (https://github.com/QQh0st/Rocknix), CC BY 4.0.
+  The legal text is CC-BY-4.0.txt in this directory, the same unmodified
+  file installed with Default. The installed scope note is
+  sources/themes/default/LICENSE-SYSTEM-ART.txt.
+  Covered here: the 54 runtime system PNGs including megaduck.png, the 8
+  home PNGs, and the 61 high-resolution extracts in large/. gb.png has no
+  separate extract.
+  The pictures are AI-generated, then cropped and resized for the runtime
+  files. They were not drawn by hand. A few generated marks on the atari
+  and ody pictures were painted over. Reference photos are not included.
+  The license does not cover hardware trademarks and does not mean
+  third-party rights were cleared.
+  CC0 1.0 still covers only the original settings icon set. Roboto, Exo 2,
+  launcher code, and upstream art are unchanged. The bitterroot JPEG is
+  CC BY 4.0 under sources/branding/, not under this system-art note.
+
+Native filename notes
+  vdp.png is shipped because it is one of the approved names. No emulator
+  config uses SYSTEM_THEME="vdp". videopac already maps to ody.png.
+  The draft itself marks vdp as an unclear SC-3000 drawing. It is not
+  claimed as the Videopac icon.
+  segasgone.png is the SG-1000 drawing. The native theme id is sg-1000,
+  so catalog_onion_icon maps sg-1000 to segasgone. There is no system
+  whose theme id is segasgone.
+  supergrafx maps to sgfx.png, zxspectrum maps to zxs.png, the DOS
+  system's theme id pc maps to dos.png, and satellaview maps to
+  satella.png (the same file saturn already used).
+  sgb.png is shipped with the approved set. No emulator config has
+  SYSTEM_THEME="sgb", so the launcher does not select it.

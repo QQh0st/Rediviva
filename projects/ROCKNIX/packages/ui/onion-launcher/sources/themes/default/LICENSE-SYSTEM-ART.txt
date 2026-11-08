@@ -1,0 +1,53 @@
+System and home-screen artwork license
+
+Rediviva system and home-screen artwork — Rediviva project (https://github.com/QQh0st/Rocknix), CC BY 4.0.
+
+Daniel chose Creative Commons Attribution 4.0 International for the works
+listed below. The legal text is CC-BY-4.0.txt in this folder. It is the
+unmodified plaintext from
+https://creativecommons.org/licenses/by/4.0/legalcode.txt
+This note is not part of that legal text.
+
+Covered
+
+Runtime copies installed with Default, in icons/ here and at
+/usr/share/onion-launcher/themes/default/icons/ on the image:
+
+54 system pictures, including megaduck.png:
+  32X.png, 5200.png, 7800.png, amiga.png, arcade.png, atari.png,
+  atarist.png, c64.png, col.png, cpc.png, cps1.png, cps2.png, cps3.png,
+  dos.png, fairchild.png, fc.png, fds.png, gb.png, gba.png, gbc.png,
+  gg.png, gw.png, itv.png, lynx.png, md.png, megaduck.png, ms.png, msx.png,
+  nds.png, neocd.png, neogeo.png, ngp.png, ody.png, pce.png, pcecd.png,
+  pico.png, poke.png, ports.png, ps.png, satella.png, scummvm.png,
+  segacd.png, segasgone.png, sfc.png, sgb.png, sgfx.png, sufami.png,
+  supervision.png, tic.png, vb.png, vdp.png, vectrex.png, ws.png, zxs.png
+
+8 home-screen pictures:
+  ic-favorite-f.png, ic-favorite-n.png, ic-game-f.png, ic-game-n.png,
+  ic-recent-f.png, ic-recent-n.png, ic-setting-f.png, ic-setting-n.png
+
+High-resolution extracts of the same pictures, not installed, in
+packs/Rediviva-system-art/large/ (61 files). gb.png has no separate
+extract; the runtime file is the approved picture. The other large files
+are the sources those runtime PNGs were cropped and resized from.
+
+Not covered
+
+The 42 settings pictures in this same icons/ directory (icon-<slug>-n.png
+and icon-<slug>-f.png) stay under CC0 1.0. See LICENSE-ICONS.txt and
+CC0-1.0.txt. Their SVG originals stay under that same CC0 dedication.
+Roboto, Exo 2, launcher code, theme.json, and upstream ROCKNIX, OnionUI,
+and CyberOnion material are not licensed by this file.
+The Art Deco bitterroot JPEG is also CC BY 4.0, under its own notice in
+sources/branding/. It is not one of these system or home pictures.
+
+How the pictures were made
+
+They are AI-generated. They were not drawn by hand. Runtime files are
+crops and resizes of the high-resolution extracts. The review draft says
+a few generated marks on the atari and ody pictures were painted over.
+No reference photo is in this repository. CC BY 4.0 does not license
+names, logos, or trade dress of the hardware in the pictures, and it does
+not mean those third-party rights were cleared. Section 2(b) of the legal
+text says patent and trademark rights are not licensed.
