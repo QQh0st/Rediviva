@@ -57,9 +57,15 @@ if [ -f "${PROJECT_DIR}/${PROJECT}/devices/${DEVICE}/options" ]; then
 fi
 
 # Handheld support in this tree is the Anbernic H700 640x480 image only.
-if [ "${PROJECT}" = "ROCKNIX" -a "${DEVICE}" != "H700" ]; then
-  die "This tree only builds PROJECT=ROCKNIX DEVICE=H700 (Anbernic 640x480). Requested DEVICE=${DEVICE}."
+# Empty PROJECT/DEVICE are filled in above, so clean and host tooling still run.
+if [ "${PROJECT}" != "ROCKNIX" ]; then
+  die "This tree only builds PROJECT=ROCKNIX. Requested PROJECT=${PROJECT}."
 fi
+if [ "${DEVICE}" != "H700" ]; then
+  die "This tree only builds DEVICE=H700 (Anbernic 640x480). Requested DEVICE=${DEVICE}."
+fi
+. "${ROOT}/scripts/check-h700-support"
+check_h700_support || die "H700 device-tree or panel allowlist check failed."
 
 # read architecture defaults
 if [ -f "config/arch.${TARGET_ARCH}" ]; then

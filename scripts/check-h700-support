@@ -1,0 +1,131 @@
+#!/bin/bash
+# The bootable H700 set. Sourced by config/options for a ROCKNIX H700 build.
+# A direct run checks the tree and exits.
+
+h700_dtb_allowed() {
+  case "$1" in
+    sun50i-h700-anbernic-rg35xx-plus|\
+    sun50i-h700-anbernic-rg35xx-plus-rev6-panel|\
+    sun50i-h700-anbernic-rg35xx-pro|\
+    sun50i-h700-anbernic-rg35xx-h|\
+    sun50i-h700-anbernic-rg35xx-h-rev6-panel|\
+    sun50i-h700-anbernic-rg35xx-sp|\
+    sun50i-h700-anbernic-rg35xx-sp-v2-panel|\
+    sun50i-h700-anbernic-rg35xx-2024|\
+    sun50i-h700-anbernic-rg35xx-2024-rev6-panel|\
+    sun50i-h700-anbernic-rg40xx-h|\
+    sun50i-h700-anbernic-rg40xx-h-v2-panel|\
+    sun50i-h700-anbernic-rg40xx-v|\
+    sun50i-h700-anbernic-rg40xx-v-v2-panel|\
+    sun50i-h700-anbernic-rg28xx)
+      return 0
+      ;;
+  esac
+  return 1
+}
+
+h700_panel_allowed() {
+  case "$1" in
+    anbernic,rg28xx-panel.panel|\
+    anbernic,rg35xx-plus-panel.panel|\
+    anbernic,rg35xx-plus-rev6-panel.panel|\
+    anbernic,rg35xx-sp-v2-panel.panel|\
+    anbernic,rg40xx-panel.panel|\
+    anbernic,rg40xx-v2-panel.panel)
+      return 0
+      ;;
+  esac
+  return 1
+}
+
+check_h700_support() {
+  local root="${ROOT:-${PWD}}"
+  local xml="${root}/projects/ROCKNIX/config.xml"
+  local linux_mk="${root}/projects/ROCKNIX/packages/linux/package.mk"
+  local panel_dir="${root}/projects/ROCKNIX/packages/linux-firmware/kernel-firmware/extra-firmware/panels"
+  local name files got want section
+
+  [ -f "${xml}" ] || { echo "Missing ${xml}" >&2; return 1; }
+
+  want=$(printf '%s\n' \
+    sun50i-h700-anbernic-rg28xx \
+    sun50i-h700-anbernic-rg35xx-2024 \
+    sun50i-h700-anbernic-rg35xx-2024-rev6-panel \
+    sun50i-h700-anbernic-rg35xx-h \
+    sun50i-h700-anbernic-rg35xx-h-rev6-panel \
+    sun50i-h700-anbernic-rg35xx-plus \
+    sun50i-h700-anbernic-rg35xx-plus-rev6-panel \
+    sun50i-h700-anbernic-rg35xx-pro \
+    sun50i-h700-anbernic-rg35xx-sp \
+    sun50i-h700-anbernic-rg35xx-sp-v2-panel \
+    sun50i-h700-anbernic-rg40xx-h \
+    sun50i-h700-anbernic-rg40xx-h-v2-panel \
+    sun50i-h700-anbernic-rg40xx-v \
+    sun50i-h700-anbernic-rg40xx-v-v2-panel | sort)
+
+  for section in DDR3 DDR4; do
+    files=$(awk -v section="${section}" '
+      $0 ~ "<" section { inside = 1; next }
+      inside && $0 ~ "</" section ">" { inside = 0 }
+      inside && /<file>/ {
+        gsub(/.*<file>/, "")
+        gsub(/<\/file>.*/, "")
+        print
+      }
+    ' "${xml}" | sort)
+    if [ "${files}" != "${want}" ]; then
+      echo "H700 ${section} device-tree list is not the 640x480 allowlist." >&2
+      echo "Have:" >&2
+      printf '%s\n' "${files}" >&2
+      return 1
+    fi
+  done
+
+  while read -r name; do
+    h700_dtb_allowed "${name}" || {
+      echo "Device tree ${name} is not an allowed 640x480 H700 board." >&2
+      return 1
+    }
+  done <<<"$(printf '%s\n' "${want}")"
+
+  # Panels copied into the H700 kernel image.
+  files=$(awk '
+    $0 ~ /aarch64/ && $0 ~ /DEVICE}" = "H700"/ { inside = 1; next }
+    inside && /^  elif / { exit }
+    inside && /panels\/anbernic,/ {
+      gsub(/.*panels\//, "")
+      gsub(/ .*/, "")
+      print
+    }
+  ' "${linux_mk}" | sort)
+  want=$(printf '%s\n' \
+    anbernic,rg28xx-panel.panel \
+    anbernic,rg35xx-plus-panel.panel \
+    anbernic,rg35xx-plus-rev6-panel.panel \
+    anbernic,rg35xx-sp-v2-panel.panel \
+    anbernic,rg40xx-panel.panel \
+    anbernic,rg40xx-v2-panel.panel | sort)
+  if [ "${files}" != "${want}" ]; then
+    echo "H700 kernel panel copy list is not the 640x480 allowlist." >&2
+    echo "Have:" >&2
+    printf '%s\n' "${files}" >&2
+    return 1
+  fi
+
+  if [ -d "${panel_dir}" ]; then
+    for name in "${panel_dir}"/*.panel; do
+      [ -e "${name}" ] || continue
+      h700_panel_allowed "$(basename "${name}")" || {
+        echo "Panel blob $(basename "${name}") is not a 640x480 H700 panel." >&2
+        return 1
+      }
+    done
+  fi
+  return 0
+}
+
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  set -e
+  ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+  check_h700_support
+fi
