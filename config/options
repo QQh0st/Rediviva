@@ -104,7 +104,6 @@ VERBOSE="${VERBOSE:-yes}"
 #  Try values between 1 and number of processor cores present.
 #  default: use all cores
 [ -z "${CONCURRENCY_MAKE_LEVEL}" ] && export CONCURRENCY_MAKE_LEVEL=$(nproc)
-[ -z "${CONCURRENCY_LOAD}" ] && export CONCURRENCY_LOAD=$(python3 -c "import os; print(f'{os.cpu_count() * 1.5:.2f}')")
 
 # cache size for ccache
 # Set the maximum size of the files stored in the cache. You can specify a
@@ -198,6 +197,9 @@ check_config
 
 . config/graphic
 . config/path $1
+
+# After config/path, so this uses a toolchain python that can load libpython.
+[ -z "${CONCURRENCY_LOAD}" ] && export CONCURRENCY_LOAD=$(python3 -c "import os; print(f'{os.cpu_count() * 1.5:.2f}')")
 
 ## package processing
 

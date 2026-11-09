@@ -1,0 +1,65 @@
+#!/bin/bash
+# Host Python is built --enable-shared. config/path then drops LD_LIBRARY_PATH
+# so wget does not pick up the toolchain OpenSSL. The python3 in $TOOLCHAIN/bin
+# often has no usable rpath, and build scripts find it first:
+#   python3: error while loading shared libraries: libpython3.14.so.1.0
+
+ensure_toolchain_python() {
+  local py real lib libdir lockdir
+  [ -n "${TOOLCHAIN}" ] || return 0
+  py="${TOOLCHAIN}/bin/python3"
+  [ -e "${py}" ] || py="${TOOLCHAIN}/bin/python3.14"
+  [ -e "${py}" ] || return 0
+
+  if "${py}" -c 'import sys' >/dev/null 2>&1; then
+    return 0
+  fi
+
+  libdir=""
+  for lib in "${TOOLCHAIN}/lib"/libpython3*.so.* "${TOOLCHAIN}/lib64"/libpython3*.so.*; do
+    [ -e "${lib}" ] || continue
+    libdir="$(dirname "${lib}")"
+    break
+  done
+  [ -n "${libdir}" ] || return 0
+
+  lockdir="${TOOLCHAIN}/locks"
+  mkdir -p "${lockdir}"
+  (
+    flock -w 60 9 || exit 0
+    if "${py}" -c 'import sys' >/dev/null 2>&1; then
+      exit 0
+    fi
+
+    real="$(readlink -f "${py}" 2>/dev/null || printf '%s' "${py}")"
+    case "${real}" in
+      "${TOOLCHAIN}"/*) ;;
+      *) exit 0 ;;
+    esac
+
+    if [ -x "${TOOLCHAIN}/bin/patchelf" ] && head -c 4 "${real}" | grep -q $'\177ELF'; then
+      "${TOOLCHAIN}/bin/patchelf" --set-rpath "${libdir}" "${real}" >/dev/null 2>&1 || true
+      if "${py}" -c 'import sys' >/dev/null 2>&1; then
+        exit 0
+      fi
+    fi
+
+    if [ ! -e "${real}.bin" ]; then
+      mv "${real}" "${real}.bin"
+    fi
+    cat > "${real}" << EOF
+#!/bin/bash
+export LD_LIBRARY_PATH="${libdir}\${LD_LIBRARY_PATH:+:\$LD_LIBRARY_PATH}"
+exec -a "\$0" "${real}.bin" "\$@"
+EOF
+    chmod 755 "${real}"
+    if ! "${py}" -c 'import sys' >/dev/null 2>&1; then
+      echo "Toolchain python3 still cannot load libpython from ${libdir}" >&2
+      exit 1
+    fi
+  ) 9>"${lockdir}/python-rpath.lock"
+}
+
+if [ "${BASH_SOURCE[0]}" = "$0" ]; then
+  ensure_toolchain_python
+fi
