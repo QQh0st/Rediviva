@@ -102,13 +102,6 @@ post_make_host() {
 
 post_makeinstall_host() {
   ln -sf ${PKG_PYTHON_VERSION} ${TOOLCHAIN}/bin/python
-  ln -sf ${PKG_PYTHON_VERSION} ${TOOLCHAIN}/bin/python3
-
-  # config/path drops LD_LIBRARY_PATH. Give this shared interpreter a way to
-  # see libpython before the next build script runs it.
-  if type ensure_toolchain_python >/dev/null 2>&1; then
-    ensure_toolchain_python
-  fi
 
   rm -fr ${PKG_BUILD}/.${HOST_NAME}/build/temp.*
 }

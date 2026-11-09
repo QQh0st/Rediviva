@@ -103,10 +103,3 @@ export PYTHONNOUSERSITE=yes #disable PEP 370
 
 # Fix #4737
 unset PYTHONDONTWRITEBYTECODE
-
-# Toolchain python3 is ahead of /usr/bin/python3. Repair it after LD_LIBRARY_PATH
-# is cleared, or genbuildplan.py dies loading libpython3.14.so.1.0.
-if [ -n "${ROOT}" ] && [ -f "${ROOT}/scripts/ensure_toolchain_python" ]; then
-  . "${ROOT}/scripts/ensure_toolchain_python"
-  ensure_toolchain_python
-fi
