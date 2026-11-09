@@ -13,6 +13,9 @@ The image build does not run this script. It uses the committed
 wordmark.inc and consolefonts outputs. Re-run this file if the Roboto
 files change, then rebuild the splash package. Regeneration needs
 fontTools, Pillow, and pyclipper.
+
+The letterforms stay under the SIL Open Font License 1.1. See NOTICE.txt
+in this directory and the Roboto OFL file next to the launcher fonts.
 """
 
 import struct

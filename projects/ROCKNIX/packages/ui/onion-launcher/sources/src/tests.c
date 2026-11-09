@@ -667,7 +667,7 @@ static void test_branding_jpeg(void)
             snprintf(note_path, sizeof(note_path), "PROVENANCE.txt");
         }
         note = read_file(note_path, NULL);
-        expect(note && strstr(note, "Rediviva Art Deco bitterroot — Rediviva project (https://github.com/QQh0st/Rocknix), CC BY 4.0.") != NULL, "poster attribution");
+        expect(note && strstr(note, "Rediviva Art Deco bitterroot — Rediviva project (https://github.com/QQh0st/Rediviva), CC BY 4.0.") != NULL, "poster attribution");
         expect(note && strstr(note, "Grok Imagine") != NULL, "poster stays generated-media provenance");
         free(note);
         if (slash)
@@ -728,7 +728,7 @@ static void test_rediviva_pack(void)
     free(text);
     snprintf(path, sizeof(path), "%s/LICENSE-SYSTEM-ART.txt", dir);
     text = read_file(path, NULL);
-    expect(text && strstr(text, "Rediviva system and home-screen artwork — Rediviva project (https://github.com/QQh0st/Rocknix), CC BY 4.0.") != NULL, "system art attribution");
+    expect(text && strstr(text, "Rediviva system and home-screen artwork — Rediviva project (https://github.com/QQh0st/Rediviva), CC BY 4.0.") != NULL, "system art attribution");
     expect(text && strstr(text, "megaduck.png") != NULL, "CC BY scope includes megaduck");
     expect(text && strstr(text, "ic-game-n.png") != NULL && strstr(text, "ic-setting-f.png") != NULL, "CC BY scope includes the eight home icons");
     expect(text && strstr(text, "stay under CC0 1.0") != NULL, "settings icons stay CC0");

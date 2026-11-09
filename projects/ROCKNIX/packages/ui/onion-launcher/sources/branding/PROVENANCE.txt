@@ -28,7 +28,7 @@ and it is not a boot splash. Menu text stays on solid charcoal.
 License
 
 Daniel chose CC BY 4.0 for this JPEG.
-Rediviva Art Deco bitterroot — Rediviva project (https://github.com/QQh0st/Rocknix), CC BY 4.0.
+Rediviva Art Deco bitterroot — Rediviva project (https://github.com/QQh0st/Rediviva), CC BY 4.0.
 
 The legal text installed next to the JPEG is CC-BY-4.0.txt. It is the
 unmodified plaintext from

@@ -1,7 +1,7 @@
 # Rediviva
 ![Art Deco bitterroot](projects/ROCKNIX/packages/ui/onion-launcher/sources/branding/rediviva-art-deco.jpg)
 
-Rediviva Art Deco bitterroot — Rediviva project (https://github.com/QQh0st/Rocknix), CC BY 4.0. Generated with Grok Imagine as trained algorithmic media, not drawn by hand. Legal text and provenance: `projects/ROCKNIX/packages/ui/onion-launcher/sources/branding/CC-BY-4.0.txt` and `PROVENANCE.txt`.
+Rediviva Art Deco bitterroot — Rediviva project (https://github.com/QQh0st/Rediviva), CC BY 4.0. Generated with Grok Imagine as trained algorithmic media, not drawn by hand. Legal text and provenance: `projects/ROCKNIX/packages/ui/onion-launcher/sources/branding/CC-BY-4.0.txt` and `PROVENANCE.txt`.
 
 Rediviva is a custom Linux firmware for Allwinner H700 handhelds with a 4:3 640×480 display. It is the system image, not only a launcher.
 
@@ -48,30 +48,9 @@ Default uses static Roboto: Regular for list, hint, and grid text, Medium for th
 
 The same files live in `projects/ROCKNIX/packages/ui/onion-launcher/sources/fonts/`. Roboto is version 3.015 (`Version 3.015; 2026` in the name table). The copyright line is `Copyright 2011 The Roboto Project Authors (https://github.com/googlefonts/roboto-classic)`. The binaries are `hinted/static/Roboto-Regular.ttf`, `Roboto-Medium.ttf`, and `Roboto-Bold.ttf` from the v3.015 zip at `https://github.com/googlefonts/roboto-3-classic/releases/download/v3.015/Roboto_v3.015.zip`, source commit `91d5d3e5b81efa04a77925cc609fdcdd7ee663d1` (the commit named in `google/fonts` `ofl/roboto/METADATA.pb`). `Roboto-OFL.txt` is the SIL Open Font License 1.1 from that commit. It matches `https://raw.githubusercontent.com/google/fonts/main/ofl/roboto/OFL.txt`.
 
-## Licenses
+## License
 
-Rediviva is a fork of [ROCKNIX](https://github.com/ROCKNIX/distribution), which is a fork of [JELOS](https://github.com/JustEnoughLinuxOS/distribution/). Upstream licenses still apply.
-
-You are free to:
-
-- Share: copy and redistribute the material in any medium or format
-- Adapt: remix, transform, and build upon the material
-
-Under the following terms:
-
-- Attribution: You must give appropriate credit, provide a link to the license, and indicate if changes were made. You may do so in any reasonable manner, but not in any way that suggests the licensor endorses you or your use.
-- NonCommercial: You may not use the material for commercial purposes.
-- ShareAlike: If you remix, transform, or build upon the material, you must distribute your contributions under the same license as the original.
-
-### Software
-
-Copyright (C) 2024-present [ROCKNIX](https://github.com/ROCKNIX)
-
-Original software and scripts developed by ROCKNIX are licensed under the terms of the [GNU GPL Version 2](https://choosealicense.com/licenses/gpl-2.0/). The full license can be found in this project's licenses folder.
-
-### Bundled Works
-
-All other software is provided under each component's respective license. These licenses can be found in the software sources or in this project's licenses folder. Modifications to bundled software and scripts by the JELOS team are licensed under the terms of the software being modified.
+The license index for this image is [LICENSE.md](LICENSE.md).
 
 ## Credits
 

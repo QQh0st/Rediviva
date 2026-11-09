@@ -1,30 +1,78 @@
 # Licenses
 
-Allium is made up of many open-source components. Each component is provided under its own license. This distribution includes components licensed for non-commercial use only.
+Rediviva is a multi-license firmware image. It is a fork of [ROCKNIX](https://github.com/ROCKNIX/distribution), which is a fork of [JELOS](https://github.com/JustEnoughLinuxOS/distribution/). Upstream licenses still apply.
 
-The tree is a fork of [ROCKNIX](https://github.com/ROCKNIX/distribution), which is a fork of [JELOS](https://github.com/JustEnoughLinuxOS/distribution/). Those upstream licenses still apply.
+This file is the index. Full legal texts stay next to the works they cover, and in the top-level [licenses/](licenses/) directory for third-party and full license texts. The image release copies that directory beside the image. Package notices stay next to the files those packages install.
 
-## Upstream branding
+## Rediviva software
 
-Branding and images from ROCKNIX are licensed under a [Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International License](https://creativecommons.org/licenses/by-nc-sa/4.0/).
+Original Rediviva software and modifications of ROCKNIX scripts are under the GNU GPL Version 2 (GPL-2.0). New or changed code in this tree is GPL-2.0. The license text is [licenses/GPL-2.0-only.txt](licenses/GPL-2.0-only.txt).
 
-You are free to:
+A file that already names `GPL-2.0-or-later` in its own header keeps that notice. The text is [licenses/GPL-2.0-or-later.txt](licenses/GPL-2.0-or-later.txt).
 
-- Share: copy and redistribute the material in any medium or format
-- Adapt: remix, transform, and build upon the material
-
-Under the following terms:
-
-- Attribution: You must give appropriate credit, provide a link to the license, and indicate if changes were made. You may do so in any reasonable manner, but not in any way that suggests the licensor endorses you or your use.
-- NonCommercial: You may not use the material for commercial purposes.
-- ShareAlike: If you remix, transform, or build upon the material, you must distribute your contributions under the same license as the original.
+Menu marks the launcher draws in code, when a theme picture is missing, are part of that program. They are separate from the picture files listed below.
 
 ## Upstream software
 
 Copyright 2024 ROCKNIX (https://github.com/ROCKNIX)
 
-Original software and scripts developed by the ROCKNIX team are licensed under the terms of the [GNU GPL Version 2](https://choosealicense.com/licenses/gpl-2.0/). The full license can be found in this project's licenses folder.
+Original software and scripts developed by the ROCKNIX team are licensed under the GNU GPL Version 2. The text is [licenses/GPL-2.0-only.txt](licenses/GPL-2.0-only.txt).
+
+## Rediviva artwork
+
+The pictures in this section are Creative Commons Attribution 4.0 International (CC BY 4.0). They were not adapted from ROCKNIX branding, so the non-commercial ShareAlike terms on that branding do not apply to them.
+
+The legal text beside each work is the unmodified plaintext from <https://creativecommons.org/licenses/by/4.0/legalcode.txt>. The same file is [licenses/CC-BY-4.0.txt](licenses/CC-BY-4.0.txt).
+
+### Art Deco poster
+
+Rediviva Art Deco bitterroot — Rediviva project (https://github.com/QQh0st/Rediviva), CC BY 4.0.
+
+- `projects/ROCKNIX/packages/ui/onion-launcher/sources/branding/PROVENANCE.txt`
+- `projects/ROCKNIX/packages/ui/onion-launcher/sources/branding/CC-BY-4.0.txt`
+- `projects/ROCKNIX/packages/ui/onion-launcher/sources/branding/rediviva-art-deco.jpg`
+
+### System and home-screen artwork
+
+Rediviva system and home-screen artwork — Rediviva project (https://github.com/QQh0st/Rediviva), CC BY 4.0.
+
+- `projects/ROCKNIX/packages/ui/onion-launcher/sources/themes/default/LICENSE-SYSTEM-ART.txt`
+- `projects/ROCKNIX/packages/ui/onion-launcher/sources/themes/default/CC-BY-4.0.txt`
+- `projects/ROCKNIX/packages/ui/onion-launcher/packs/Rediviva-system-art/PROVENANCE.txt`
+- `projects/ROCKNIX/packages/ui/onion-launcher/packs/Rediviva-system-art/CC-BY-4.0.txt`
+- `projects/ROCKNIX/packages/ui/onion-launcher/packs/Rediviva-system-art/MANIFEST.md`
+
+## Settings icons
+
+The settings icon set is CC0 1.0 Universal. The legal text is the unmodified plaintext from <https://creativecommons.org/publicdomain/zero/1.0/legalcode.txt>.
+
+- `projects/ROCKNIX/packages/ui/onion-launcher/sources/themes/default/LICENSE-ICONS.txt`
+- `projects/ROCKNIX/packages/ui/onion-launcher/sources/themes/default/CC0-1.0.txt`
+- `projects/ROCKNIX/packages/ui/onion-launcher/packs/Rediviva-icon-source/SCOPE.txt`
+- `projects/ROCKNIX/packages/ui/onion-launcher/packs/Rediviva-icon-source/CC0-1.0.txt`
+
+The same text is [licenses/CC0-1.0.txt](licenses/CC0-1.0.txt).
+
+## Fonts
+
+Roboto and Exo 2 are under the SIL Open Font License 1.1.
+
+- Roboto: `projects/ROCKNIX/packages/ui/onion-launcher/sources/fonts/Roboto-OFL.txt`
+- Exo 2: `projects/ROCKNIX/packages/ui/onion-launcher/sources/fonts/OFL.txt`
+- File notes: `projects/ROCKNIX/packages/ui/onion-launcher/sources/fonts/README.txt`
+
+Another copy of the Open Font License, for other bundled fonts, is [licenses/OFL-1.1.txt](licenses/OFL-1.1.txt).
+
+The boot wordmark and the 640-wide console bitmap are set from Roboto. Those letterforms stay under the Open Font License. See `projects/ROCKNIX/packages/tools/rocknix-splash/NOTICE.txt` and `projects/ROCKNIX/packages/tools/rocknix-splash/consolefonts/Roboto-OFL.txt`.
+
+## ROCKNIX branding
+
+Remaining ROCKNIX branding and images are under Creative Commons Attribution-NonCommercial-ShareAlike 4.0 International. The text is [licenses/CC-BY-NC-SA-4.0.txt](licenses/CC-BY-NC-SA-4.0.txt), the unmodified plaintext from <https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode.txt>.
+
+The logo still in this tree is `distributions/ROCKNIX/logos/rocknix-logo.png`.
+
+Original Rediviva artwork was not adapted from that branding and is not forced into those non-commercial ShareAlike terms.
 
 ## Bundled works
 
-All other software is provided under each component's respective license. These licenses can be found in the software sources or in this project's licenses folder. Modifications to bundled software and scripts by the ROCKNIX team are licensed under the terms of the software being modified.
+Other bundled software remains under each component's license. Those licenses are in the software sources or in [licenses/](licenses/). Modifications to bundled software are licensed under the terms of the software being modified.

@@ -158,7 +158,7 @@ System captions are drawn under the picture.
 
 That system and home artwork is AI-generated, then cropped and resized.
 It was not drawn by hand. Daniel licensed it under CC BY 4.0:
-Rediviva system and home-screen artwork — Rediviva project (https://github.com/QQh0st/Rocknix), CC BY 4.0.
+Rediviva system and home-screen artwork — Rediviva project (https://github.com/QQh0st/Rediviva), CC BY 4.0.
 The legal text installed with Default is `CC-BY-4.0.txt`. The file list is
 `LICENSE-SYSTEM-ART.txt`. That license does not cover the settings icons,
 which stay CC0, and it does not license hardware trademarks. The review
