@@ -3,10 +3,10 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-DEFAULTS="${ROOT}/display-defaults.sh"
-SETSETTINGS="${ROOT}/setsettings.sh"
-TEMPLATE="${ROOT}/../../config/system/configs/system.cfg"
-FUNCTIONS="${ROOT}/../../profile.d/001-functions"
+DEFAULTS="${ROOT}/sources/scripts/display-defaults.sh"
+SETSETTINGS="${ROOT}/sources/scripts/setsettings.sh"
+TEMPLATE="${ROOT}/config/system/configs/system.cfg"
+FUNCTIONS="${ROOT}/profile.d/001-functions"
 WORK="$(mktemp -d)"
 trap 'rm -rf "${WORK}"' EXIT
 
