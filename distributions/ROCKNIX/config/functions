@@ -212,6 +212,23 @@ EOF
   add_system_doc ${SYSTEM_NAME}
 }
 
+# config/path prepends $TOOLCHAIN/bin. That xmlstarlet is the copy built for the
+# toolchain, and after a previous build it can be a cross binary, a dangling
+# symlink, or a binary whose loader is missing. Device options are sourced
+# again after that PATH change. Keep the host xmlstarlet checkdeps already found.
+if [ -z "${HOST_XMLSTARLET}" ]; then
+  HOST_XMLSTARLET="$(command -v xmlstarlet 2>/dev/null || true)"
+  export HOST_XMLSTARLET
+fi
+
+xmlstarlet() {
+  if [ -n "${HOST_XMLSTARLET}" ]; then
+    "${HOST_XMLSTARLET}" "$@"
+  else
+    command xmlstarlet "$@"
+  fi
+}
+
 # config.xml parsing
 CONFIGXML="${PROJECT_DIR}/${PROJECT}/config.xml"
 
