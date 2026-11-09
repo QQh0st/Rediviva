@@ -21,7 +21,7 @@ What the image installs
 
 License
   Daniel chose CC BY 4.0 for this artwork.
-  Rediviva system and home-screen artwork — Rediviva project (https://github.com/QQh0st/Rocknix), CC BY 4.0.
+  Rediviva system and home-screen artwork — Rediviva project (https://github.com/QQh0st/Rediviva), CC BY 4.0.
   The legal text is CC-BY-4.0.txt in this directory, the same unmodified
   file installed with Default. The installed scope note is
   sources/themes/default/LICENSE-SYSTEM-ART.txt.

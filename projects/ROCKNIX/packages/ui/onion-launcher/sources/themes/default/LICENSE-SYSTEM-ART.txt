@@ -1,6 +1,6 @@
 System and home-screen artwork license
 
-Rediviva system and home-screen artwork — Rediviva project (https://github.com/QQh0st/Rocknix), CC BY 4.0.
+Rediviva system and home-screen artwork — Rediviva project (https://github.com/QQh0st/Rediviva), CC BY 4.0.
 
 Daniel chose Creative Commons Attribution 4.0 International for the works
 listed below. The legal text is CC-BY-4.0.txt in this folder. It is the
