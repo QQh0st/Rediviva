@@ -1095,8 +1095,11 @@ function set_gambatte() {
             return 0
             ;;
     esac
-    # A saved per-game options file stays authoritative. The shared file is
-    # only the fallback, and it is updated in place so link-cable keys remain.
+    # A saved per-game file (config/Gambatte/<rom>.opt) is left alone.
+    # The shared Gambatte.opt is not. Every GB or GBC launch writes the
+    # system.cfg values back over the keys this function manages. An edit
+    # made only in that shared file does not survive the next launch.
+    # Link-cable keys are not in that set, so those lines stay.
     local GAME_OPT="${RETROARCH_PATH}/config/Gambatte/${ROM}.opt"
     if [ -n "${ROM}" ] && [ -f "${GAME_OPT}" ]
     then

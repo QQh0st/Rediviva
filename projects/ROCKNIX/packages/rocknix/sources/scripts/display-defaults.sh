@@ -26,28 +26,47 @@ HANDHELD_SYSTEMS=(
 )
 
 # Home consoles whose picture was meant for a 4:3 television.
-# The named minimum is NES, SNES, Mega Drive/Genesis, PCE and PCE CD,
-# and Master System. The rest are the same machines under another region
-# or media, or other standard-definition cartridge consoles in the catalog.
+# setsettings.sh applies these keys only when the emulator is RetroArch.
+# A standalone emulator never reads them. Saturn's default is
+# yabasanshiro-sa, so a normal Saturn launch does not show this shader.
+# Choosing the RetroArch yabasanshiro core does. The same split applies
+# to N64's mupen64plus-sa, Dreamcast's flycast-sa, PlayStation's
+# duckstation-sa, and PC-FX's mednafen core: those alternates ignore
+# this file. Their RetroArch defaults do not.
+#
+# Neo Geo (neogeo) is the AES home console in this catalog. It has no
+# separate AES folder; the carts are the arcade ROM set played by
+# FBNeo. Neo Geo CD (neocd) is a home console. Both are included.
+# Naomi, Atomiswave, ST-V, CPS, and the generic MAME/FBNeo folders are
+# arcade boards and are not included.
 TV_SYSTEMS=(
   nes nesh famicom fds
   snes snesh sfc satellaview sufami snesmsu1
   megadrive megadrive-japan megadriveh genesis genh megacd segacd sega32x
   mastersystem sg-1000
   pcengine pcenginecd tg16 tg16cd supergrafx
-  atari2600 atari5200 atari7800
+  atari2600 atari5200 atari7800 atarijaguar
   colecovision intellivision odyssey2 videopac
   channelf scv
+  n64 n64dd
+  psx
+  saturn
+  dreamcast
+  3do
+  cdi
+  pcfx
+  neogeo neocd
 )
 
 # Not in either list, on purpose:
 #   Other handhelds (Lynx, WonderSwan, Pokémon Mini, Game & Watch,
-#   Supervision, Mega Duck, Virtual Boy, Arduboy) were not part of the
-#   LCD3x check, and they are not 4:3 televisions.
-#   Computers, arcades, and Neo Geo stay on their previous settings.
-#   3D and later optical systems (N64, PlayStation, Saturn, Dreamcast,
-#   3DO, CD-i, PC-FX, Jaguar) are 4:3 televisions too, but this shader's
-#   cost on those cores was not measured, so they are left alone.
+#   Supervision, Mega Duck, Virtual Boy, Arduboy, PSP) were not part of
+#   the LCD3x check, and they are not 4:3 televisions.
+#   Computers stay out (C64, Amiga, DOS, MSX, X68000, PC-98, Spectrum,
+#   Atari 8-bit and ST, Macintosh, and the rest).
+#   Arcade-only boards stay out (arcade, mame, fbn, cps1, cps2, cps3,
+#   daphne, naomi, atomiswave, st-v).
+#   Vectrex is a vector display, not a 4:3 raster television.
 
 display_system_kind() {
   local name="$1"
@@ -133,43 +152,27 @@ cfg_set() {
   mv "${tmp}" "${file}"
 }
 
-# Fill keys that are absent. On the first run, also replace a value that is
-# still the previous factory default. A different value is a saved choice.
+# Add keys that are not in the file yet. A key that is already present is
+# kept, even when its value is the old factory default. That value may have
+# been saved on purpose, and this script cannot tell the two apart.
+# The image template is written with the new defaults already filled in.
 apply_display_defaults() {
   local file="$1"
-  local first=0
-  local name kind key value current
+  local name key value
   [ -f "${file}" ] || return 1
-  if ! cfg_value "${file}" "display.shaderprofile" >/dev/null 2>&1; then
-    first=1
-  fi
   for name in "${HANDHELD_SYSTEMS[@]}" "${TV_SYSTEMS[@]}"; do
-    kind=$(display_system_kind "${name}")
     while IFS= read -r line; do
       [ -n "${line}" ] || continue
       key=${line%%=*}
       value=${line#*=}
-      if current=$(cfg_value "${file}" "${key}" 2>/dev/null); then
-        if [ "${first}" -eq 1 ]; then
-          case "${key}" in
-            *.integerscale)
-              if [ "${kind}" = "tv" ] && [ "${current}" = "0" ]; then
-                cfg_set "${file}" "${key}" "1"
-              fi
-              ;;
-            *.ratio)
-              if [ "${kind}" = "handheld" ] && [ "${current}" = "3/2" ]; then
-                cfg_set "${file}" "${key}" "core"
-              fi
-              ;;
-          esac
-        fi
-      else
+      if ! cfg_value "${file}" "${key}" >/dev/null 2>&1; then
         cfg_set "${file}" "${key}" "${value}"
       fi
     done < <(display_fresh_lines "${name}")
   done
-  cfg_set "${file}" "display.shaderprofile" "${DISPLAY_SHADER_PROFILE}"
+  if ! cfg_value "${file}" "display.shaderprofile" >/dev/null 2>&1; then
+    cfg_set "${file}" "display.shaderprofile" "${DISPLAY_SHADER_PROFILE}"
+  fi
 }
 
 upsert_opt_key() {
