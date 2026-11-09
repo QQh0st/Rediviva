@@ -43,6 +43,13 @@ tocon "Update tool modules..."
 rsync -a /usr/config/modules/* /storage/.config/modules/
 cp -f /usr/config/retroarch/retroarch-core-options.cfg /storage/.config/retroarch/retroarch-core-options.cfg
 
+# Add display defaults that this card does not already choose.
+# Existing values, including a per-ROM line, are left in place.
+if [ -x /usr/bin/display-defaults.sh ] && [ -f /storage/.config/system/configs/system.cfg ]
+then
+  /usr/bin/display-defaults.sh /storage/.config/system/configs/system.cfg
+fi
+
 ### Apply developer ssh keys if they exist
 echo "Apply dev keys if available..." >>${LOG}
 if [ -e /usr/config/ssh/authorized_keys ]

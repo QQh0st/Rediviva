@@ -2,22 +2,31 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2023 JELOS (https://github.com/JustEnoughLinuxOS)
 
-. /etc/profile
+if [ -n "${ROCKNIX_PROFILE}" ]; then
+  . "${ROCKNIX_PROFILE}"
+else
+  . /etc/profile
+fi
+
+_DISPLAY_DEFAULTS="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/display-defaults.sh"
+if [ -f "${_DISPLAY_DEFAULTS}" ]; then
+  . "${_DISPLAY_DEFAULTS}"
+fi
 
 ###
 ### System configuration variables
 ###
 
-SYSTEM_CONFIG="/storage/.config/system/configs/system.cfg"
-RETROARCH_PATH="/storage/.config/retroarch"
+SYSTEM_CONFIG="${SYSTEM_CONFIG:-/storage/.config/system/configs/system.cfg}"
+RETROARCH_PATH="${RETROARCH_PATH:-/storage/.config/retroarch}"
 RETROARCH_CONFIG="${RETROARCH_PATH}/retroarch.cfg"
-RETROARCH_TEMPLATE="/usr/config/retroarch/retroarch.cfg"
+RETROARCH_TEMPLATE="${RETROARCH_TEMPLATE:-/usr/config/retroarch/retroarch.cfg}"
 
-ROMS_DIR="/storage/roms"
+ROMS_DIR="${ROMS_DIR:-/storage/roms}"
 SNAPSHOTS="${ROMS_DIR}/savestates"
-BEZEL_DIR="/storage/roms/bezels"
+BEZEL_DIR="${BEZEL_DIR:-/storage/roms/bezels}"
 
-TMP_CONFIG="/tmp/.retroarch.cfg"
+TMP_CONFIG="${TMP_CONFIG:-/tmp/.retroarch.cfg}"
 LOG_DIR="/var/log"
 LOG_FILE="exec.log"
 LOCK_FILE="/tmp/.retroarch.lock"
@@ -1075,45 +1084,74 @@ function set_atari() {
 
 function set_gambatte() {
     log "Set up Gambatte..."
-    if [ "${CORE}" = "gambatte" ]
+    if [ "${CORE}" != "gambatte" ]
     then
-        GAMBATTECONF="${RETROARCH_PATH}/config/Gambatte/Gambatte.opt"
-        if [ ! -f "GAMBATTECONF" ]
-        then
-            echo 'gambatte_gbc_color_correction = "disabled"' > ${GAMBATTECONF}
-        else
-            sed -i "/gambatte_gb_colorization =/d" ${GAMBATTECONF}
-            sed -i "/gambatte_gb_internal_palette =/d" ${GAMBATTECONF}
-        fi
-        local COLORIZATION=$(game_setting renderer.colorization)
-        local TWB1_COLORIZATION=$(game_setting renderer.twb1_colorization)
-        local TWB2_COLORIZATION=$(game_setting renderer.twb2_colorization)
-        local TWB3_COLORIZATION=$(game_setting renderer.twb3_colorization)
-        local PIXELSHIFT1_COLORIZATION=$(game_setting renderer.pixelshift1_colorization)
-
-	if [ -n "${COLORIZATION}" ]
-        then
-            case ${COLORIZATION} in
-                0|false|none)
-                    echo 'gambatte_gb_colorization = "disabled"' >> ${GAMBATTECONF}
-                ;;
-                "Best Guess")
-                    echo 'gambatte_gb_colorization = "auto"' >> ${GAMBATTECONF}
-                ;;
-                GBC|SGB)
-                    echo 'gambatte_gb_colorization = "'${COLORIZATION}'"' >> ${GAMBATTECONF}
-                ;;
-                *)
-                    echo 'gambatte_gb_colorization = "internal"' >> ${GAMBATTECONF}
-                    echo 'gambatte_gb_internal_palette = "'${COLORIZATION}'"' >> ${GAMBATTECONF}
-                    echo 'gambatte_gb_palette_twb64_1 = "'${TWB1_COLORIZATION}'"' >> ${GAMBATTECONF}
-                    echo 'gambatte_gb_palette_twb64_2 = "'${TWB2_COLORIZATION}'"' >> ${GAMBATTECONF}
-                    echo 'gambatte_gb_palette_twb64_3 = "'${TWB3_COLORIZATION}'"' >> ${GAMBATTECONF}
-		            echo 'gambatte_gb_palette_pixelshift_1 = "'${PIXELSHIFT1_COLORIZATION}'"' >> ${GAMBATTECONF}
-                ;;
-            esac
-        fi
+        return 0
     fi
+    case "${PLATFORM}" in
+        gb|gbh|gbc|gbch)
+            ;;
+        *)
+            return 0
+            ;;
+    esac
+    # A saved per-game options file stays authoritative. The shared file is
+    # only the fallback, and it is updated in place so link-cable keys remain.
+    local GAME_OPT="${RETROARCH_PATH}/config/Gambatte/${ROM}.opt"
+    if [ -n "${ROM}" ] && [ -f "${GAME_OPT}" ]
+    then
+        log "Keeping saved Gambatte options for ${ROM}"
+        return 0
+    fi
+    local COLORIZATION PALETTE CORRECTION MODE MIX LEGACY
+    COLORIZATION=$(game_setting gambatte.colorization)
+    PALETTE=$(game_setting gambatte.palette)
+    CORRECTION=$(game_setting gambatte.colorcorrection)
+    MODE=$(game_setting gambatte.colorcorrectionmode)
+    MIX=$(game_setting gambatte.mixframes)
+    LEGACY=$(game_setting renderer.colorization)
+    if [ -z "${COLORIZATION}" ] && [ -n "${LEGACY}" ]
+    then
+        case ${LEGACY} in
+            0|false|none) COLORIZATION="disabled" ;;
+            "Best Guess") COLORIZATION="auto" ;;
+            GBC|SGB) COLORIZATION="${LEGACY}" ;;
+            *)
+                COLORIZATION="internal"
+                [ -n "${PALETTE}" ] || PALETTE="${LEGACY}"
+                ;;
+        esac
+    fi
+    write_gambatte_opt \
+        "${RETROARCH_PATH}/config/Gambatte/Gambatte.opt" \
+        "${PLATFORM}" \
+        "${COLORIZATION}" "${PALETTE}" "${CORRECTION}" "${MODE}" "${MIX}"
+}
+
+function set_mgba() {
+    log "Set up mGBA color..."
+    if [ "${CORE}" != "mgba" ]
+    then
+        return 0
+    fi
+    case "${PLATFORM}" in
+        gba|gbah|gbav)
+            ;;
+        *)
+            return 0
+            ;;
+    esac
+    local GAME_OPT="${RETROARCH_PATH}/config/mGBA/${ROM}.opt"
+    if [ -n "${ROM}" ] && [ -f "${GAME_OPT}" ]
+    then
+        log "Keeping saved mGBA options for ${ROM}"
+        return 0
+    fi
+    local CORRECTION
+    CORRECTION=$(game_setting mgba.colorcorrection)
+    write_mgba_color \
+        "${RETROARCH_PATH}/config/mGBA/mGBA.opt" \
+        "${CORRECTION}"
 }
 
 function setup_controllers() {
@@ -1271,6 +1309,7 @@ configure_hotkeys
 
 set_atari &
 set_gambatte &
+set_mgba &
 
 wait
 flush_settings
