@@ -1,0 +1,84 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0
+# Copyright (C) 2026-present Rediviva
+
+# Save the running RetroArch game to a new numbered slot and copy it to the
+# auto slot, so a battery that runs flat while asleep loses no progress and
+# the next launch resumes from it.
+
+. /etc/profile
+
+RA_APPEND_CONFIG="/tmp/.retroarch.cfg"
+RA_CONFIG="/storage/.config/retroarch/retroarch.cfg"
+RA_PORT=55355
+TIMEOUT_TENTHS=100
+
+ra_setting() {
+  sed -n "s/^${1} *= *\"\(.*\)\"\s*$/\1/p" "${RA_APPEND_CONFIG}" "${RA_CONFIG}" 2>/dev/null | head -n1
+}
+
+# size, mtime and path of every numbered state; slot 0 is ".state", slot N ".stateN"
+numbered_states() {
+  local STATE
+  # the quoted part of the glob is matched literally
+  for STATE in "${STATE_DIR}/${BASE}".state*; do
+    [[ "${STATE##*.state}" =~ ^[0-9]*$ ]] || continue
+    [ -f "${STATE}" ] && stat -c $'%s\t%Y\t%n' "${STATE}"
+  done
+}
+
+still_open() {
+  local FD
+  for FD in /proc/${PID}/fd/*; do
+    [ "$(readlink "${FD}")" = "${1}" ] && return 0
+  done
+  return 1
+}
+
+PID=$(pgrep -x retroarch | head -n1)
+[ -n "${PID}" ] || PID=$(pgrep -x retroarch32 | head -n1)
+[ -n "${PID}" ] || exit 0
+
+# RetroArch is started with the content path as its last argument
+CONTENT=$(tr '\0' '\n' </proc/${PID}/cmdline | tail -n1)
+[ -f "${CONTENT}" ] || exit 0
+BASE="${CONTENT##*/}"
+BASE="${BASE%.*}"
+
+STATE_DIR=$(ra_setting savestate_directory)
+STATE_DIR="${STATE_DIR/#\~/${HOME:-/storage}}"
+[ -d "${STATE_DIR}" ] || exit 0
+
+BEFORE=$(numbered_states)
+
+# with incremental states RetroArch picks the next slot itself and prunes to
+# savestate_max_keep; otherwise use one past the highest, keeping slot 0 free
+if [ "$(ra_setting savestate_auto_index)" = "true" ]; then
+  COMMAND="SAVE_STATE"
+else
+  MAX=0
+  while IFS=$'\t' read -r SIZE MTIME STATE; do
+    N="${STATE##*.state}"
+    (( ${N:-0} > MAX )) && MAX=${N}
+  done <<<"${BEFORE}"
+  COMMAND="SAVE_STATE_SLOT $((MAX + 1))"
+fi
+
+log $0 "Saving ${BASE} (${COMMAND})."
+printf '%s\n' "${COMMAND}" | nc -u -w1 127.0.0.1 ${RA_PORT} >/dev/null 2>&1
+
+# the state is written by a RetroArch task after the command returns
+for (( i = 0; i < TIMEOUT_TENTHS; i++ )); do
+  CHANGED=$(numbered_states | grep -vxF -f <(printf '%s\n' "${BEFORE}") | head -n1)
+  TARGET="${CHANGED#*$'\t'*$'\t'}"
+  if [ -n "${CHANGED}" ] && [ -s "${TARGET}" ] && ! still_open "${TARGET}"; then
+    cp -f "${TARGET}" "${STATE_DIR}/${BASE}.state.auto"
+    sync
+    log $0 "Saved ${TARGET}."
+    exit 0
+  fi
+  sleep 0.1
+done
+
+log $0 "RetroArch did not write a state for ${BASE}, sleeping without one."
+exit 1

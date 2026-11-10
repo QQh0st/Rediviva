@@ -138,6 +138,27 @@ FN_AB_ACTION_DOWN="$(get_setting key.function.ab.down)"
 [ -z "${FN_AB_ACTION_UP}" ]   && FN_AB_ACTION_UP="wifictl enable"
 [ -z "${FN_AB_ACTION_DOWN}" ] && FN_AB_ACTION_DOWN="wifictl disable"
 
+### Sleep timer: suspend after system.sleep.minutes without a key or button
+### event, in the launcher and in games alike. The launcher's default is 5.
+IDLE_POLL=30
+IDLE_SINCE=${SECONDS}
+
+sleep_if_idle() {
+  local MINUTES=$(get_setting system.sleep.minutes)
+  [ -z "${MINUTES}" ] && MINUTES=5
+  [ "${MINUTES}" -gt 0 ] 2>/dev/null || return
+  (( SECONDS - IDLE_SINCE >= MINUTES * 60 )) || return
+  IDLE_SINCE=${SECONDS}
+
+  local STATUS
+  for STATUS in /sys/class/drm/card*-HDMI-A-[0-9]/status; do
+    [ "$(cat "${STATUS}" 2>/dev/null)" = "connected" ] && return
+  done
+
+  log $0 "Idle for ${MINUTES} minutes, suspending."
+  systemctl suspend &
+}
+
 ### Volume repeat function
 start_volume_repeat() {
     local direction=$1
@@ -376,7 +397,20 @@ set +e
   done
 
   wait  # Wait for all background loops (they never end unless forcibly stopped)
-) | grep --line-buffered "EV_KEY\|EV_SW\|error reading" | while read line; do
+) | grep --line-buffered "EV_KEY\|EV_SW\|error reading" | while true; do
+    read -t ${IDLE_POLL} line
+    case $? in
+      0)
+        IDLE_SINCE=${SECONDS}
+      ;;
+      1)
+        break
+      ;;
+      *)
+        sleep_if_idle
+        continue
+      ;;
+    esac
 
     # Parse lines from any evtest instance:
     case ${line} in

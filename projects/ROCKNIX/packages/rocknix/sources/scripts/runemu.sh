@@ -261,11 +261,13 @@ case ${EMULATOR} in
     ${VERBOSE} && log $0 "Execute setsettings (${PLATFORM} ${ROMNAME} ${CORE} --controllers=${CONTROLLERCONFIG} --autosave=${AUTOSAVE} --snapshot=${SNAPSHOT})"
     (/usr/bin/setsettings.sh "${PLATFORM}" "${ROMNAME}" "${CORE}" --controllers="${CONTROLLERCONFIG}" --autosave="${AUTOSAVE}" --snapshot="${SNAPSHOT}" >${SET_SETTINGS_TMP})
 
-    ### Enable RetroArch Network Control for this session on dual-screen devices
-    ### so the bottom-screen UI can forward save-state / load-state / resume commands.
+    ### Enable RetroArch Network Control for this session so the sleep hook
+    ### (sleep-savestate) and the dual-screen UI can send save-state commands.
+    echo 'network_cmd_enable = "true"' >> "${RETROARCH_APPEND_CONFIG}"
+    echo 'network_cmd_port = "55355"'  >> "${RETROARCH_APPEND_CONFIG}"
+
+    ### Dual-screen devices: thumbnails and the achievements proxy for the bottom-screen UI.
     if [ "${DEVICE_HAS_DUAL_SCREEN}" = "true" ]; then
-      echo 'network_cmd_enable = "true"' >> "${RETROARCH_APPEND_CONFIG}"
-      echo 'network_cmd_port = "55355"'  >> "${RETROARCH_APPEND_CONFIG}"
       echo 'savestate_thumbnail_enable = "true"' >> "${RETROARCH_APPEND_CONFIG}"
       echo 'cheevos_custom_host = "http://127.0.0.1:4874"' >> "${RETROARCH_APPEND_CONFIG}"
 

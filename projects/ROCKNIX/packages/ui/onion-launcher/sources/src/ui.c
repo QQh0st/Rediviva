@@ -151,8 +151,6 @@ typedef struct App {
     int brightness_step;
     int menu_volume;
     int sleep_minutes;
-    Uint32 last_input_ms;
-    int display_asleep;
     int dump_mode;
 } App;
 
@@ -564,7 +562,6 @@ static int find_file_ci(const char *dir, const char *name, char *dst, size_t dst
 static void close_menu_audio(App *app);
 static void open_menu_audio(App *app);
 static void load_theme_bgm(App *app);
-static void wake_display(App *app);
 static void apply_brightness(App *app);
 
 static int page_size(const App *app)
@@ -1252,7 +1249,7 @@ static void apply_brightness_percent(App *app, int percent)
     if (value > max_value)
         value = max_value;
     write_sys_int(bright, value);
-    if (!app->display_asleep && power[0])
+    if (power[0])
         write_sys_int(power, 0);
 }
 
@@ -1268,22 +1265,6 @@ static void apply_brightness(App *app)
         step = 20;
     app->brightness_step = step;
     apply_brightness_percent(app, step * 5);
-}
-
-static void set_display_power(int off)
-{
-    char power[320];
-    if (backlight_nodes(NULL, 0, NULL, 0, power, sizeof(power)) != 0 || !power[0])
-        return;
-    write_sys_int(power, off ? 4 : 0);
-}
-
-static void wake_display(App *app)
-{
-    if (!app || app->dump_mode || !app->display_asleep)
-        return;
-    set_display_power(0);
-    app->display_asleep = 0;
 }
 
 static int sleep_index(int minutes)
@@ -4463,28 +4444,6 @@ static void side_action(App *app, int sign)
         move_selection(app, step_col(app, sign));
 }
 
-static void note_input(App *app)
-{
-    if (!app || app->dump_mode)
-        return;
-    app->last_input_ms = SDL_GetTicks();
-    wake_display(app);
-}
-
-static void blank_if_idle(App *app)
-{
-    Uint32 now;
-    Uint32 limit;
-    if (!app || app->dump_mode || app->display_asleep || app->sleep_minutes <= 0)
-        return;
-    now = SDL_GetTicks();
-    limit = (Uint32)app->sleep_minutes * 60u * 1000u;
-    if (now - app->last_input_ms >= limit) {
-        set_display_power(1);
-        app->display_asleep = 1;
-    }
-}
-
 static int sdl_start(App *app)
 {
     Uint32 flags = SDL_WINDOW_SHOWN;
@@ -4578,7 +4537,6 @@ int ui_run(void)
     }
     open_fonts(&app);
     open_menu_audio(&app);
-    app.last_input_ms = SDL_GetTicks();
     poll_controllers();
 
     while (running) {
@@ -4590,7 +4548,6 @@ int ui_run(void)
                 poll_controllers();
             else if (event.type == SDL_KEYDOWN) {
                 SDL_Keycode key = event.key.keysym.sym;
-                note_input(&app);
                 if (key == SDLK_ESCAPE)
                     running = 0;
                 else if (app.view == VIEW_KEYPAD) {
@@ -4626,7 +4583,6 @@ int ui_run(void)
                     toggle_favorite(&app);
             }             else if (event.type == SDL_CONTROLLERBUTTONDOWN) {
                 SDL_GameControllerButton button = event.cbutton.button;
-                note_input(&app);
                 if (app.view == VIEW_KEYPAD) {
                     if (button == SDL_CONTROLLER_BUTTON_DPAD_UP)
                         keypad_move(&app, 0, -1);
@@ -4669,7 +4625,6 @@ int ui_run(void)
                 else if (event.caxis.value < -16000)
                     delta = vertical ? step_row(&app, -1) : -1;
                 if (delta && SDL_GetTicks() > next_repeat) {
-                    note_input(&app);
                     if (app.view == VIEW_KEYPAD) {
                         keypad_move(&app, vertical ? 0 : (delta > 0 ? 1 : -1), vertical ? (delta > 0 ? 1 : -1) : 0);
                         repeat_keypad = vertical ? 1 : 2;
@@ -4695,7 +4650,6 @@ int ui_run(void)
             }
         }
         if (repeat_delta && SDL_GetTicks() > next_repeat) {
-            note_input(&app);
             if (repeat_adjust)
                 nudge_adjust(&app, repeat_delta);
             else if (app.view == VIEW_KEYPAD && repeat_keypad)
@@ -4704,7 +4658,6 @@ int ui_run(void)
                 move_selection(&app, repeat_delta);
             next_repeat = SDL_GetTicks() + 70;
         }
-        blank_if_idle(&app);
         draw_list(&app);
         SDL_RenderPresent(app.renderer);
         SDL_Delay(16);
