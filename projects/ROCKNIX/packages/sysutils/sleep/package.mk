@@ -18,4 +18,8 @@ makeinstall_target() {
 	mkdir -p ${INSTALL}/usr/lib/systemd/system-sleep/
 	cp sleep.sh ${INSTALL}/usr/lib/systemd/system-sleep/sleep
 	chmod +x ${INSTALL}/usr/lib/systemd/system-sleep/sleep
+
+	mkdir -p ${INSTALL}/usr/bin
+	cp sleep-savestate ${INSTALL}/usr/bin
+	chmod +x ${INSTALL}/usr/bin/sleep-savestate
 }

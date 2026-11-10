@@ -90,6 +90,9 @@ quirks() {
 
 case $1 in
   pre)
+    log $0 "Saving the running game."
+    /usr/bin/sleep-savestate >${EVENTLOG} 2>&1
+
     if [ "$(get_setting wifi.enabled)" == "1" ]; then
       # while still associated, so resume rejoins this network and not
       # whichever saved profile NM happens to pick first
