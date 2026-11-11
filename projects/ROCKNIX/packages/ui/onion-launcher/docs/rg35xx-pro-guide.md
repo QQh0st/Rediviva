@@ -53,7 +53,7 @@ The second partition is ext4 and the label is **STORAGE**. KDE Neon reads it dir
 
 Windows cannot mount that ext4 partition by itself. Two ways around it:
 
-**Copy over the network.** This image is a community build, so SSH and Windows file sharing start on their own. The login is `root` / `rocknix` unless you changed the root password.
+**Copy over the network.** SSH and Windows file sharing are off on a fresh flash. Turn them on under Settings, then Services. The login is `root` / `rocknix` unless you changed the root password.
 
 Find the handheld's address in your router's client list. In File Explorer's address bar type:
 
@@ -138,7 +138,7 @@ Settings starts with Shutdown and Restart, then Brightness, WIFI, Menu sound, an
 
 **WIFI** sits under Brightness. It turns the radio on, scans, and joins a network. The password is typed with the on-screen keypad, and Back leaves that keypad without connecting. Connecting shows a bar that counts down the worst-case wait, then a Connected or Failed screen with the NetworkManager message and its exit code. Network Status sits under Disable Wi-Fi: Connected in green, Disconnected in red. Opening it lists the IP address, gateway, DNS, and physical address. Bluetooth turns the radio on, scans, and connects a controller. Radio control still goes through `wifictl` and `rocknix-bluetooth`. The join itself is `nmcli`, so the result text is the real error.
 
-**Services** is under Bluetooth and above the tool scripts. SSH, Samba, Syncthing, and Web Server each show Enabled in green or Disabled in red. The east button (printed A) toggles the highlighted row, and Back returns to Settings. The choice is stored with `set_setting` in `/storage/.config/system/configs/system.cfg`, so it is still there after a reboot, and the service starts or stops right away. SSH and Samba are on in the community image. Syncthing and the web server are off until you enable them. Brightness, menu sound, and the sleep timer are stored in that same file. Wi-Fi stays in its own menu.
+**Services** is under Bluetooth and above the tool scripts. SSH, Samba, Syncthing, and Web Server each show Enabled in green or Disabled in red. The east button (printed A) toggles the highlighted row, and Back returns to Settings. The choice is stored with `set_setting` in `/storage/.config/system/configs/system.cfg`, so it is still there after a reboot, and the service starts or stops right away. SSH, Samba, Syncthing, and the web server are off until you enable them. Brightness, menu sound, and the sleep timer are stored in that same file. Wi-Fi stays in its own menu.
 
 Themes drawn for 640×480 fit this panel. Onion theme packs can be **remixed** into the native layout (add `theme.json`, move fonts into `fonts/`, rename skin art into `backgrounds/`). A ready remix of CyberOnion Atomic ships as `CyberOnion-theme.zip`. Raw Onion folders that only have `config.json` are not listed.
 

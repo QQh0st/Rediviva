@@ -7,10 +7,11 @@ show_config() {
   dashes="==========================="
   config_message="\n ${dashes}${dashes}${dashes}"
   config_message+="\n Configuration for ${DISTRONAME} "
-  if [ "${OFFICIAL}" = "yes" ]; then
-    config_message+="(official)"
+  # RELEASE=yes is a release image. Anything else is a dev image.
+  if [ "${RELEASE}" = "yes" ]; then
+    config_message+="(release)"
   else
-    config_message+="(community)"
+    config_message+="(dev)"
   fi
   config_message+="\n ${dashes}${dashes}${dashes}"
 

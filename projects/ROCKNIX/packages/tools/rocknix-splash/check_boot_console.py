@@ -196,7 +196,7 @@ def check_palette_and_scroll():
     console = Console(rows, cols)
     for row in range(top - 1):
         console.cells[row][0] = ("L", 7, 0)
-    issue = "... Version: 20261107 (community)\n... Built: Sat Nov 7 20:19:46 UTC 2026"
+    issue = "... Version: 20261107 (release)\n... Built: Sat Nov 7 20:19:46 UTC 2026"
     console.write(splash_bytes(rows, issue, "==> Initializing, please wait..."))
     if console.palette[0] != (0x2B, 0x2A, 0x28) or console.palette[7] != (0xF4, 0xEB, 0xDD):
         fail(f"palette is {console.palette[0]} / {console.palette[7]}")
