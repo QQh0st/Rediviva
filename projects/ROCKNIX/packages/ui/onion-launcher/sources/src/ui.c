@@ -1109,20 +1109,6 @@ static void load_saved_theme(App *app)
     load_default_theme(app);
 }
 
-static void import_onion_list(GameList *list, const char *onion_path)
-{
-    GameList imported;
-    if (file_exists(list->path) || !file_exists(onion_path))
-        return;
-    gamelist_init(&imported, onion_path);
-    gamelist_load(&imported);
-    list->count = imported.count;
-    if (list->count > LIST_MAX_ENTRIES)
-        list->count = LIST_MAX_ENTRIES;
-    memcpy(list->entries, imported.entries, (size_t)list->count * sizeof(ListEntry));
-}
-
-
 static int backlight_nodes(char *bright, size_t bright_len, char *max_path, size_t max_len, char *power, size_t power_len)
 {
     DIR *dir;
@@ -1389,10 +1375,6 @@ static int app_init(App *app, int dump_mode)
     gamelist_init(&app->favorites, favorite_path);
     gamelist_load(&app->recents);
     gamelist_load(&app->favorites);
-    if (app->recents.count == 0)
-        import_onion_list(&app->recents, "/storage/roms/recentlist.json");
-    if (app->favorites.count == 0)
-        import_onion_list(&app->favorites, "/storage/roms/favourite.json");
     catalog_load(&app->catalog, app->systems_path, app->rom_prefix[0] ? app->rom_prefix : NULL);
     load_saved_theme(app);
     load_prefs(app);
