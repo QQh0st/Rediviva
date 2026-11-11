@@ -219,7 +219,7 @@ def check_font(preview_dir, splash):
         fail("Roboto OFL text is not beside the console font")
 
     lines = [
-        "Version: 20251007 (community)",
+        "Version: 20251007 (dev)",
         "Built: Wed Oct  7 05:19:08 UTC 2026",
         "==> Loading, please wait...",
     ]
