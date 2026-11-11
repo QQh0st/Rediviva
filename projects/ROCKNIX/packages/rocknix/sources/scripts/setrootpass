@@ -6,6 +6,12 @@
 
 ROOTPASS="$1"
 
+# Without a password, generate one that reads unambiguously off a small
+# screen: lowercase and digits, without 0/o, 1/l/i.
+if [ -z "${ROOTPASS}" ]; then
+  ROOTPASS=$(tr -dc 'abcdefghjkmnpqrstuvwxyz23456789' </dev/urandom 2>/dev/null | head -c 10)
+fi
+
 LPC=$(awk -F: '/^root/{print $3}' /storage/.cache/shadow)
 CURRENT=$(awk -F: '/^root/{print $2}' /storage/.cache/shadow)
 
