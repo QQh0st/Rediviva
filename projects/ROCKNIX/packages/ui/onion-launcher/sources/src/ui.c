@@ -563,6 +563,7 @@ static void close_menu_audio(App *app);
 static void open_menu_audio(App *app);
 static void load_theme_bgm(App *app);
 static void apply_brightness(App *app);
+static void open_services(App *app);
 
 static int page_size(const App *app)
 {
@@ -3759,6 +3760,12 @@ static void activate_net(App *app, const Item *item)
         char *argv[] = {"rocknix-bluetooth", "disable", NULL};
         run_wait(argv);
         open_bluetooth(app);
+    } else if (strcmp(stem, "rootpass-new") == 0) {
+        char *argv[] = {"setrootpass", NULL};
+        show_status(app, "Generating password");
+        run_wait(argv);
+        open_services(app);
+        select_stem(app, "rootpass-new");
     } else if (strcmp(stem, "bt-scan") == 0) {
         bluetooth_scan(app);
     } else if (strcmp(stem, "btdev") == 0 && id[0]) {
@@ -3810,6 +3817,8 @@ static void keypad_move(App *app, int dx, int dy)
 
 static void open_services(App *app)
 {
+    char password[64];
+    char line[96];
     int i;
     app->view = VIEW_SERVICES;
     app->back_view = VIEW_SETTINGS;
@@ -3828,6 +3837,10 @@ static void open_services(App *app)
         item = &app->items[app->item_count - 1];
         str_copy(item->badge, sizeof(item->badge), service_badge(service_setting_enabled(value)));
     }
+    rocknix_get("root.password", password, sizeof(password));
+    snprintf(line, sizeof(line), "Root password    %s", password[0] ? password : "not set");
+    add_item(app, KIND_INFO, line, -1, NULL);
+    add_net(app, "Generate new password", "rootpass-new", "");
     reset_selection(app);
 }
 
