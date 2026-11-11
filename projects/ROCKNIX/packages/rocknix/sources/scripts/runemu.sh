@@ -151,10 +151,6 @@ set_kill stop
 ### Determine which emulator we're launching and make appropriate adjustments before launching.
 ${VERBOSE} && log $0 "Configuring for ${EMULATOR}"
 case ${EMULATOR} in
-  mednafen)
-    set_kill set "-9 mednafen"
-    RUNTHIS='${RUN_SHELL} /usr/bin/start_mednafen.sh "${ROMNAME}" "${CORE}" "${PLATFORM}"'
-  ;;
   retroarch)
     # Make sure NETWORK_PLAY isn't defined before we start our tests/configuration.
     del_setting netplay.mode
@@ -296,12 +292,6 @@ case ${EMULATOR} in
     case ${PLATFORM} in
       "setup")
         RUNTHIS='${RUN_SHELL} "${ROMNAME}"'
-      ;;
-      "gamecube"|"triforce")
-        RUNTHIS='${RUN_SHELL} /usr/bin/start_dolphin_gc.sh "${ROMNAME}" "${PLATFORM}" "${CORE}"'
-      ;;
-      "wii"|"wiiware")
-        RUNTHIS='${RUN_SHELL} /usr/bin/start_dolphin_wii.sh "${ROMNAME}" "${PLATFORM}" "${CORE}"'
       ;;
       "ports")
       if [[ "${ROMNAME,,}" == *".appimage" ]]; then

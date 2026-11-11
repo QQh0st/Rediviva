@@ -87,16 +87,9 @@ RG35XX, RG35XX Plus, RG35XX H, RG35XX SP, RG35XX Pro, and RG28XX never had their
 
 ## Package trees named after another SoC
 
-The build installs `config/${DEVICE}`, `sources/${DEVICE}`, or `patches/${DEVICE}`. Directories whose name was another SoC were deleted under `projects/ROCKNIX/packages/`. H700 directories were kept, including:
+The build installs `config/${DEVICE}`, `sources/${DEVICE}`, or `patches/${DEVICE}`. Directories whose name was another SoC were deleted under `projects/ROCKNIX/packages/`. H700 directories that the image still builds were kept, including:
 
 - `projects/ROCKNIX/packages/emulators/libretro/retroarch/sources/H700`
-- `projects/ROCKNIX/packages/emulators/standalone/flycast-sa/config/H700`
-- `projects/ROCKNIX/packages/emulators/standalone/duckstation-sa/config/H700`
-- `projects/ROCKNIX/packages/emulators/standalone/drastic-sa/config/H700`
-- `projects/ROCKNIX/packages/emulators/standalone/dsperate-sa/config/H700`
-- `projects/ROCKNIX/packages/emulators/standalone/mupen64plus-sa/mupen64plus-sa-core/config/H700`
-- `projects/ROCKNIX/packages/emulators/standalone/mupen64plus-sa/mupen64plus-sa-input-sdl/config/H700`
-- `projects/ROCKNIX/packages/emulators/standalone/ppsspp-sa/sources/H700`
 - `projects/ROCKNIX/packages/apps/m8c/config/H700`
 - `projects/ROCKNIX/packages/audio/alsa-ucm-conf/patches/H700`
 - `projects/ROCKNIX/packages/tools/atf/patches/H700`
@@ -114,9 +107,7 @@ Removed RetroArch profiles that named another handheld, under `projects/ROCKNIX/
 
 The same handheld names were removed from `projects/ROCKNIX/packages/rocknix/config/emulationstation/es_input.cfg`. `H700 Gamepad` stays. USB pads (Xbox, DualSense, 8BitDo, keyboard) stay.
 
-`projects/ROCKNIX/packages/emulators/standalone/yabasanshiro-sa/config/devices/keymapv2_rg_arc_joypad.json` was the only per-pad map in that directory, and it was for the RG Arc. The install copies that directory only when it has files.
-
-`projects/ROCKNIX/packages/emulators/libretro/retroarch/retroarch-joypads/gamepads/H700 Gamepad.cfg` is the onboard pad. Its display name is `Anbernic RG35XX Gamepad`.
+`projects/ROCKNIX/packages/emulators/libretro/retroarch/retroarch-joypads/gamepads/H700 Gamepad.cfg` is the onboard pad. Its display name is `Anbernic RG35XX Gamepad`. Saturn uses the yabasanshiro libretro core. The standalone yabasanshiro package, including its RG Arc keymap, is not part of this image.
 
 ## Removed because nothing in the H700 image used them
 

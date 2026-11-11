@@ -27,12 +27,9 @@ HANDHELD_SYSTEMS=(
 
 # Home consoles whose picture was meant for a 4:3 television.
 # setsettings.sh applies these keys only when the emulator is RetroArch.
-# A standalone emulator never reads them. Saturn's default is
-# yabasanshiro-sa, so a normal Saturn launch does not show this shader.
-# Choosing the RetroArch yabasanshiro core does. The same split applies
-# to N64's mupen64plus-sa, Dreamcast's flycast-sa, PlayStation's
-# duckstation-sa, and PC-FX's mednafen core: those alternates ignore
-# this file. Their RetroArch defaults do not.
+# On H700 these systems launch RetroArch: yabasanshiro on Saturn,
+# mupen64plus_next on N64, flycast2021 on Dreamcast, pcsx_rearmed32 on
+# PlayStation, and beetle_pcfx on PC-FX.
 #
 # Neo Geo (neogeo) is the AES home console in this catalog. It has no
 # separate AES folder; the carts are the arcade ROM set played by

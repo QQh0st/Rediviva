@@ -16,10 +16,6 @@ if [ "${OPENGLES_SUPPORT}" = yes ]; then
   PKG_DEPENDS_TARGET+=" ecwolf-lr prboom-lr tyrquake-lr vitaquake2-lr"
 fi
 
-if [ "${TARGET_ARCH}" = "x86_64" ]; then
-  PKG_DEPENDS_TARGET+=" vitaquake3-lr boom3-lr"
-fi
-
 makeinstall_target() {
   mkdir -p ${INSTALL}/usr/config/idtech
 

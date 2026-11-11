@@ -171,7 +171,7 @@ roms/gb/Tetris.srm
 roms/savestates/gb/Tetris.state
 ```
 
-PSP is the exception worth knowing. Its memory-stick saves are under `roms/psp/PSP/SAVEDATA`, and PPSSPP states are under `roms/savestates/psp/ppsspp-sa`.
+PSP is the exception worth knowing. Its memory-stick saves are under `roms/psp/PSP/SAVEDATA`. RetroArch states for the PPSSPP core are under `roms/savestates/psp/`.
 
 Use the same access as for ROMs:
 

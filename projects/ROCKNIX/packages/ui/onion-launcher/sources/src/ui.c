@@ -2838,7 +2838,7 @@ static void write_kill_file(void)
        with a name that often does not match the binary (PortMaster, scummvm).
        Refreshing it while the game runs keeps the hotkey aimed at the
        programs that actually stay open. */
-    fputs("retroarch retroarch32 ppsspp hatarisa scummvm PortMaster pugwash gptokeyb pico8\n", file);
+    fputs("retroarch retroarch32 scummvm PortMaster pugwash gptokeyb pico8\n", file);
     fclose(file);
 }
 
