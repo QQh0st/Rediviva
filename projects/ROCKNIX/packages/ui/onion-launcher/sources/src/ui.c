@@ -719,7 +719,7 @@ static void open_systems(App *app)
     }
     if (!shown)
         add_item(app, KIND_INFO,
-                 app->catalog.system_count == 0 ? "No es_systems.cfg systems found" : "No systems with games yet",
+                 app->catalog.system_count == 0 ? "No es_systems.cfg Systems Found." : "No Systems With Games Yet.",
                  -1, NULL);
     reset_selection(app);
 }
@@ -757,7 +757,7 @@ static void fill_from_games(App *app)
     app->item_count = 0;
     append_scanned_games(app, app->back_view == VIEW_SETTINGS);
     if (app->item_count == 0)
-        add_item(app, KIND_INFO, "Nothing in this list yet", -1, NULL);
+        add_item(app, KIND_INFO, "No Content Found.", -1, NULL);
     if (app->selected >= app->item_count)
         app->selected = 0;
     ensure_visible(app);
@@ -799,7 +799,7 @@ static void open_saved_list(App *app, View view, const GameList *list, const cha
             catalog_find_image(list->entries[i].rompath, item->image, sizeof(item->image));
     }
     if (app->item_count == 0)
-        add_item(app, KIND_INFO, view == VIEW_FAVORITES ? "Press Y on a game to keep it here" : "Games you launch show up here", -1, NULL);
+        add_item(app, KIND_INFO, view == VIEW_FAVORITES ? "No Favorites Yet." : "No Recent Games Yet.", -1, NULL);
     reset_selection(app);
 }
 
@@ -1002,9 +1002,9 @@ static void open_settings(App *app)
     add_item(app, KIND_POWER, "Restart", -1, "restart");
     add_item(app, KIND_LANGUAGE, "Language", -1, "settings");
     add_item(app, KIND_BRIGHTNESS, "Brightness", -1, "brightness");
-    add_item(app, KIND_WIFI, "WIFI", -1, "wifi");
-    add_item(app, KIND_MENUSOUND, "Menu sound", -1, "menusound");
-    add_item(app, KIND_SLEEP, "Sleep timer", -1, "sleep");
+    add_item(app, KIND_WIFI, "Wi-Fi", -1, "wifi");
+    add_item(app, KIND_MENUSOUND, "Menu Sound", -1, "menusound");
+    add_item(app, KIND_SLEEP, "Sleep Timer", -1, "sleep");
     add_item(app, KIND_THEMES, "Themes", -1, "themes");
     add_item(app, KIND_BLUETOOTH, "Bluetooth", -1, "bluetooth");
     add_item(app, KIND_SERVICES, "Services", -1, "services");
@@ -2769,17 +2769,17 @@ static void draw_list(App *app)
     }
 
     if (!app->theme.hide_hints) {
-        const char *hints = "A Open    B Back";
+        const char *hints = "A Open  |  B Back";
         if (app->view == VIEW_HOME)
             hints = "A Open";
         else if (app->view == VIEW_GAMES || app->view == VIEW_RECENTS || app->view == VIEW_FAVORITES)
-            hints = "A Open    B Back    Y Favorite";
+            hints = "A Open  |  B Back  |  Y Favorite";
         else if (app->view == VIEW_THEMES)
-            hints = "A Apply    B Back";
+            hints = "A Apply  |  B Back";
         else if (app->view == VIEW_SERVICES)
-            hints = "A Toggle    B Back";
+            hints = "A Toggle  |  B Back";
         else if (app->view == VIEW_LANGUAGE)
-            hints = "A Apply    B Back";
+            hints = "A Apply  |  B Back";
         else if (app->view == VIEW_NETINFO)
             hints = "B Back";
         draw_text(app, app->font_small, hints, 16, SCREEN_H - 26, hint, 460);
@@ -3340,7 +3340,7 @@ static void open_wifi(App *app)
     add_net(app, "Network Status", "wifi-status", "");
     status = &app->items[app->item_count - 1];
     str_copy(status->badge, sizeof(status->badge), wifi_is_connected(state) ? "Connected" : "Disconnected");
-    add_net(app, "Scan again", "wifi-scan", "");
+    add_net(app, "Scan Again", "wifi-scan", "");
     if (run_capture(argv, buf, sizeof(buf)) == 0) {
         for (cursor = buf; cursor && *cursor && app->item_count < 40; ) {
             char *nl = strchr(cursor, '\n');
@@ -3357,7 +3357,7 @@ static void open_wifi(App *app)
         }
     }
     if (app->item_count == 4)
-        add_item(app, KIND_INFO, "No networks yet. Enable Wi-Fi, then scan.", -1, NULL);
+        add_item(app, KIND_INFO, "No Networks. Enable Wi-Fi, Then Scan.", -1, NULL);
     reset_selection(app);
 }
 
@@ -3407,7 +3407,7 @@ static void open_bluetooth(App *app)
         }
     }
     if (app->item_count == 3)
-        add_item(app, KIND_INFO, "No paired devices yet.", -1, NULL);
+        add_item(app, KIND_INFO, "No Paired Devices.", -1, NULL);
     reset_selection(app);
 }
 
@@ -3418,7 +3418,7 @@ static void open_keypad(App *app, const char *ssid)
     app->keypad_x = 0;
     app->keypad_y = 0;
     str_copy(app->pending_id, sizeof(app->pending_id), ssid ? ssid : "");
-    str_copy(app->title, sizeof(app->title), "Wi-Fi password");
+    str_copy(app->title, sizeof(app->title), "Wi-Fi Password");
 }
 
 static void keypad_type(App *app, char letter)
@@ -3476,7 +3476,7 @@ static void draw_wait(App *app, const char *title, int elapsed_ms, int budget_ms
     if (fraction > 1.f)
         fraction = 1.f;
     left = budget_ms > elapsed_ms ? (budget_ms - elapsed_ms + 999) / 1000 : 0;
-    snprintf(clock, sizeof(clock), "%ds left", left);
+    snprintf(clock, sizeof(clock), "%ds Left", left);
     draw_text(app, app->font_small ? app->font_small : app->font, clock, 24, 196, ink, 200);
     track.x = 24;
     track.y = 236;
@@ -3571,7 +3571,7 @@ static int run_progress(App *app, char *const argv[], char *dst, size_t dst_len,
             kill(pid, SIGTERM);
             waitpid(pid, &status, 0);
             if (used + 24 < dst_len)
-                strcat(dst, "\nTimed out.");
+                strcat(dst, "\nTimed Out.");
             break;
         }
         SDL_Delay(40);
@@ -3608,7 +3608,7 @@ static void wait_dismiss(App *app, const char *title, const char *body, int ok)
         draw_background(app);
         draw_text(app, app->font, title, 24, 36, title_ink, 580);
         draw_lines(app, body, 24, 88, ink, 14);
-        draw_text(app, app->font_small, "A Continue", 16, SCREEN_H - 26, hint, 460);
+        draw_text(app, app->font_small, "A: Continue", 16, SCREEN_H - 26, hint, 460);
         SDL_RenderPresent(app->renderer);
         while (SDL_PollEvent(&event)) {
             if (event.type == SDL_KEYDOWN) {
@@ -3639,15 +3639,15 @@ static void open_netinfo(App *app)
     app->item_count = 0;
     app->open_system = NULL;
     str_copy(app->title, sizeof(app->title), "Network Status");
-    snprintf(line, sizeof(line), "State    %s", state[0] ? state : "unknown");
+    snprintf(line, sizeof(line), "State: %s", state[0] ? state : "unknown");
     add_item(app, KIND_INFO, line, -1, NULL);
-    snprintf(line, sizeof(line), "IP Address    %s", ip);
+    snprintf(line, sizeof(line), "IP Address: %s", ip);
     add_item(app, KIND_INFO, line, -1, NULL);
-    snprintf(line, sizeof(line), "Gateway    %s", gateway);
+    snprintf(line, sizeof(line), "Gateway: %s", gateway);
     add_item(app, KIND_INFO, line, -1, NULL);
-    snprintf(line, sizeof(line), "DNS    %s", dns);
+    snprintf(line, sizeof(line), "DNS: %s", dns);
     add_item(app, KIND_INFO, line, -1, NULL);
-    snprintf(line, sizeof(line), "Physical Address    %s", mac);
+    snprintf(line, sizeof(line), "Physical Address: %s", mac);
     add_item(app, KIND_INFO, line, -1, NULL);
     reset_selection(app);
 }
@@ -3698,7 +3698,7 @@ static void bluetooth_scan(App *app)
     str_copy(app->title, sizeof(app->title), "Bluetooth");
     add_net(app, "Enable Bluetooth", "bt-on", "");
     add_net(app, "Disable Bluetooth", "bt-off", "");
-    add_net(app, "Scan for devices", "bt-scan", "");
+    add_net(app, "Scan For Devices", "bt-scan", "");
     if (run_capture(devices, buf, sizeof(buf)) == 0) {
         for (cursor = buf; cursor && *cursor && app->item_count < 40; ) {
             char *nl = strchr(cursor, '\n');
@@ -3718,7 +3718,7 @@ static void bluetooth_scan(App *app)
         }
     }
     if (app->item_count == 3)
-        add_item(app, KIND_INFO, "No devices found.", -1, NULL);
+        add_item(app, KIND_INFO, "No Devices Found.", -1, NULL);
     reset_selection(app);
 }
 
@@ -3762,7 +3762,7 @@ static void activate_net(App *app, const Item *item)
         open_bluetooth(app);
     } else if (strcmp(stem, "rootpass-new") == 0) {
         char *argv[] = {"setrootpass", NULL};
-        show_status(app, "Generating password");
+        show_status(app, "Generating Password");
         run_wait(argv);
         open_services(app);
         select_stem(app, "rootpass-new");
@@ -3838,9 +3838,9 @@ static void open_services(App *app)
         str_copy(item->badge, sizeof(item->badge), service_badge(service_setting_enabled(value)));
     }
     rocknix_get("root.password", password, sizeof(password));
-    snprintf(line, sizeof(line), "Root password    %s", password[0] ? password : "not set");
+    snprintf(line, sizeof(line), "Root Password: %s", password[0] ? password : "not set");
     add_item(app, KIND_INFO, line, -1, NULL);
-    add_net(app, "Generate new password", "rootpass-new", "");
+    add_net(app, "Generate New Password", "rootpass-new", "");
     reset_selection(app);
 }
 
@@ -3936,7 +3936,7 @@ static void activate(App *app)
     }
     if (item->kind == KIND_POWER) {
         int reboot = strcmp(item->icon_stem, "restart") == 0;
-        str_copy(app->title, sizeof(app->title), reboot ? "Restarting" : "Shutting down");
+        str_copy(app->title, sizeof(app->title), reboot ? "Restarting" : "Shutting Down");
         request_power(reboot ? "reboot" : "poweroff");
         return;
     }
