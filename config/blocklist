@@ -3,9 +3,12 @@ duckstation-lr # Libretro support removed from upstream.
 gptokeyb # Newer versions break hotkeys
 idtech-lr # Just a dummy package
 minivmac-lr # Upstream Makefile change breaks build
+mupen64plus-sa-ui-console # Causes segfaults
 np2kai # Last major commit before hiatus is broken.
+openbor # Newer versions break controls, needs research.
 pico-8 # Metapackage, doesn't need to update
 portmaster # Manually update version
+ppsspp-sa # Manually update to release versions.
 retroarch # Manually update to release versions.
 scummvm-sa # Updating breaks build packages
 tic80-lr # patches need to be rebased

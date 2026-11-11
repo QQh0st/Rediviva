@@ -95,6 +95,16 @@ The build installs `config/${DEVICE}`, `sources/${DEVICE}`, or `patches/${DEVICE
 - `projects/ROCKNIX/packages/tools/atf/patches/H700`
 - `projects/ROCKNIX/packages/kernel-drivers/device-tree-overlays/sources/H700`
 
+These standalone trees are back in the source for a later restoration. The H700 emulator recipe does not build them:
+
+- `projects/ROCKNIX/packages/emulators/standalone/dsperate-sa/config/H700`
+- `projects/ROCKNIX/packages/emulators/standalone/mupen64plus-sa/mupen64plus-sa-core/config/H700`
+- `projects/ROCKNIX/packages/emulators/standalone/mupen64plus-sa/mupen64plus-sa-input-sdl/config/H700`
+- `projects/ROCKNIX/packages/emulators/standalone/ppsspp-sa/sources/H700`
+- `projects/ROCKNIX/packages/emulators/standalone/yabasanshiro-sa`
+- `projects/ROCKNIX/packages/emulators/standalone/openbor`
+- `projects/ROCKNIX/packages/emulators/standalone/hypseus-singe`
+
 Overlay sources for RK3566, RK3588, and S922X were deleted.
 
 `projects/ROCKNIX/packages/apps/device-switch/` only had an RK3326 script. That script is gone. The package install is a no-op unless `scripts/${DEVICE}/device-switch` exists. Nothing in the H700 dependency tree calls this package.
@@ -107,7 +117,9 @@ Removed RetroArch profiles that named another handheld, under `projects/ROCKNIX/
 
 The same handheld names were removed from `projects/ROCKNIX/packages/rocknix/config/emulationstation/es_input.cfg`. `H700 Gamepad` stays. USB pads (Xbox, DualSense, 8BitDo, keyboard) stay.
 
-`projects/ROCKNIX/packages/emulators/libretro/retroarch/retroarch-joypads/gamepads/H700 Gamepad.cfg` is the onboard pad. Its display name is `Anbernic RG35XX Gamepad`. Saturn uses the yabasanshiro libretro core. The standalone yabasanshiro package, including its RG Arc keymap, is not part of this image.
+`projects/ROCKNIX/packages/emulators/libretro/retroarch/retroarch-joypads/gamepads/H700 Gamepad.cfg` is the onboard pad. Its display name is `Anbernic RG35XX Gamepad`.
+
+`projects/ROCKNIX/packages/emulators/standalone/yabasanshiro-sa/config/devices/keymapv2_rg_arc_joypad.json` was the only per-pad map in that directory, and it was for the RG Arc. The install copies that directory only when it has files. The H700 recipe still launches Saturn with the yabasanshiro libretro core.
 
 ## Removed because nothing in the H700 image used them
 

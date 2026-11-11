@@ -13,6 +13,13 @@ case "${1}" in
     rm -rf /storage/.config/retroarch
     cp -rf /usr/config/retroarch /storage/.config/
   ;;
+  "standalone")
+    rm -rf /storage/.config/openbor
+    cp -rf /usr/config/openbor /storage/.config/
+
+    rm -rf /storage/.config/ppsspp
+    cp -rf /usr/config/ppsspp /storage/.config/
+  ;;
   "portmaster")
     rm -rf /storage/.config/PortMaster
     cp -rf /usr/config/PortMaster /storage/.config/
