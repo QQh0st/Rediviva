@@ -4,9 +4,10 @@
 # Copyright (C) 2023 JELOS (https://github.com/JustEnoughLinuxOS)
 # Copyright (C) 2026-present ROCKNIX contributors
 
-# English uses the glibc built-in C.UTF-8 locale. Compiling a locale with
-# localedef takes about 20 seconds on these CPUs, so it runs from Settings
-# after the launcher is visible, not on the way to the first frame.
+# English uses C.UTF-8, which userconfig-setup compiles into
+# /storage/.config/locale on first boot and after an OS image change.
+# Other languages are compiled from Settings after the launcher is
+# visible, because localedef takes several seconds on these CPUs.
 onion_boot_locale() {
   local MYLOCALE
   MYLOCALE=$(get_setting system.language)
@@ -14,7 +15,7 @@ onion_boot_locale() {
     ""|en|en_US|en_US.UTF-8|C|C.UTF-8)
       export LANG=C.UTF-8
       export LANGUAGE=C.UTF-8
-      unset LOCPATH
+      export LOCPATH="/storage/.config/locale"
       ;;
     *)
       export LANG="${MYLOCALE}.UTF-8"
