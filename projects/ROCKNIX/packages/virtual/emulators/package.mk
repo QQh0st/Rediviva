@@ -35,7 +35,9 @@ if [ "${ARCH}" = "aarch64" ]; then
 fi
 
 ### H700 shaders, uae4arm, and the 32-bit cores when ENABLE_32BIT=true.
-[ "${ENABLE_32BIT}" == "true" ] && EMUS_32BIT="box86 desmume-lr gpsp-lr pcsx_rearmed-lr"
+# pcsx_rearmed stays on the 64-bit core in LIBRETRO_CORES. gpsp and
+# desmume are still built as 32-bit and copied into the aarch64 image.
+[ "${ENABLE_32BIT}" == "true" ] && EMUS_32BIT="box86 desmume-lr gpsp-lr"
 PKG_DEPENDS_TARGET+=" common-shaders glsl-shaders"
 LIBRETRO_CORES+=" uae4arm-lr"
 
@@ -531,8 +533,9 @@ makeinstall_target() {
   add_es_system pico-8
 
   ### Sony Playstation
-  add_emu_core psx retroarch pcsx_rearmed32 true
-  add_emu_core psx retroarch pcsx_rearmed false
+  # 64-bit core. The aarch64 image installs this .so; it does not
+  # install a separate 32-bit PlayStation core.
+  add_emu_core psx retroarch pcsx_rearmed true
   add_emu_core psx retroarch duckstation false
   add_emu_core psx retroarch swanstation false
   add_es_system psx

@@ -28,7 +28,7 @@ HANDHELD_SYSTEMS=(
 # Home consoles whose picture was meant for a 4:3 television.
 # setsettings.sh applies these keys only when the emulator is RetroArch.
 # On H700 these systems launch RetroArch: yabasanshiro on Saturn,
-# mupen64plus_next on N64, flycast2021 on Dreamcast, pcsx_rearmed32 on
+# mupen64plus_next on N64, flycast2021 on Dreamcast, pcsx_rearmed on
 # PlayStation, and beetle_pcfx on PC-FX.
 #
 # Neo Geo (neogeo) is the AES home console in this catalog. It has no

@@ -16,6 +16,5 @@ makeinstall_target() {
 
   mkdir -p ${INSTALL}/usr/lib/libretro
     cp -a ${PKG_BUILD}/*.info ${INSTALL}/usr/lib/libretro/
-    cp -a ${PKG_BUILD}/pcsx_rearmed_libretro.info ${INSTALL}/usr/lib/libretro/pcsx_rearmed32_libretro.info
     cp -a ${PKG_BUILD}/flycast_libretro.info ${INSTALL}/usr/lib/libretro/flycast2021_libretro.info
 }

@@ -184,8 +184,7 @@ case ${EMULATOR} in
 
     case ${HW_ARCH} in
       aarch64)
-        if [[ "${CORE}" =~ pcsx_rearmed32 ]] || \
-           [[ "${CORE}" =~ gpsp ]] || \
+        if [[ "${CORE}" =~ gpsp ]] || \
            [[ "${CORE}" =~ desmume ]]
         then
           ### Configure for 32bit Retroarch
