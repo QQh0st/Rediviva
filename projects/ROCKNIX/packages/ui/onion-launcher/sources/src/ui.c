@@ -2056,22 +2056,6 @@ static void draw_battery_widget(App *app)
     }
 }
 
-static void draw_footer_button(App *app, const char *icon, const char *label, int *x, SDL_Color hint)
-{
-    int icon_w = 0;
-    int icon_h = 0;
-    int text_w = 0;
-    int text_h = 0;
-    if (asset_size(app, icon, &icon_w, &icon_h)) {
-        blit_asset(app, icon, *x, 450 - icon_h / 2, NULL, NULL);
-        *x += icon_w + 6;
-    }
-    if (!app->font_small || TTF_SizeUTF8(app->font_small, label, &text_w, &text_h) != 0)
-        return;
-    draw_text(app, app->font_small, label, *x, 450 - text_h / 2, hint, text_w + 4);
-    *x += text_w + 22;
-}
-
 static void draw_onion_footer(App *app, const char *page_text)
 {
     int a_w = 0;
@@ -2085,22 +2069,25 @@ static void draw_onion_footer(App *app, const char *page_text)
     if (app->theme.hide_hints)
         return;
     blit_asset(app, app->theme.asset_footer, 0, 420, NULL, NULL);
-    if (named) {
-        int x = 16;
-        draw_footer_button(app, "icon-A-54.png", "A Select", &x, hint);
-        draw_footer_button(app, "icon-B-54.png", "B Back", &x, hint);
-    } else {
+    if (named)
+    {
+        draw_text(app, app->font_small, "A Select  |  B Back", 16, SCREEN_H - 26, hint, 460);
+    }
+    else
+    {
         if (asset_size(app, "icon-A-54.png", &a_w, &a_h))
             blit_asset(app, "icon-A-54.png", 20, 450 - a_h / 2, NULL, NULL);
         if (asset_size(app, "icon-B-54.png", &b_w, &b_h))
             blit_asset(app, "icon-B-54.png", 158 + a_w, 450 - b_h / 2, NULL, NULL);
-        if (app->font_small && TTF_SizeUTF8(app->font_small, "SELECT", &text_w, &text_h) == 0) {
+        if (app->font_small && TTF_SizeUTF8(app->font_small, "SELECT", &text_w, &text_h) == 0)
+        {
             draw_text(app, app->font_small, "SELECT", 26 + a_w, 450 - text_h / 2, hint, 140);
             draw_text(app, app->font_small, "BACK", 164 + a_w + b_w, 450 - text_h / 2, hint, 120);
         }
     }
     if (page_text && page_text[0] && app->font_small &&
-        TTF_SizeUTF8(app->font_small, page_text, &text_w, &text_h) == 0) {
+        TTF_SizeUTF8(app->font_small, page_text, &text_w, &text_h) == 0)
+    {
         draw_text(app, app->font_small, page_text, SCREEN_W - text_w - 16, 450 - text_h / 2,
                   color_of(app->theme.page_color, 255, 255, 255), text_w + 4);
     }
@@ -4605,7 +4592,7 @@ int ui_run(void)
                     activate(&app);
                 else if (button == SDL_CONTROLLER_BUTTON_B)
                     go_back(&app);
-                else if (button == SDL_CONTROLLER_BUTTON_X)
+                else if (button == SDL_CONTROLLER_BUTTON_Y)
                     toggle_favorite(&app);
                 else if (button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER)
                     move_selection(&app, -page_size(&app));
