@@ -77,3 +77,16 @@ then
   mkdir -p /storage/.config/locale
   rsync -a --delete /usr/config/locale/* /storage/.config/locale/ >/dev/null 2>&1 || true
 fi
+
+# Compile C.UTF-8 on first boot and again only when the OS image changes.
+LOCALE_DIR="/storage/.config/locale"
+LOCALE_STAMP="${LOCALE_DIR}/C.UTF-8.osstamp"
+if [ ! -e "${LOCALE_DIR}/C.UTF-8/LC_CTYPE" ] || [ "$(cat "${LOCALE_STAMP}" 2>/dev/null)" != "${OS_STAMP}" ]
+then
+  tocon "Compiling locale..."
+  mkdir -p "${LOCALE_DIR}"
+  if I18NPATH=/usr/share/i18n localedef -i C -f UTF-8 "${LOCALE_DIR}/C.UTF-8" >/dev/null 2>&1
+  then
+    echo "${OS_STAMP}" > "${LOCALE_STAMP}"
+  fi
+fi

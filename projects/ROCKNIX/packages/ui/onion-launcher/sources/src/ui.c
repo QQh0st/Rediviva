@@ -2823,10 +2823,10 @@ static void launch_locale(void)
 {
     /* foot refuses a non-UTF-8 locale, prints the warning on screen, and
        with a fully invalid locale replaces the program with an empty shell.
-       en_US.UTF-8 is the locale this image actually has. */
-    setenv("LANG", "en_US.UTF-8", 1);
-    setenv("LC_ALL", "en_US.UTF-8", 1);
-    unsetenv("LOCPATH");
+       C.UTF-8 is compiled into /storage/.config/locale by userconfig-setup. */
+    setenv("LANG", "C.UTF-8", 1);
+    setenv("LC_ALL", "C.UTF-8", 1);
+    setenv("LOCPATH", "/storage/.config/locale", 1);
 }
 
 static void write_kill_file(void)
