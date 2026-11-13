@@ -2259,18 +2259,16 @@ static int adjuster_kind(ItemKind kind)
     return kind == KIND_BRIGHTNESS || kind == KIND_MENUSOUND || kind == KIND_SLEEP;
 }
 
-static SDL_Color badge_ink_for(const Item *item, SDL_Color surface)
+static SDL_Color badge_ink_for(const App *app, const Item *item, SDL_Color surface)
 {
     SDL_Color on_dark;
     SDL_Color on_light;
-    if (item && adjuster_kind(item->kind)) {
-        on_dark = sdl_rgb(0, 255, 215);
-        on_light = sdl_rgb(0x0E, 0x4F, 0x4A);
-    } else if (item && item->badge[0] && (strcmp(item->badge, "Connected") == 0 || strcmp(item->badge, "Enabled") == 0)) {
-        on_dark = sdl_rgb(46, 184, 92);
+    if (item && adjuster_kind(item->kind))
+        return color_of(app->theme.hint_color, 220, 224, 230);
+    if (item && item->badge[0] && (strcmp(item->badge, "Connected") == 0 || strcmp(item->badge, "Enabled") == 0)) {        on_dark = sdl_rgb(139, 195, 74);
         on_light = sdl_rgb(0x0A, 0x4F, 0x22);
     } else {
-        on_dark = sdl_rgb(255, 107, 107);
+        on_dark = sdl_rgb(229, 96, 77);
         on_light = sdl_rgb(0x7A, 0x1C, 0x28);
     }
     return semantic_on(surface, on_dark, on_light);
@@ -2380,7 +2378,7 @@ static void draw_onion_text_list(App *app)
             int badge_h = 0;
             int pad = adjuster_kind(item->kind) ? 16 : 0;
             TTF_Font *badge_font = app->font ? app->font : app->font_small;
-            SDL_Color badge_ink = badge_ink_for(item, row_surface(app, 0));
+            SDL_Color badge_ink = badge_ink_for(app, item, row_surface(app, 0));
             if (badge_font && TTF_SizeUTF8(badge_font, item->badge, &badge_w, &badge_h) == 0) {
                 int badge_x = text_x + label_w - badge_w - pad;
                 int mid_y = row_y + ONION_LIST_ROW / 2;
@@ -2620,7 +2618,7 @@ static void draw_list(App *app)
                     int badge_h = 0;
                     int pad = adjuster_kind(item->kind) ? 16 : 0;
                     TTF_Font *badge_font = app->font_small ? app->font_small : app->font;
-                    SDL_Color badge_ink = badge_ink_for(item, badge_surface);
+                    SDL_Color badge_ink = badge_ink_for(app, item, badge_surface);
                     if (badge_font && TTF_SizeUTF8(badge_font, item->badge, &badge_w, &badge_h) == 0) {
                         int badge_x = row.x + row.w - badge_w - 10 - pad;
                         int mid_y = row.y + row.h / 2;
