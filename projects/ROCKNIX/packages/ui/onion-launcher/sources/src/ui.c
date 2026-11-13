@@ -1514,6 +1514,18 @@ static int battery_percent(void)
     return -1;
 }
 
+static int battery_charging(void)
+{
+    char status[32] = "";
+    FILE *file = fopen("/sys/class/power_supply/battery/status", "r");
+    if (!file)
+        return 0;
+    if (!fgets(status, sizeof(status), file))
+        status[0] = '\0';
+    fclose(file);
+    return strncmp(status, "Charging", 8) == 0;
+}
+
 static int find_file_ci(const char *dir, const char *name, char *dst, size_t dst_len)
 {
     DIR *folder;
@@ -1982,19 +1994,6 @@ static const char *onion_icon_base(const Item *item)
     return NULL;
 }
 
-static const char *power_icon_name(int percent)
-{
-    if (percent < 0 || percent > 80)
-        return "power-full-icon.png";
-    if (percent > 50)
-        return "power-80%-icon.png";
-    if (percent > 20)
-        return "power-50%-icon.png";
-    if (percent > 5)
-        return "power-20%-icon.png";
-    return "power-0%-icon.png";
-}
-
 static int asset_size(App *app, const char *name, int *w_out, int *h_out)
 {
     char path[576];
@@ -2018,42 +2017,71 @@ static int asset_size(App *app, const char *name, int *w_out, int *h_out)
     return 1;
 }
 
+static void fill_box(SDL_Renderer *renderer, int x, int y, int w, int h, SDL_Color c)
+{
+    SDL_Rect r = {x, y, w, h};
+    SDL_SetRenderDrawColor(renderer, c.r, c.g, c.b, 255);
+    SDL_RenderFillRect(renderer, &r);
+}
+
+/* Clock, percent, and a battery drawn in code, right-aligned in the top bar.
+   The battery is a 28x14 body with a 3x6 tip; the fill steps in fifths. */
 static void draw_battery_widget(App *app)
 {
+    static const SDL_Color green = {139, 195, 74, 255};
+    static const SDL_Color amber = {242, 193, 78, 255};
+    static const SDL_Color red = {229, 96, 77, 255};
+    static const SDL_Color white = {255, 255, 255, 255};
+    SDL_Color ink = color_of(app->theme.battery_color, 255, 255, 255);
+    TTF_Font *font = app->font_small;
     int battery = battery_percent();
-    int batt_w = 0;
-    int batt_h = 0;
-    TTF_Font *font = app->font_battery ? app->font_battery : app->font_title;
-    if (!asset_size(app, power_icon_name(battery), &batt_w, &batt_h))
-        return;
+    int x = SCREEN_W - 16 - 31;
+    int y = 30 - 7;
+    int text_w = 0;
+    int text_h = 0;
+    char text[32];
+    char clock[16] = "";
+    time_t now = time(NULL);
+    struct tm *local = localtime(&now);
+
+    if (battery >= 0)
     {
-        SDL_Rect dest;
-        char pct[16];
-        int text_w = 0;
-        int text_h = 0;
-        int text_x;
-        int text_y;
-        dest.w = batt_w;
-        dest.h = batt_h;
-        dest.x = 596 - batt_w / 2;
-        dest.y = 30 - batt_h / 2;
-        blit_asset(app, power_icon_name(battery), dest.x, dest.y, NULL, NULL);
-        if (!app->theme.battery_visible || battery < 0 || !font)
-            return;
-        snprintf(pct, sizeof(pct), "%d%%", battery);
-        if (TTF_SizeUTF8(font, pct, &text_w, &text_h) != 0)
-            return;
-        if (app->theme.battery_align == BATTERY_ALIGN_RIGHT)
-            text_x = dest.x + dest.w - text_w + app->theme.battery_offset_x;
-        else if (app->theme.battery_align == BATTERY_ALIGN_CENTER)
-            text_x = dest.x + (dest.w - text_w) / 2 + app->theme.battery_offset_x;
-        else
-            text_x = dest.x + app->theme.battery_offset_x;
-        /* Center in the icon, then apply the theme offset. That parks CyberOnion's
-           percent beside the CELL mark instead of across the charge bars. */
-        text_y = dest.y + (dest.h - text_h) / 2 + app->theme.battery_offset_y;
-        draw_text(app, font, pct, text_x, text_y, color_of(app->theme.battery_color, 255, 255, 255), 0);
+        int bars = (battery + 19) / 20;
+        SDL_Color fill = bars >= 3 ? green : (bars == 2 ? amber : red);
+        fill_box(app->renderer, x, y, 28, 2, ink);
+        fill_box(app->renderer, x, y + 12, 28, 2, ink);
+        fill_box(app->renderer, x, y, 2, 14, ink);
+        fill_box(app->renderer, x + 26, y, 2, 14, ink);
+        fill_box(app->renderer, x + 28, y + 4, 3, 6, ink);
+        if (bars > 0)
+            fill_box(app->renderer, x + 3, y + 3, 22 * bars / 5, 8, fill);
+        if (battery_charging())
+        {
+            float cx = x + 14.0f;
+            float cy = y + 7.0f;
+            SDL_Vertex bolt[6] = {
+                {{cx + 2, cy - 6}, white, {0, 0}},
+                {{cx - 4, cy + 1}, white, {0, 0}},
+                {{cx + 1, cy + 1}, white, {0, 0}},
+                {{cx - 2, cy + 6}, white, {0, 0}},
+                {{cx + 4, cy - 1}, white, {0, 0}},
+                {{cx - 1, cy - 1}, white, {0, 0}},
+            };
+            SDL_RenderGeometry(app->renderer, NULL, bolt, 6, NULL, 0);
+        }
     }
+
+    if (!font)
+        return;
+    if (local && strftime(clock, sizeof(clock), "%I:%M %p", local) > 0 && clock[0] == '0')
+        memmove(clock, clock + 1, strlen(clock));
+    if (battery >= 0 && app->theme.battery_visible)
+        snprintf(text, sizeof(text), "%s  %d%%", clock, battery);
+    else
+        snprintf(text, sizeof(text), "%s", clock);
+    if (TTF_SizeUTF8(font, text, &text_w, &text_h) != 0)
+        return;
+    draw_text(app, font, text, x - 6 - text_w, 30 - text_h / 2, ink, text_w + 4);
 }
 
 static void draw_onion_footer(App *app, const char *page_text)
@@ -2535,11 +2563,7 @@ static void draw_list(App *app)
     SDL_Color title = color_of(app->theme.title_color, 255, 255, 255);
     SDL_Color hint = color_of(app->theme.hint_color, 220, 224, 230);
     SDL_Color page_color = color_of(app->theme.page_color, 255, 255, 255);
-    char header_right[64];
     char page_text[32];
-    int battery = battery_percent();
-    time_t now = time(NULL);
-    struct tm *local = localtime(&now);
     const Item *selected_item = (app->item_count > 0) ? &app->items[app->selected] : NULL;
 
     if (!layout_grid(app) && selected_item && selected_item->image[0] && app->view == VIEW_GAMES)
@@ -2547,18 +2571,9 @@ static void draw_list(App *app)
 
     draw_background(app);
 
-    if (local)
-        snprintf(header_right, sizeof(header_right), "%02d:%02d", local->tm_hour, local->tm_min);
-    else
-        header_right[0] = '\0';
-    if (app->theme.battery_visible && battery >= 0) {
-        char with_batt[64];
-        snprintf(with_batt, sizeof(with_batt), "%d%%  %s", battery, header_right);
-        str_copy(header_right, sizeof(header_right), with_batt);
-    }
     draw_text(app, app->font, app->title, 18, 10, title, 360);
-    draw_text(app, app->font_small, header_right, SCREEN_W - 140, 14, color_of(app->theme.battery_color, 255, 255, 255), 124);
-
+    draw_battery_widget(app);
+    
     if (app->view == VIEW_HOME) {
         int cell_w = SCREEN_W / 4;
         int cell_h = SCREEN_H - TOP_H - BOTTOM_H;
