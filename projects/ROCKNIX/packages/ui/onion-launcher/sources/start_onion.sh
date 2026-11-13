@@ -9,20 +9,9 @@
 # Other languages are compiled from Settings after the launcher is
 # visible, because localedef takes several seconds on these CPUs.
 onion_boot_locale() {
-  local MYLOCALE
-  MYLOCALE=$(get_setting system.language)
-  case "${MYLOCALE}" in
-    ""|en|en_US|en_US.UTF-8|C|C.UTF-8)
-      export LANG=C.UTF-8
-      export LANGUAGE=C.UTF-8
-      export LOCPATH="/storage/.config/locale"
-      ;;
-    *)
-      export LANG="${MYLOCALE}.UTF-8"
-      export LANGUAGE="${LANG}"
-      export LOCPATH="/storage/.config/emulationstation/locale"
-      ;;
-  esac
+  export LANG=C.UTF-8
+  export LANGUAGE=C.UTF-8
+  export LOCPATH="/storage/.config/locale"
 }
 
 if [ "${ONION_BOOT_TEST:-}" = 1 ]; then

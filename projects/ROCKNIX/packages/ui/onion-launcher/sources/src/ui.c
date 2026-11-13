@@ -61,7 +61,6 @@ typedef enum View {
     VIEW_FAVORITES,
     VIEW_THEMES,
     VIEW_SETTINGS,
-    VIEW_LANGUAGE,
     VIEW_SYSTEMS,
     VIEW_WIFI,
     VIEW_BLUETOOTH,
@@ -77,7 +76,6 @@ typedef enum ItemKind {
     KIND_SYSTEM,
     KIND_THEMES,
     KIND_SETTINGS,
-    KIND_LANGUAGE,
     KIND_POWER,
     KIND_GAME,
     KIND_INFO,
@@ -876,97 +874,6 @@ static void select_kind(App *app, ItemKind kind)
     }
 }
 
-static const struct {
-    const char *label;
-    const char *code;
-} k_languages[] = {
-    {"English", "en_US"},
-    {"German", "de_DE"},
-    {"Spanish", "es_ES"},
-    {"French", "fr_FR"},
-    {"Italian", "it_IT"},
-    {"Portuguese", "pt_BR"},
-    {"Dutch", "nl_NL"},
-    {"Polish", "pl_PL"},
-    {"Russian", "ru_RU"},
-    {"Turkish", "tr_TR"},
-    {"Japanese", "ja_JP"},
-    {"Korean", "ko_KR"},
-    {"Chinese", "zh_CN"},
-};
-
-static void read_language(char *dst, size_t len)
-{
-    FILE *file;
-    char line[128];
-
-    str_copy(dst, len, "en_US");
-    file = fopen("/storage/.config/system/configs/system.cfg", "r");
-    if (!file)
-        return;
-    while (fgets(line, sizeof(line), file)) {
-        char *value;
-        char *nl;
-        if (strncmp(line, "system.language=", 16) != 0)
-            continue;
-        value = line + 16;
-        nl = strchr(value, '\n');
-        if (nl)
-            *nl = '\0';
-        if (value[0])
-            str_copy(dst, len, value);
-        break;
-    }
-    fclose(file);
-}
-
-static void apply_language(const char *code)
-{
-    pid_t pid;
-    int status = 0;
-
-    if (!code || !code[0])
-        return;
-    pid = fork();
-    if (pid < 0)
-        return;
-    if (pid == 0) {
-        execl("/usr/bin/systemd-run", "systemd-run", "--no-block", "--collect",
-              "/usr/bin/onion-set-language", code, (char *)NULL);
-        _exit(127);
-    }
-    while (waitpid(pid, &status, 0) < 0)
-        ;
-}
-
-static void open_language(App *app)
-{
-    char current[32];
-    int i;
-
-    app->view = VIEW_LANGUAGE;
-    app->open_system = NULL;
-    app->open_dir[0] = '\0';
-    str_copy(app->title, sizeof(app->title), "Language");
-    app->item_count = 0;
-    reset_selection(app);
-    read_language(current, sizeof(current));
-    for (i = 0; i < (int)(sizeof(k_languages) / sizeof(k_languages[0])); i++) {
-        char label[64];
-        Item *item;
-        if (strcmp(current, k_languages[i].code) == 0)
-            snprintf(label, sizeof(label), "%s  *", k_languages[i].label);
-        else
-            str_copy(label, sizeof(label), k_languages[i].label);
-        add_item(app, KIND_LANGUAGE, label, -1, "settings");
-        item = &app->items[app->item_count - 1];
-        str_copy(item->image, sizeof(item->image), k_languages[i].code);
-        if (strcmp(current, k_languages[i].code) == 0)
-            app->selected = app->item_count - 1;
-    }
-    ensure_visible(app);
-}
-
 static void order_tools(App *app, int first)
 {
     int i;
@@ -1000,7 +907,6 @@ static void open_settings(App *app)
     str_copy(app->title, sizeof(app->title), "Settings");
     add_item(app, KIND_POWER, "Shutdown", -1, "shutdown");
     add_item(app, KIND_POWER, "Restart", -1, "restart");
-    add_item(app, KIND_LANGUAGE, "Language", -1, "settings");
     add_item(app, KIND_BRIGHTNESS, "Brightness", -1, "brightness");
     add_item(app, KIND_WIFI, "Wi-Fi", -1, "wifi");
     add_item(app, KIND_MENUSOUND, "Menu Sound", -1, "menusound");
@@ -2573,7 +2479,7 @@ static void draw_list(App *app)
 
     draw_text(app, app->font, app->title, 18, 10, title, 360);
     draw_battery_widget(app);
-    
+
     if (app->view == VIEW_HOME) {
         int cell_w = SCREEN_W / 4;
         int cell_h = SCREEN_H - TOP_H - BOTTOM_H;
@@ -2762,8 +2668,6 @@ static void draw_list(App *app)
             hints = "A Apply  |  B Back";
         else if (app->view == VIEW_SERVICES)
             hints = "A Toggle  |  B Back";
-        else if (app->view == VIEW_LANGUAGE)
-            hints = "A Apply  |  B Back";
         else if (app->view == VIEW_NETINFO)
             hints = "B Back";
         draw_text(app, app->font_small, hints, 16, SCREEN_H - 26, hint, 460);
@@ -3909,15 +3813,6 @@ static void activate(App *app)
         open_settings(app);
         return;
     }
-    if (item->kind == KIND_LANGUAGE && app->view == VIEW_SETTINGS) {
-        open_language(app);
-        return;
-    }
-    if (app->view == VIEW_LANGUAGE && item->image[0]) {
-        str_copy(app->title, sizeof(app->title), "Applying language");
-        apply_language(item->image);
-        return;
-    }
     if (item->kind == KIND_POWER) {
         int reboot = strcmp(item->icon_stem, "restart") == 0;
         str_copy(app->title, sizeof(app->title), reboot ? "Restarting" : "Shutting Down");
@@ -4007,17 +3902,6 @@ static void go_back(App *app)
                 return;
             }
         }
-    }
-    if (app->view == VIEW_LANGUAGE || app->view == VIEW_THEMES ||
-        (app->view == VIEW_GAMES && app->back_view == VIEW_SETTINGS)) {
-        int language = app->view == VIEW_LANGUAGE;
-        int themes = app->view == VIEW_THEMES;
-        open_settings(app);
-        if (language)
-            select_kind(app, KIND_LANGUAGE);
-        else if (themes)
-            select_kind(app, KIND_THEMES);
-        return;
     }
     if (app->view == VIEW_GAMES) {
         open_systems(app);
