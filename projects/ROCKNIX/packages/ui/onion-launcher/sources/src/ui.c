@@ -2263,13 +2263,12 @@ static SDL_Color badge_ink_for(const App *app, const Item *item, SDL_Color surfa
 {
     SDL_Color on_dark;
     SDL_Color on_light;
-    if (item && adjuster_kind(item->kind))
-        return color_of(app->theme.hint_color, 220, 224, 230);
-    if (item && item->badge[0] && (strcmp(item->badge, "Connected") == 0 || strcmp(item->badge, "Enabled") == 0)) {        on_dark = sdl_rgb(139, 195, 74);
+    if (item && item->badge[0] && (strcmp(item->badge, "Connected") == 0 || strcmp(item->badge, "Enabled") == 0)) {
+        on_dark = sdl_rgb(139, 195, 74);
         on_light = sdl_rgb(0x0A, 0x4F, 0x22);
     } else {
-        on_dark = sdl_rgb(229, 96, 77);
-        on_light = sdl_rgb(0x7A, 0x1C, 0x28);
+        on_dark = color_of(app->theme.hint_color, 220, 224, 230);
+        on_light = sdl_rgb(0x2B, 0x2A, 0x28);
     }
     return semantic_on(surface, on_dark, on_light);
 }
@@ -2348,6 +2347,7 @@ static void draw_onion_text_list(App *app)
         int text_x = 28;
         int text_h = 0;
         int text_w = 0;
+        SDL_Color ink = index == app->selected ? selected_ink(app) : text;
         int row_y;
         int label_w;
         if (index >= app->item_count || index < 0)
@@ -2378,7 +2378,7 @@ static void draw_onion_text_list(App *app)
             int badge_h = 0;
             int pad = adjuster_kind(item->kind) ? 16 : 0;
             TTF_Font *badge_font = app->font ? app->font : app->font_small;
-            SDL_Color badge_ink = badge_ink_for(app, item, row_surface(app, 0));
+            SDL_Color badge_ink = index == app->selected ? ink : badge_ink_for(app, item, row_surface(app, 0));
             if (badge_font && TTF_SizeUTF8(badge_font, item->badge, &badge_w, &badge_h) == 0) {
                 int badge_x = text_x + label_w - badge_w - pad;
                 int mid_y = row_y + ONION_LIST_ROW / 2;
@@ -2397,7 +2397,7 @@ static void draw_onion_text_list(App *app)
             label_w = 40;
         if (app->font)
             TTF_SizeUTF8(app->font, item->label, &text_w, &text_h);
-        draw_text(app, app->font, item->label, text_x, row_y + (ONION_LIST_ROW - text_h) / 2, text, label_w);
+        draw_text(app, app->font, item->label, text_x, row_y + (ONION_LIST_ROW - text_h) / 2, ink, label_w);
     }
 
     if (show_art && selected_item) {
@@ -2439,6 +2439,13 @@ static void draw_onion_text_list(App *app)
     else
         snprintf(page_text, sizeof(page_text), "0/0");
     draw_onion_footer(app, page_text);
+}
+
+/* Text-only submenus get thin dividers; the main Settings list keeps its icons. */
+static int list_dividers(const App *app)
+{
+    return app->view == VIEW_WIFI || app->view == VIEW_THEMES ||
+           app->view == VIEW_BLUETOOTH || app->view == VIEW_SERVICES;
 }
 
 static void draw_list(App *app)
@@ -2587,6 +2594,13 @@ static void draw_list(App *app)
                 solid = 1;
                 draw_focus_fill(app->renderer, row, color_of(app->theme.highlight, 0xE8, 0xA0, 0xCC), selected_ink(app));
             }
+            if (list_dividers(app) && index != app->selected && index + 1 != app->selected &&
+                index + 1 < app->item_count && i + 1 < page)
+            {
+                SDL_Color line = color_of(app->theme.hint_color, 220, 224, 230);
+                SDL_SetRenderDrawColor(app->renderer, line.r, line.g, line.b, 70);
+                SDL_RenderDrawLine(app->renderer, row.x + 14, row.y + LIST_ROW - 3, row.x + row.w - 14, row.y + LIST_ROW - 3);
+            }
             icon_path_for_item(app, item, index == app->selected, icon, sizeof(icon));
             texture = cached_texture(app, icon);
             text_x = row.x + 14;
@@ -2599,10 +2613,9 @@ static void draw_list(App *app)
                 if (texture) {
                     SDL_RenderCopy(app->renderer, texture, NULL, &dest);
                     text_x = dest.x + dest.w + 12;
-                } else if (item->icon_stem[0]) {
-                    draw_glyph(app, item->icon_stem, item->label, dest, solid ? selected_ink(app) : icon_ink(app));
-                    text_x = dest.x + dest.w + 12;
                 }
+                if (app->view == VIEW_WIFI && strcmp(item->icon_stem, "ssid") == 0)
+                    text_x += 24;
             }
             {
                 int label_w = row.x + row.w - text_x - 8;
