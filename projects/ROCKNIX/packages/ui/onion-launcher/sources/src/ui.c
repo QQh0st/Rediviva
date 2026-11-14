@@ -2617,8 +2617,10 @@ static void draw_list(App *app)
                     int badge_w = 0;
                     int badge_h = 0;
                     int pad = adjuster_kind(item->kind) ? 16 : 0;
-                    TTF_Font *badge_font = app->font_small ? app->font_small : app->font;
+                    TTF_Font *badge_font = app->font ? app->font : app->font_small;
                     SDL_Color badge_ink = badge_ink_for(app, item, badge_surface);
+                    if (index == app->selected)
+                        badge_ink = ink;
                     if (badge_font && TTF_SizeUTF8(badge_font, item->badge, &badge_w, &badge_h) == 0) {
                         int badge_x = row.x + row.w - badge_w - 10 - pad;
                         int mid_y = row.y + row.h / 2;
@@ -2626,7 +2628,7 @@ static void draw_list(App *app)
                             draw_chevron(app->renderer, badge_x - 14, mid_y, -1, badge_ink);
                             draw_chevron(app->renderer, badge_x + badge_w + 4, mid_y, 1, badge_ink);
                         }
-                        draw_text(app, badge_font, item->badge, badge_x, row.y + (row.h - badge_h) / 2, badge_ink, badge_w + 4);
+                        draw_text(app, badge_font, item->badge, badge_x, row.y + 12, badge_ink, badge_w + 4);
                         if (badge_x - pad - text_x - 12 < label_w)
                             label_w = badge_x - pad - text_x - 12;
                     }
