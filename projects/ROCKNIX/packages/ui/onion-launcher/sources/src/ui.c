@@ -534,9 +534,30 @@ static int system_has_content(const System *system)
     return 0;
 }
 
+/* Info rows are read-only, so the cursor steps past them. Search forward
+   in the direction of travel, then back; stay put if every row is info. */
+static int skip_info(const App *app, int from, int step)
+{
+    int i;
+    for (i = from; i >= 0 && i < app->item_count; i += step)
+        if (app->items[i].kind != KIND_INFO)
+            return i;
+    for (i = from - step; i >= 0 && i < app->item_count; i -= step)
+        if (app->items[i].kind != KIND_INFO)
+            return i;
+    return from;
+}
+
+/* A row only draws as focused when it is selected and not an info row. */
+static int row_focused(const App *app, int index)
+{
+    return index == app->selected && index >= 0 && index < app->item_count &&
+           app->items[index].kind != KIND_INFO;
+}
+
 static void reset_selection(App *app)
 {
-    app->selected = 0;
+    app->selected = skip_info(app, 0, 1);
     app->scroll = 0;
 }
 
@@ -2445,7 +2466,7 @@ static void draw_onion_text_list(App *app)
 static int list_dividers(const App *app)
 {
     return app->view == VIEW_WIFI || app->view == VIEW_THEMES ||
-           app->view == VIEW_BLUETOOTH || app->view == VIEW_SERVICES;
+           app->view == VIEW_BLUETOOTH || app->view == VIEW_SERVICES || app->view == VIEW_NETINFO;
 }
 
 static void draw_list(App *app)
@@ -2585,23 +2606,25 @@ static void draw_list(App *app)
             row.y = TOP_H + i * LIST_ROW;
             row.w = row_w;
             row.h = LIST_ROW - 6;
-            if (theme_asset(&app->theme, index == app->selected ? "bg-game-item-f.png" : "bg-game-item-n.png", row_bg, sizeof(row_bg)) ||
-                theme_asset(&app->theme, index == app->selected ? app->theme.asset_list_row_large : app->theme.asset_list_row, row_bg, sizeof(row_bg))) {
+            if (theme_asset(&app->theme, row_focused(app, index) ? "bg-game-item-f.png" : "bg-game-item-n.png", row_bg, sizeof(row_bg)) || theme_asset(&app->theme, row_focused(app, index) ? app->theme.asset_list_row_large : app->theme.asset_list_row, row_bg, sizeof(row_bg)))
+            {
                 texture = cached_texture(app, row_bg);
                 if (texture)
                     SDL_RenderCopy(app->renderer, texture, NULL, &row);
-            } else if (index == app->selected) {
+            }
+            else if (row_focused(app, index))
+            {
                 solid = 1;
                 draw_focus_fill(app->renderer, row, color_of(app->theme.highlight, 0xE8, 0xA0, 0xCC), selected_ink(app));
             }
-            if (list_dividers(app) && index != app->selected && index + 1 != app->selected &&
+            if (list_dividers(app) && !row_focused(app, index) && !row_focused(app, index + 1) &&
                 index + 1 < app->item_count && i + 1 < page)
             {
                 SDL_Color line = color_of(app->theme.hint_color, 220, 224, 230);
                 SDL_SetRenderDrawColor(app->renderer, line.r, line.g, line.b, 70);
                 SDL_RenderDrawLine(app->renderer, row.x + 14, row.y + LIST_ROW - 3, row.x + row.w - 14, row.y + LIST_ROW - 3);
             }
-            icon_path_for_item(app, item, index == app->selected, icon, sizeof(icon));
+            icon_path_for_item(app, item, row_focused(app, index), icon, sizeof(icon));
             texture = cached_texture(app, icon);
             text_x = row.x + 14;
             {
@@ -2622,9 +2645,9 @@ static void draw_list(App *app)
                 /* Image rows keep the previous white-on-skin rule. A solid fill uses the contrasting ink. */
                 SDL_Color ink = text;
                 SDL_Color badge_surface = row_surface(app, solid);
-                if (index == app->selected && solid)
+                if (row_focused(app, index) && solid)
                     ink = selected_ink(app);
-                else if (index == app->selected && !theme_asset(&app->theme, "bg-game-item-f.png", row_bg, sizeof(row_bg)))
+                else if (row_focused(app, index) && !theme_asset(&app->theme, "bg-game-item-f.png", row_bg, sizeof(row_bg)))
                     ink = sdl_rgb(255, 255, 255);
                 if (item->badge[0]) {
                     int badge_w = 0;
@@ -2632,7 +2655,7 @@ static void draw_list(App *app)
                     int pad = adjuster_kind(item->kind) ? 16 : 0;
                     TTF_Font *badge_font = app->font ? app->font : app->font_small;
                     SDL_Color badge_ink = badge_ink_for(app, item, badge_surface);
-                    if (index == app->selected)
+                    if (row_focused(app, index))
                         badge_ink = ink;
                     if (badge_font && TTF_SizeUTF8(badge_font, item->badge, &badge_w, &badge_h) == 0) {
                         int badge_x = row.x + row.w - badge_w - 10 - pad;
@@ -3526,6 +3549,15 @@ static void wait_dismiss(App *app, const char *title, const char *body, int ok)
     }
 }
 
+/* Read-only row: label on the left, value drawn as a right-aligned badge. */
+static void add_info(App *app, const char *label, const char *value)
+{
+    add_item(app, KIND_INFO, label, -1, NULL);
+    if (app->item_count > 0)
+        str_copy(app->items[app->item_count - 1].badge, sizeof(app->items[0].badge),
+                 value && value[0] ? value : "None");
+}
+
 static void open_netinfo(App *app)
 {
     char state[64];
@@ -3540,16 +3572,14 @@ static void open_netinfo(App *app)
     app->item_count = 0;
     app->open_system = NULL;
     str_copy(app->title, sizeof(app->title), "Network Status");
-    snprintf(line, sizeof(line), "State: %s", state[0] ? state : "unknown");
-    add_item(app, KIND_INFO, line, -1, NULL);
-    snprintf(line, sizeof(line), "IP Address: %s", ip);
-    add_item(app, KIND_INFO, line, -1, NULL);
-    snprintf(line, sizeof(line), "Gateway: %s", gateway);
-    add_item(app, KIND_INFO, line, -1, NULL);
-    snprintf(line, sizeof(line), "DNS: %s", dns);
-    add_item(app, KIND_INFO, line, -1, NULL);
-    snprintf(line, sizeof(line), "Physical Address: %s", mac);
-    add_item(app, KIND_INFO, line, -1, NULL);
+    if (!state[0])
+        str_copy(state, sizeof(state), "unknown");
+    state[0] = (char)toupper((unsigned char)state[0]);
+    add_info(app, "State", state);
+    add_info(app, "IP Address", ip);
+    add_info(app, "Gateway", gateway);
+    add_info(app, "DNS", dns);
+    add_info(app, "Physical Address", mac);
     reset_selection(app);
 }
 
@@ -3719,7 +3749,6 @@ static void keypad_move(App *app, int dx, int dy)
 static void open_services(App *app)
 {
     char password[64];
-    char line[96];
     int i;
     app->view = VIEW_SERVICES;
     app->back_view = VIEW_SETTINGS;
@@ -3739,9 +3768,8 @@ static void open_services(App *app)
         str_copy(item->badge, sizeof(item->badge), service_badge(service_setting_enabled(value)));
     }
     rocknix_get("root.password", password, sizeof(password));
-    snprintf(line, sizeof(line), "Root Password: %s", password[0] ? password : "not set");
-    add_item(app, KIND_INFO, line, -1, NULL);
     add_net(app, "Generate New Password", "rootpass-new", "");
+    add_info(app, "Root Password", password[0] ? password : "Not Set");
     reset_selection(app);
 }
 
@@ -4327,6 +4355,7 @@ static void move_selection(App *app, int delta)
         app->selected = 0;
     if (app->selected >= app->item_count)
         app->selected = app->item_count - 1;
+    app->selected = skip_info(app, app->selected, delta > 0 ? 1 : -1);
     ensure_visible(app);
 }
 
