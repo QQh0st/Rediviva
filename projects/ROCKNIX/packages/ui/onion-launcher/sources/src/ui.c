@@ -3246,42 +3246,67 @@ static void select_stem(App *app, const char *stem)
     }
 }
 
+/* True if an "ssid" row with this name is already in the list. */
+static int has_ssid(const App *app, const char *ssid)
+{
+    int i;
+    for (i = 0; i < app->item_count; i++)
+        if (strcmp(app->items[i].icon_stem, "ssid") == 0 && strcmp(app->items[i].label, ssid) == 0)
+            return 1;
+    return 0;
+}
+
 static void open_wifi(App *app)
 {
     char buf[4096];
-    char state[64];
-    char *argv[] = {"wifictl", "list", NULL};
+    char *argv[] = {"nmcli", "-t", "-f", "ACTIVE,SSID", "dev", "wifi", "list", "--rescan", "no", NULL};
     char *cursor;
-    Item *status;
     app->view = VIEW_WIFI;
     app->back_view = VIEW_SETTINGS;
     app->item_count = 0;
     app->open_system = NULL;
     str_copy(app->title, sizeof(app->title), "Wi-Fi");
-    wifi_snapshot(state, sizeof(state), NULL, 0, NULL, 0, NULL, 0, NULL, 0);
     add_net(app, "Enable Wi-Fi", "wifi-on", "");
     add_net(app, "Disable Wi-Fi", "wifi-off", "");
-    add_net(app, "Network Status", "wifi-status", "");
-    status = &app->items[app->item_count - 1];
-    str_copy(status->badge, sizeof(status->badge), wifi_is_connected(state) ? "Connected" : "Disconnected");
-    add_net(app, "Scan Again", "wifi-scan", "");
-    if (run_capture(argv, buf, sizeof(buf)) == 0) {
-        for (cursor = buf; cursor && *cursor && app->item_count < 40; ) {
+    add_net(app, "Network Details", "wifi-status", "");
+    add_net(app, "Search for Wi-Fi Networks", "wifi-scan", "");
+    if (run_capture(argv, buf, sizeof(buf)) == 0)
+    {
+        char *lines[64];
+        int count = 0;
+        int pass;
+        int i;
+        for (cursor = buf; cursor && *cursor && count < 64;)
+        {
             char *nl = strchr(cursor, '\n');
             if (nl)
                 *nl = '\0';
-            while (*cursor == ' ' || *cursor == '\t')
-                cursor++;
-            if (cursor[0] && strcmp(cursor, "--") != 0 && strncmp(cursor, "Error:", 6) != 0 &&
-                strncmp(cursor, "Usage:", 6) != 0)
-                add_net(app, cursor, "ssid", cursor);
+            lines[count++] = cursor;
             if (!nl)
                 break;
             cursor = nl + 1;
         }
+        /* Pass 0 adds the connected network first. Pass 1 adds the rest. */
+        for (pass = 0; pass < 2; pass++)
+        {
+            for (i = 0; i < count && app->item_count < 40; i++)
+            {
+                int active = strncmp(lines[i], "yes:", 4) == 0;
+                char *ssid = strchr(lines[i], ':');
+                if (!ssid || active != (pass == 0))
+                    continue;
+                ssid++;
+                if (!ssid[0] || has_ssid(app, ssid))
+                    continue;
+                add_net(app, ssid, "ssid", ssid);
+                if (active)
+                    str_copy(app->items[app->item_count - 1].badge,
+                             sizeof(app->items[0].badge), "Connected");
+            }
+        }
     }
     if (app->item_count == 4)
-        add_item(app, KIND_INFO, "No Networks. Enable Wi-Fi, Then Scan.", -1, NULL);
+        add_item(app, KIND_INFO, "No Networks Yet. Use Search for Wi-Fi Networks.", -1, NULL);
     reset_selection(app);
 }
 
@@ -3571,7 +3596,7 @@ static void open_netinfo(App *app)
     app->back_view = VIEW_WIFI;
     app->item_count = 0;
     app->open_system = NULL;
-    str_copy(app->title, sizeof(app->title), "Network Status");
+    str_copy(app->title, sizeof(app->title), "Network Details");
     if (!state[0])
         str_copy(state, sizeof(state), "unknown");
     state[0] = (char)toupper((unsigned char)state[0]);
@@ -3590,22 +3615,33 @@ static void wifi_connect_now(App *app)
     char headline[64];
     char *enable[] = {"wifictl", "enable", NULL};
     char *drop[] = {"nmcli", "connection", "delete", "id", app->pending_id, NULL};
+    char *drop_try[] = {"nmcli", "connection", "delete", "id", "rediviva-try", NULL};
+    char *rename[] = {"nmcli", "connection", "modify", "rediviva-try", "connection.id", app->pending_id, NULL};
     int rc;
     wifi_iface(iface, sizeof(iface));
     rocknix_set("wifi.enabled", "1");
-    rocknix_set("wifi.ssid", app->pending_id);
-    rocknix_set("wifi.key", app->secret);
     run_progress(app, enable, buf, sizeof(buf), 8000, "Enabling Wi-Fi");
-    run_wait(drop);
+    run_wait(drop_try);
     if (app->secret[0]) {
         char *connect[] = {"nmcli", "-w", "45", "device", "wifi", "connect", app->pending_id,
-                           "password", app->secret, "ifname", iface, NULL};
-        char *any[] = {"nmcli", "-w", "45", "device", "wifi", "connect", app->pending_id, "password", app->secret, NULL};
+                           "password", app->secret, "ifname", iface, "name", "rediviva-try", NULL};
+        char *any[] = {"nmcli", "-w", "45", "device", "wifi", "connect", app->pending_id, "password", app->secret, "name", "rediviva-try", NULL};
         rc = run_progress(app, iface[0] ? connect : any, buf, sizeof(buf), 45000, "Connecting");
     } else {
-        char *connect[] = {"nmcli", "-w", "45", "device", "wifi", "connect", app->pending_id, "ifname", iface, NULL};
-        char *any[] = {"nmcli", "-w", "45", "device", "wifi", "connect", app->pending_id, NULL};
+        char *connect[] = {"nmcli", "-w", "45", "device", "wifi", "connect", app->pending_id, "ifname", iface, "name", "rediviva-try", NULL};
+        char *any[] = {"nmcli", "-w", "45", "device", "wifi", "connect", app->pending_id, "name", "rediviva-try", NULL};
         rc = run_progress(app, iface[0] ? connect : any, buf, sizeof(buf), 45000, "Connecting");
+    }
+    if (rc == 0)
+    {
+        run_wait(drop);
+        run_wait(rename);
+        rocknix_set("wifi.ssid", app->pending_id);
+        rocknix_set("wifi.key", app->secret);
+    }
+    else
+    {
+        run_wait(drop_try);
     }
     if (!buf[0])
         snprintf(buf, sizeof(buf), "nmcli exited %d and printed nothing.", rc);
@@ -3675,31 +3711,47 @@ static void activate_net(App *app, const Item *item)
         rocknix_set("wifi.enabled", "0");
         run_wait(argv);
         open_wifi(app);
-    } else if (strcmp(stem, "wifi-scan") == 0) {
-        char *argv[] = {"wifictl", "scan", NULL};
-        show_status(app, "Scanning");
-        run_wait(argv);
+    }
+    else if (strcmp(stem, "wifi-scan") == 0)
+    {
+        char buf[512];
+        char *argv[] = {"nmcli", "-w", "15", "dev", "wifi", "rescan", NULL};
+        run_progress(app, argv, buf, sizeof(buf), 15000, "Searching for Networks");
         open_wifi(app);
-    } else if (strcmp(stem, "ssid") == 0) {
+        select_stem(app, "wifi-scan");
+        select_stem(app, "ssid");
+    }
+    else if (strcmp(stem, "ssid") == 0)
+    {
         open_keypad(app, id[0] ? id : label);
-    } else if (strcmp(stem, "bt-on") == 0) {
+    }
+    else if (strcmp(stem, "bt-on") == 0)
+    {
         char *argv[] = {"rocknix-bluetooth", "enable", NULL};
         show_status(app, "Enabling Bluetooth");
         run_wait(argv);
         open_bluetooth(app);
-    } else if (strcmp(stem, "bt-off") == 0) {
+    }
+    else if (strcmp(stem, "bt-off") == 0)
+    {
         char *argv[] = {"rocknix-bluetooth", "disable", NULL};
         run_wait(argv);
         open_bluetooth(app);
-    } else if (strcmp(stem, "rootpass-new") == 0) {
+    }
+    else if (strcmp(stem, "rootpass-new") == 0)
+    {
         char *argv[] = {"setrootpass", NULL};
         show_status(app, "Generating Password");
         run_wait(argv);
         open_services(app);
         select_stem(app, "rootpass-new");
-    } else if (strcmp(stem, "bt-scan") == 0) {
+    }
+    else if (strcmp(stem, "bt-scan") == 0)
+    {
         bluetooth_scan(app);
-    } else if (strcmp(stem, "btdev") == 0 && id[0]) {
+    }
+    else if (strcmp(stem, "btdev") == 0 && id[0])
+    {
         char *trust[] = {"rocknix-bluetooth", "trust", id, NULL};
         char *connect[] = {"rocknix-bluetooth", "connect", id, NULL};
         show_status(app, "Pairing");
