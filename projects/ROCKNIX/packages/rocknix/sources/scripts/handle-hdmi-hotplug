@@ -14,14 +14,6 @@ HDMI_STATE=$(cat /run/hdmi-status.last 2>/dev/null)
 
 case "${HDMI_STATE}" in
   connected)
-
-    # Stop USB gadget only if using USB-C (DisplayPort) video, as it conflicts with USB data lanes on some SoCs (e.g. RK3588/SM8250)
-    # Standard HDMI ports are unaffected.
-    if cat /sys/class/drm/card*-DP*/status /sys/class/drm/card*-DisplayPort*/status 2>/dev/null | grep -q "^connected"; then
-        if systemctl is-active --quiet usbgadget; then
-             systemctl stop usbgadget
-        fi
-    fi
     if [ -n "${HDMI_OUTPUT}" ]; then
       wlr-randr --output "${HDMI_OUTPUT}" --preferred --on
     fi
@@ -31,14 +23,6 @@ case "${HDMI_STATE}" in
     killall onion-launcher 2>/dev/null || true
     ;;
   disconnected)
-
-    # Stop USB gadget only if using USB-C (DisplayPort) video, as it conflicts with USB data lanes on some SoCs (e.g. RK3588/SM8250)
-    # Standard HDMI ports are unaffected.
-    if cat /sys/class/drm/card*-DP*/status /sys/class/drm/card*-DisplayPort*/status 2>/dev/null | grep -q "^connected"; then
-        if systemctl is-active --quiet usbgadget; then
-             systemctl stop usbgadget
-        fi
-    fi
     if [ -n "${DSI_OUTPUT}" ]; then
       wlr-randr --output "${DSI_OUTPUT}" --preferred --on
     fi
