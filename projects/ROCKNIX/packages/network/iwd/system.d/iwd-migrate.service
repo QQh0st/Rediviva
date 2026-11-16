@@ -1,0 +1,14 @@
+[Unit]
+Description=Migrate NetworkManager Wi-Fi profiles to iwd
+DefaultDependencies=no
+After=local-fs.target systemd-tmpfiles-setup.service
+Before=iwd.service
+ConditionPathExists=!/storage/.cache/iwd/.migrated
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/iwd-migrate
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

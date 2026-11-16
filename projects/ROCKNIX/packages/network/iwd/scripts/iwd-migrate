@@ -1,0 +1,268 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0
+# Copyright (C) 2024-present ROCKNIX (https://github.com/ROCKNIX)
+
+# One-shot copy of NetworkManager Wi-Fi profiles into iwd 3.12 files.
+# The stamp is written last. A second run exits immediately.
+# Secrets stay in shell variables and files. Nothing here prints them.
+
+# shellcheck disable=SC1091
+
+set -eu
+
+IWD_DIR="${IWD_MIGRATE_IWD:-/storage/.cache/iwd}"
+NM_ROOT="${IWD_MIGRATE_NM:-/storage/.config/NetworkManager}"
+CFG="${IWD_MIGRATE_CFG:-/storage/.config/system/configs/system.cfg}"
+STAMP="${IWD_DIR}/.migrated"
+
+if [ -f "${STAMP}" ]; then
+  exit 0
+fi
+
+ssid_filename() {
+  local ssid="$1"
+  local ext="$2"
+  local i c hex safe=1
+  local len=${#ssid}
+  for ((i = 0; i < len; i++)); do
+    c=${ssid:i:1}
+    case "${c}" in
+      [A-Za-z0-9\ _-]) ;;
+      *)
+        safe=0
+        break
+        ;;
+    esac
+  done
+  if [ "${safe}" -eq 1 ]; then
+    printf '%s.%s\n' "${ssid}" "${ext}"
+    return 0
+  fi
+  hex=$(printf '%s' "${ssid}" | od -An -tx1 | tr -d ' \n')
+  printf '=%s.%s\n' "${hex}" "${ext}"
+}
+
+unescape_nm() {
+  local s="$1"
+  s=${s//\\s/ }
+  s=${s//\\n/$'\n'}
+  s=${s//\\t/$'\t'}
+  s=${s//\\\\/\\}
+  s=${s//\\;/;}
+  printf '%s' "${s}"
+}
+
+decode_byte_list() {
+  local raw="$1"
+  local part b out=""
+  raw=${raw%;}
+  local IFS=';'
+  local -a parts=()
+  read -ra parts <<< "${raw}"
+  for part in "${parts[@]}"; do
+    part=${part//[[:space:]]/}
+    [[ "${part}" =~ ^[0-9]+$ ]] || return 1
+    if [ "${part}" -gt 255 ]; then
+      return 1
+    fi
+    printf -v b '%b' "$(printf '\\%03o' "${part}")"
+    out+="${b}"
+  done
+  printf '%s' "${out}"
+}
+
+normalize_ssid() {
+  local raw="$1"
+  local byte_list='^[0-9]+(;[0-9]+)+;?$'
+  if [[ "${raw}" =~ ${byte_list} ]]; then
+    decode_byte_list "${raw}"
+    return
+  fi
+  unescape_nm "${raw}"
+}
+
+profile_exists() {
+  local ssid="$1"
+  local ext name
+  for ext in psk open; do
+    name=$(ssid_filename "${ssid}" "${ext}")
+    if [ -f "${IWD_DIR}/${name}" ]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+write_profile() {
+  local ssid="$1"
+  local kind="$2"
+  local secret="$3"
+  local hidden="$4"
+  local ext name dest tmp old_umask
+  if [ "${kind}" = "open" ]; then
+    ext="open"
+  else
+    ext="psk"
+  fi
+  if profile_exists "${ssid}"; then
+    return 0
+  fi
+  name=$(ssid_filename "${ssid}" "${ext}")
+  dest="${IWD_DIR}/${name}"
+  old_umask=$(umask)
+  umask 077
+  tmp=$(mktemp "${IWD_DIR}/.migrate.XXXXXX")
+  {
+    if [ "${kind}" = "open" ]; then
+      echo '[Settings]'
+      if [ "${hidden}" -eq 1 ]; then
+        echo 'Hidden=true'
+      fi
+    else
+      echo '[Security]'
+      if [ "${kind}" = "hex" ]; then
+        echo "PreSharedKey=${secret}"
+      else
+        echo "Passphrase=${secret}"
+      fi
+      if [ "${hidden}" -eq 1 ]; then
+        echo
+        echo '[Settings]'
+        echo 'Hidden=true'
+      fi
+    fi
+  } > "${tmp}"
+  umask "${old_umask}"
+  chmod 0600 "${tmp}"
+  mv -f "${tmp}" "${dest}"
+  chmod 0600 "${dest}"
+}
+
+is_true() {
+  local v="${1,,}"
+  case "${v}" in
+    1 | true | yes) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+migrate_nm_file() {
+  local file="$1"
+  local section="" line key value
+  local ssid="" hidden=0 hidden_raw="" key_mgmt="" psk="" kind
+  while IFS= read -r line || [ -n "${line}" ]; do
+    line=${line%$'\r'}
+    case "${line}" in
+      \[*\])
+        section=${line#[}
+        section=${section%]}
+        ;;
+      *=*)
+        key=${line%%=*}
+        value=${line#*=}
+        case "${section}:${key}" in
+          wifi:ssid) ssid="${value}" ;;
+          wifi:hidden) hidden_raw="${value}" ;;
+          wifi-security:key-mgmt | wifi-sec:key-mgmt) key_mgmt="${value}" ;;
+          wifi-security:psk | wifi-sec:psk) psk="${value}" ;;
+        esac
+        ;;
+    esac
+  done < "${file}"
+  [ -n "${ssid}" ] || return 0
+  ssid=$(normalize_ssid "${ssid}")
+  [ -n "${ssid}" ] || return 0
+  if [ -n "${hidden_raw:-}" ] && is_true "${hidden_raw}"; then
+    hidden=1
+  fi
+  key_mgmt=${key_mgmt,,}
+  case "${key_mgmt}" in
+    "" | none)
+      kind="open"
+      ;;
+    wpa-psk)
+      kind="psk"
+      ;;
+    *)
+      return 0
+      ;;
+  esac
+  if [ -n "${psk}" ]; then
+    if [ "${#psk}" -eq 64 ] && [[ "${psk}" =~ ^[0-9A-Fa-f]{64}$ ]]; then
+      kind="hex"
+    else
+      kind="psk"
+    fi
+  fi
+  if [ "${kind}" != "open" ] && [ -z "${psk}" ]; then
+    return 0
+  fi
+  write_profile "${ssid}" "${kind}" "${psk}" "${hidden}"
+}
+
+migrate_nm() {
+  local dir="${NM_ROOT}/system-connections"
+  local file nullglob=0
+  [ -d "${dir}" ] || return 0
+  shopt -q nullglob && nullglob=1
+  shopt -s nullglob
+  for file in "${dir}"/*.nmconnection; do
+    if [ -f "${file}" ] && [ ! -L "${file}" ]; then
+      migrate_nm_file "${file}"
+    fi
+  done
+  if [ "${nullglob}" -eq 0 ]; then
+    shopt -u nullglob
+  fi
+}
+
+migrate_cfg() {
+  local line ssid="" key="" value
+  [ -f "${CFG}" ] || return 0
+  while IFS= read -r line || [ -n "${line}" ]; do
+    line=${line%$'\r'}
+    case "${line}" in
+      wifi.ssid=*)
+        value=${line#wifi.ssid=}
+        [ -n "${value}" ] && ssid="${value}"
+        ;;
+      wifi.key=*)
+        value=${line#wifi.key=}
+        [ -n "${value}" ] && key="${value}"
+        ;;
+    esac
+  done < "${CFG}"
+  if [ -n "${ssid}" ] && [ -n "${key}" ]; then
+    if [ "${#key}" -eq 64 ] && [[ "${key}" =~ ^[0-9A-Fa-f]{64}$ ]]; then
+      write_profile "${ssid}" hex "${key}" 0
+    else
+      write_profile "${ssid}" psk "${key}" 0
+    fi
+  fi
+}
+
+strip_cfg() {
+  local line tmp
+  [ -f "${CFG}" ] || return 0
+  tmp=$(mktemp)
+  chmod 0600 "${tmp}"
+  while IFS= read -r line || [ -n "${line}" ]; do
+    line=${line%$'\r'}
+    case "${line}" in
+      wifi.ssid=* | wifi.key=*) ;;
+      *) printf '%s\n' "${line}" ;;
+    esac
+  done < "${CFG}" > "${tmp}"
+  cat "${tmp}" > "${CFG}"
+  rm -f "${tmp}"
+}
+
+mkdir -p "${IWD_DIR}"
+migrate_nm
+migrate_cfg
+if [ -d "${NM_ROOT}" ]; then
+  rm -rf "${NM_ROOT}"
+fi
+strip_cfg
+: > "${STAMP}"
+exit 0

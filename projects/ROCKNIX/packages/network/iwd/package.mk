@@ -14,4 +14,13 @@ post_makeinstall_target() {
   case "${DEVICE}" in
     *)      cp -P ${PKG_DIR}/sources/main.conf        ${INSTALL}/etc/iwd/main.conf ;;
   esac
+
+  mkdir -p ${INSTALL}/usr/bin
+  cp -P ${PKG_DIR}/scripts/iwd-migrate ${INSTALL}/usr/bin/iwd-migrate
+  chmod 0755 ${INSTALL}/usr/bin/iwd-migrate
+}
+
+post_install() {
+  enable_service iwd.service
+  enable_service iwd-migrate.service
 }
