@@ -150,6 +150,8 @@ typedef struct App {
     int menu_volume;
     int sleep_minutes;
     int dump_mode;
+    int wifi_link_up;
+    Uint32 wifi_link_ms;
 } App;
 
 static void mkdir_p(const char *path)
@@ -2008,6 +2010,22 @@ static void draw_battery_widget(App *app)
         snprintf(text, sizeof(text), "%s", clock);
     if (TTF_SizeUTF8(font, text, &text_w, &text_h) != 0)
         return;
+    {
+        char path[576];
+        const char *icon = app->wifi_link_up ? "icon-wifi-f.png" : "icon-wifi-n.png";
+        if (theme_asset(&app->theme, icon, path, sizeof(path))) {
+            SDL_Texture *texture = cached_texture(app, path);
+            SDL_Rect dest;
+            dest.w = 22;
+            dest.h = 22;
+            dest.x = x - 6 - text_w - 28;
+            dest.y = 30 - 11;
+            if (dest.x < 8)
+                dest.x = 8;
+            if (texture)
+                SDL_RenderCopy(app->renderer, texture, NULL, &dest);
+        }
+    }
     draw_text(app, font, text, x - 6 - text_w, 30 - text_h / 2, ink, text_w + 4);
 }
 
@@ -2284,7 +2302,9 @@ static SDL_Color badge_ink_for(const App *app, const Item *item, SDL_Color surfa
 {
     SDL_Color on_dark;
     SDL_Color on_light;
-    if (item && item->badge[0] && (strcmp(item->badge, "Connected") == 0 || strcmp(item->badge, "Enabled") == 0)) {
+    if (item && item->badge[0] &&
+        (strcmp(item->badge, "Connected") == 0 || strcmp(item->badge, "Saved") == 0 ||
+         strcmp(item->badge, "Enabled") == 0)) {
         on_dark = sdl_rgb(139, 195, 74);
         on_light = sdl_rgb(0x0A, 0x4F, 0x22);
     } else {
@@ -2391,6 +2411,8 @@ static void draw_onion_text_list(App *app)
                 draw_glyph(app, item->icon_stem, item->label, dest, icon_ink(app));
             text_x = dest.x + dest.w + 12;
         }
+        if (app->view == VIEW_WIFI && strcmp(item->icon_stem, "ssid") == 0)
+            text_x += 24;
         label_w = SCREEN_W - text_x - 16;
         if (show_art && preview_w > 0 && text_x + 40 < SCREEN_W - preview_w)
             label_w = SCREEN_W - preview_w - text_x - 12;
@@ -2995,6 +3017,45 @@ static int run_capture(char *const argv[], char *dst, size_t dst_len)
     return 0;
 }
 
+static int run_capture_rc(char *const argv[], char *dst, size_t dst_len)
+{
+    int fds[2];
+    pid_t pid;
+    size_t used = 0;
+    int status = 0;
+    if (!dst || dst_len == 0)
+        return -1;
+    dst[0] = '\0';
+    if (pipe(fds) != 0)
+        return -1;
+    pid = fork();
+    if (pid < 0) {
+        close(fds[0]);
+        close(fds[1]);
+        return -1;
+    }
+    if (pid == 0) {
+        dup2(fds[1], STDOUT_FILENO);
+        dup2(fds[1], STDERR_FILENO);
+        close(fds[0]);
+        close(fds[1]);
+        execvp(argv[0], argv);
+        _exit(127);
+    }
+    close(fds[1]);
+    while (used + 1 < dst_len) {
+        ssize_t n = read(fds[0], dst + used, dst_len - 1 - used);
+        if (n <= 0)
+            break;
+        used += (size_t)n;
+    }
+    dst[used] = '\0';
+    close(fds[0]);
+    while (waitpid(pid, &status, 0) < 0)
+        ;
+    return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+}
+
 static void rocknix_set(const char *key, const char *value)
 {
     char *argv[] = {"sh", "-c", ". /etc/profile >/dev/null 2>&1; set_setting \"$1\" \"$2\"", "set", NULL, NULL, NULL};
@@ -3076,23 +3137,88 @@ static void add_net(App *app, const char *label, const char *action, const char 
         str_copy(item->image, sizeof(item->image), id);
 }
 
+static int wlan_number(const char *name)
+{
+    int n = 0;
+    const char *p;
+    if (!name || strncmp(name, "wlan", 4) != 0 || !name[4])
+        return -1;
+    for (p = name + 4; *p; p++) {
+        if (*p < '0' || *p > '9')
+            return -1;
+        n = n * 10 + (*p - '0');
+    }
+    return n;
+}
+
+static int iface_is_sdio(const char *name)
+{
+    char path[160];
+    char link[256];
+    ssize_t n;
+    snprintf(path, sizeof(path), "/sys/class/net/%s/device/subsystem", name);
+    n = readlink(path, link, sizeof(link) - 1);
+    if (n < 0)
+        return 0;
+    link[n] = '\0';
+    return strstr(link, "sdio") != NULL;
+}
+
+/* Same rule as wifictl: prefer the SDIO wlan*, otherwise the lowest-numbered wlan*. */
 static void wifi_iface(char *dst, size_t dst_len)
 {
     DIR *dir;
     struct dirent *entry;
+    char sdio[32];
+    char any[32];
+    int sdio_n = 100000;
+    int any_n = 100000;
     if (!dst || dst_len == 0)
         return;
     dst[0] = '\0';
+    sdio[0] = '\0';
+    any[0] = '\0';
     dir = opendir("/sys/class/net");
     if (!dir)
         return;
     while ((entry = readdir(dir)) != NULL) {
-        if (strncmp(entry->d_name, "wlan", 4) == 0 || strncmp(entry->d_name, "wlp", 3) == 0) {
-            str_copy(dst, dst_len, entry->d_name);
-            break;
+        int n = wlan_number(entry->d_name);
+        if (n < 0)
+            continue;
+        if (iface_is_sdio(entry->d_name) && n < sdio_n) {
+            sdio_n = n;
+            str_copy(sdio, sizeof(sdio), entry->d_name);
+        }
+        if (n < any_n) {
+            any_n = n;
+            str_copy(any, sizeof(any), entry->d_name);
         }
     }
     closedir(dir);
+    if (sdio[0])
+        str_copy(dst, dst_len, sdio);
+    else if (any[0])
+        str_copy(dst, dst_len, any);
+}
+
+static void refresh_wifi_link(App *app)
+{
+    char iface[32];
+    char path[160];
+    char state[32];
+    FILE *file;
+    app->wifi_link_up = 0;
+    app->wifi_link_ms = SDL_GetTicks();
+    wifi_iface(iface, sizeof(iface));
+    if (!iface[0])
+        return;
+    snprintf(path, sizeof(path), "/sys/class/net/%s/operstate", iface);
+    file = fopen(path, "r");
+    if (!file)
+        return;
+    if (fgets(state, (int)sizeof(state), file) && strncmp(state, "up", 2) == 0)
+        app->wifi_link_up = 1;
+    fclose(file);
 }
 
 static void trim_text(char *text)
@@ -3110,53 +3236,41 @@ static void trim_text(char *text)
         *--end = '\0';
 }
 
-static void flatten_lines(char *text)
+static void status_field(const char *buf, const char *key, char *dst, size_t dst_len)
 {
-    char *src;
-    char *dst;
-    int gap = 0;
-    if (!text)
-        return;
-    src = text;
-    dst = text;
-    while (*src) {
-        if (*src == '\n' || *src == '\r') {
-            gap = 1;
-            src++;
-            continue;
-        }
-        if (gap && dst != text) {
-            *dst++ = ',';
-            *dst++ = ' ';
-            gap = 0;
-        } else {
-            gap = 0;
-        }
-        *dst++ = *src++;
-    }
-    *dst = '\0';
-}
-
-static int wifi_is_connected(const char *state)
-{
-    if (!state || !state[0])
-        return 0;
-    if (strstr(state, "disconnected") || strstr(state, "unavailable") || strstr(state, "unmanaged"))
-        return 0;
-    return strstr(state, "connected") != NULL;
-}
-
-static void nmcli_get(const char *iface, const char *fields, char *dst, size_t dst_len)
-{
-    char *argv[] = {"nmcli", "-g", (char *)fields, "device", "show", (char *)iface, NULL};
+    const char *cursor;
+    size_t klen;
     if (!dst || dst_len == 0)
         return;
     dst[0] = '\0';
-    if (!iface || !iface[0])
+    if (!buf || !key)
         return;
-    run_capture(argv, dst, dst_len);
-    trim_text(dst);
-    flatten_lines(dst);
+    klen = strlen(key);
+    cursor = buf;
+    while (*cursor) {
+        const char *nl = strchr(cursor, '\n');
+        size_t len = nl ? (size_t)(nl - cursor) : strlen(cursor);
+        if (len > klen + 1 && strncmp(cursor, key, klen) == 0 && cursor[klen] == ' ') {
+            size_t vlen = len - klen - 1;
+            if (vlen >= dst_len)
+                vlen = dst_len - 1;
+            memcpy(dst, cursor + klen + 1, vlen);
+            dst[vlen] = '\0';
+            trim_text(dst);
+            if (strcmp(dst, "-") == 0)
+                dst[0] = '\0';
+            return;
+        }
+        if (!nl)
+            break;
+        cursor = nl + 1;
+    }
+}
+
+static void dash_none(char *dst, size_t dst_len)
+{
+    if (dst && dst_len && !dst[0])
+        str_copy(dst, dst_len, "none");
 }
 
 static void wifi_snapshot(char *state, size_t state_len, char *ip, size_t ip_len, char *gateway, size_t gateway_len,
@@ -3164,11 +3278,10 @@ static void wifi_snapshot(char *state, size_t state_len, char *ip, size_t ip_len
 {
     char iface[32];
     char buf[1024];
-    char *argv[] = {"nmcli", "-t", "-f", "DEVICE,STATE", "device", "status", NULL};
-    char *cursor;
+    char *argv[] = {"wifictl", "status", NULL};
     wifi_iface(iface, sizeof(iface));
     if (state && state_len)
-        str_copy(state, state_len, "disconnected");
+        state[0] = '\0';
     if (ip && ip_len)
         ip[0] = '\0';
     if (gateway && gateway_len)
@@ -3177,61 +3290,43 @@ static void wifi_snapshot(char *state, size_t state_len, char *ip, size_t ip_len
         dns[0] = '\0';
     if (mac && mac_len)
         mac[0] = '\0';
-    if (run_capture(argv, buf, sizeof(buf)) == 0) {
-        for (cursor = buf; cursor && *cursor;) {
-            char *nl = strchr(cursor, '\n');
-            char *colon;
-            if (nl)
-                *nl = '\0';
-            colon = strchr(cursor, ':');
-            if (colon) {
-                int match = iface[0] && strncmp(cursor, iface, strlen(iface)) == 0 && cursor[strlen(iface)] == ':';
-                if (!match && !iface[0] && (strncmp(cursor, "wlan", 4) == 0 || strncmp(cursor, "wlp", 3) == 0)) {
-                    size_t n = (size_t)(colon - cursor);
-                    if (n + 1 < sizeof(iface)) {
-                        memcpy(iface, cursor, n);
-                        iface[n] = '\0';
-                        match = 1;
-                    }
-                }
-                if (match && state && state_len) {
-                    str_copy(state, state_len, colon + 1);
-                    break;
-                }
-            }
-            if (!nl)
-                break;
-            cursor = nl + 1;
-        }
-    }
-    if (iface[0]) {
-        char path[128];
+    run_capture_rc(argv, buf, sizeof(buf));
+    if (state && state_len)
+        status_field(buf, "state", state, state_len);
+    if (ip && ip_len)
+        status_field(buf, "ipv4", ip, ip_len);
+    if (gateway && gateway_len)
+        status_field(buf, "gateway", gateway, gateway_len);
+    if (dns && dns_len)
+        status_field(buf, "dns", dns, dns_len);
+    if (iface[0] && mac && mac_len) {
+        char path[160];
         FILE *file;
-        if (ip && ip_len)
-            nmcli_get(iface, "IP4.ADDRESS", ip, ip_len);
-        if (gateway && gateway_len)
-            nmcli_get(iface, "IP4.GATEWAY", gateway, gateway_len);
-        if (dns && dns_len)
-            nmcli_get(iface, "IP4.DNS", dns, dns_len);
         snprintf(path, sizeof(path), "/sys/class/net/%s/address", iface);
         file = fopen(path, "r");
         if (file) {
-            if (mac && mac_len) {
-                if (!fgets(mac, (int)mac_len, file))
-                    mac[0] = '\0';
-                trim_text(mac);
-            }
+            if (!fgets(mac, (int)mac_len, file))
+                mac[0] = '\0';
+            trim_text(mac);
             fclose(file);
         }
     }
-    if (ip && ip_len && !ip[0])
-        str_copy(ip, ip_len, "none");
-    if (gateway && gateway_len && !gateway[0])
-        str_copy(gateway, gateway_len, "none");
-    if (dns && dns_len && !dns[0])
-        str_copy(dns, dns_len, "none");
-    if (mac && mac_len && !mac[0])
-        str_copy(mac, mac_len, "none");
+    if (state && state_len) {
+        if (strcmp(state, "no-adapter") == 0)
+            str_copy(state, state_len, "No Wi-Fi Adapter");
+        else if (strcmp(state, "ap-host") == 0)
+            str_copy(state, state_len, "Netplay Host");
+        else if (strcmp(state, "ap-client") == 0)
+            str_copy(state, state_len, "Netplay Client");
+        else if (!state[0])
+            str_copy(state, state_len, "Disconnected");
+        else
+            state[0] = (char)toupper((unsigned char)state[0]);
+    }
+    dash_none(ip, ip_len);
+    dash_none(gateway, gateway_len);
+    dash_none(dns, dns_len);
+    dash_none(mac, mac_len);
 }
 
 static void select_stem(App *app, const char *stem)
@@ -3256,11 +3351,46 @@ static int has_ssid(const App *app, const char *ssid)
     return 0;
 }
 
+static int split_wifi_row(char *line, char **state, char **ssid)
+{
+    char *p = line;
+    while (*p == ' ' || *p == '\t')
+        p++;
+    *state = p;
+    while (*p && *p != ' ' && *p != '\t')
+        p++;
+    if (!*p)
+        return -1;
+    *p++ = '\0';
+    while (*p == ' ' || *p == '\t')
+        p++;
+    while (*p && *p != ' ' && *p != '\t')
+        p++;
+    if (!*p)
+        return -1;
+    *p++ = '\0';
+    while (*p == ' ' || *p == '\t')
+        p++;
+    if (!*p)
+        return -1;
+    *ssid = p;
+    return 0;
+}
+
+static void add_netplay_rows(App *app)
+{
+    add_net(app, "Start Netplay Host", "netplay-host", "");
+    add_net(app, "Join Netplay", "netplay-join", "");
+    add_net(app, "Stop Netplay Link", "netplay-stop", "");
+}
+
 static void open_wifi(App *app)
 {
-    char buf[4096];
-    char *argv[] = {"nmcli", "-t", "-f", "ACTIVE,SSID", "dev", "wifi", "list", "--rescan", "no", NULL};
+    char buf[8192];
+    char *argv[] = {"wifictl", "list", NULL};
     char *cursor;
+    int networks = 0;
+    int rc;
     app->view = VIEW_WIFI;
     app->back_view = VIEW_SETTINGS;
     app->item_count = 0;
@@ -3270,43 +3400,33 @@ static void open_wifi(App *app)
     add_net(app, "Disable Wi-Fi", "wifi-off", "");
     add_net(app, "Network Details", "wifi-status", "");
     add_net(app, "Search for Wi-Fi Networks", "wifi-scan", "");
-    if (run_capture(argv, buf, sizeof(buf)) == 0)
-    {
-        char *lines[64];
-        int count = 0;
-        int pass;
-        int i;
-        for (cursor = buf; cursor && *cursor && count < 64;)
-        {
+    rc = run_capture_rc(argv, buf, sizeof(buf));
+    if (rc == 2) {
+        add_item(app, KIND_INFO, "No Wi-Fi Adapter", -1, NULL);
+    } else {
+        for (cursor = buf; cursor && *cursor && app->item_count < UI_MAX_ITEMS - 3;) {
             char *nl = strchr(cursor, '\n');
+            char *state = NULL;
+            char *ssid = NULL;
             if (nl)
                 *nl = '\0';
-            lines[count++] = cursor;
+            if (split_wifi_row(cursor, &state, &ssid) == 0 && ssid[0] && !has_ssid(app, ssid)) {
+                add_net(app, ssid, "ssid", ssid);
+                networks++;
+                if (strcmp(state, "connected") == 0)
+                    str_copy(app->items[app->item_count - 1].badge, sizeof(app->items[0].badge), "Connected");
+                else if (strcmp(state, "known") == 0)
+                    str_copy(app->items[app->item_count - 1].badge, sizeof(app->items[0].badge), "Saved");
+            }
             if (!nl)
                 break;
             cursor = nl + 1;
         }
-        /* Pass 0 adds the connected network first. Pass 1 adds the rest. */
-        for (pass = 0; pass < 2; pass++)
-        {
-            for (i = 0; i < count && app->item_count < 40; i++)
-            {
-                int active = strncmp(lines[i], "yes:", 4) == 0;
-                char *ssid = strchr(lines[i], ':');
-                if (!ssid || active != (pass == 0))
-                    continue;
-                ssid++;
-                if (!ssid[0] || has_ssid(app, ssid))
-                    continue;
-                add_net(app, ssid, "ssid", ssid);
-                if (active)
-                    str_copy(app->items[app->item_count - 1].badge,
-                             sizeof(app->items[0].badge), "Connected");
-            }
-        }
+        if (networks == 0)
+            add_item(app, KIND_INFO, "No Networks Yet. Use Search for Wi-Fi Networks.", -1, NULL);
     }
-    if (app->item_count == 4)
-        add_item(app, KIND_INFO, "No Networks Yet. Use Search for Wi-Fi Networks.", -1, NULL);
+    add_netplay_rows(app);
+    refresh_wifi_link(app);
     reset_selection(app);
 }
 
@@ -3466,9 +3586,11 @@ static void drain_input(void)
         ;
 }
 
-static int run_progress(App *app, char *const argv[], char *dst, size_t dst_len, int budget_ms, const char *title)
+static int run_progress(App *app, char *const argv[], const char *stdin_text, char *dst, size_t dst_len, int budget_ms,
+                          const char *title)
 {
     int fds[2];
+    int in_fds[2] = {-1, -1};
     pid_t pid;
     size_t used = 0;
     int status = 0;
@@ -3478,14 +3600,28 @@ static int run_progress(App *app, char *const argv[], char *dst, size_t dst_len,
     dst[0] = '\0';
     if (pipe(fds) != 0)
         return -1;
-    pid = fork();
-    if (pid < 0) {
+    if (stdin_text && pipe(in_fds) != 0) {
         close(fds[0]);
         close(fds[1]);
         return -1;
     }
+    pid = fork();
+    if (pid < 0) {
+        close(fds[0]);
+        close(fds[1]);
+        if (stdin_text) {
+            close(in_fds[0]);
+            close(in_fds[1]);
+        }
+        return -1;
+    }
     if (pid == 0) {
         launch_locale();
+        if (stdin_text) {
+            dup2(in_fds[0], STDIN_FILENO);
+            close(in_fds[0]);
+            close(in_fds[1]);
+        }
         dup2(fds[1], STDOUT_FILENO);
         dup2(fds[1], STDERR_FILENO);
         close(fds[0]);
@@ -3494,6 +3630,22 @@ static int run_progress(App *app, char *const argv[], char *dst, size_t dst_len,
         _exit(127);
     }
     close(fds[1]);
+    if (stdin_text) {
+        size_t left = strlen(stdin_text);
+        const char *cursor = stdin_text;
+        close(in_fds[0]);
+        while (left > 0) {
+            ssize_t n = write(in_fds[1], cursor, left);
+            if (n < 0) {
+                if (errno == EINTR)
+                    continue;
+                break;
+            }
+            cursor += n;
+            left -= (size_t)n;
+        }
+        close(in_fds[1]);
+    }
     fcntl(fds[0], F_SETFL, O_NONBLOCK);
     start = SDL_GetTicks();
     for (;;) {
@@ -3608,46 +3760,45 @@ static void open_netinfo(App *app)
     reset_selection(app);
 }
 
+static void wipe_secret(char *text, size_t n)
+{
+    volatile unsigned char *p = (volatile unsigned char *)text;
+    if (!text)
+        return;
+    while (n > 0) {
+        *p++ = 0;
+        n--;
+    }
+}
+
+static void wifi_notice(App *app, int rc, const char *ok_title, const char *ok_body, const char *fail_body)
+{
+    const char *title = "Failed";
+    const char *body = fail_body;
+    int ok = 0;
+    if (rc == 0) {
+        title = ok_title;
+        body = ok_body;
+        ok = 1;
+    } else if (rc == 2) {
+        title = "No Wi-Fi Adapter";
+    }
+    wait_dismiss(app, title, body, ok);
+    open_wifi(app);
+}
+
 static void wifi_connect_now(App *app)
 {
-    char iface[32];
-    char buf[3072];
-    char headline[64];
+    char buf[64];
     char *enable[] = {"wifictl", "enable", NULL};
-    char *drop[] = {"nmcli", "connection", "delete", "id", app->pending_id, NULL};
-    char *drop_try[] = {"nmcli", "connection", "delete", "id", "rediviva-try", NULL};
-    char *rename[] = {"nmcli", "connection", "modify", "rediviva-try", "connection.id", app->pending_id, NULL};
+    char *connect[] = {"wifictl", "connect", app->pending_id, NULL};
     int rc;
-    wifi_iface(iface, sizeof(iface));
     rocknix_set("wifi.enabled", "1");
-    run_progress(app, enable, buf, sizeof(buf), 8000, "Enabling Wi-Fi");
-    run_wait(drop_try);
-    if (app->secret[0]) {
-        char *connect[] = {"nmcli", "-w", "45", "device", "wifi", "connect", app->pending_id,
-                           "password", app->secret, "ifname", iface, "name", "rediviva-try", NULL};
-        char *any[] = {"nmcli", "-w", "45", "device", "wifi", "connect", app->pending_id, "password", app->secret, "name", "rediviva-try", NULL};
-        rc = run_progress(app, iface[0] ? connect : any, buf, sizeof(buf), 45000, "Connecting");
-    } else {
-        char *connect[] = {"nmcli", "-w", "45", "device", "wifi", "connect", app->pending_id, "ifname", iface, "name", "rediviva-try", NULL};
-        char *any[] = {"nmcli", "-w", "45", "device", "wifi", "connect", app->pending_id, "name", "rediviva-try", NULL};
-        rc = run_progress(app, iface[0] ? connect : any, buf, sizeof(buf), 45000, "Connecting");
-    }
-    if (rc == 0)
-    {
-        run_wait(drop);
-        run_wait(rename);
-        rocknix_set("wifi.ssid", app->pending_id);
-        rocknix_set("wifi.key", app->secret);
-    }
-    else
-    {
-        run_wait(drop_try);
-    }
-    if (!buf[0])
-        snprintf(buf, sizeof(buf), "nmcli exited %d and printed nothing.", rc);
-    snprintf(headline, sizeof(headline), "%s  (exit %d)", rc == 0 ? "Connected" : "Failed", rc);
-    wait_dismiss(app, headline, buf, rc == 0);
-    open_wifi(app);
+    run_progress(app, enable, NULL, buf, sizeof(buf), 8000, "Enabling Wi-Fi");
+    rc = run_progress(app, connect, app->secret, buf, sizeof(buf), 45000, "Connecting");
+    wipe_secret(app->secret, sizeof(app->secret));
+    buf[0] = '\0';
+    wifi_notice(app, rc, "Connected", "The network is connected.", "The network did not connect.");
 }
 
 static void bluetooth_scan(App *app)
@@ -3689,15 +3840,32 @@ static void bluetooth_scan(App *app)
     reset_selection(app);
 }
 
+static void netplay_client_id(char *dst, size_t dst_len)
+{
+    char raw[32];
+    char *end = NULL;
+    long id = 2;
+    raw[0] = '\0';
+    rocknix_get("wifi.adhoc.id", raw, sizeof(raw));
+    if (raw[0]) {
+        id = strtol(raw, &end, 10);
+        if (!end || end == raw || *end || id < 2 || id > 254)
+            id = 2;
+    }
+    snprintf(dst, dst_len, "%ld", id);
+}
+
 static void activate_net(App *app, const Item *item)
 {
     char stem[64];
     char id[160];
     char label[160];
+    char badge[24];
     /* Copy first. Enabling or scanning replaces the item list under this pointer. */
     str_copy(stem, sizeof(stem), item->icon_stem);
     str_copy(id, sizeof(id), item->image);
     str_copy(label, sizeof(label), item->label);
+    str_copy(badge, sizeof(badge), item->badge);
     if (strcmp(stem, "wifi-on") == 0) {
         char *argv[] = {"wifictl", "enable", NULL};
         show_status(app, "Enabling Wi-Fi");
@@ -3714,16 +3882,55 @@ static void activate_net(App *app, const Item *item)
     }
     else if (strcmp(stem, "wifi-scan") == 0)
     {
-        char buf[512];
-        char *argv[] = {"nmcli", "-w", "15", "dev", "wifi", "rescan", NULL};
-        run_progress(app, argv, buf, sizeof(buf), 15000, "Searching for Networks");
+        char buf[64];
+        char *argv[] = {"wifictl", "scan", NULL};
+        run_progress(app, argv, NULL, buf, sizeof(buf), 20000, "Searching for Networks");
         open_wifi(app);
         select_stem(app, "wifi-scan");
         select_stem(app, "ssid");
     }
     else if (strcmp(stem, "ssid") == 0)
     {
-        open_keypad(app, id[0] ? id : label);
+        if (strcmp(badge, "Connected") == 0) {
+            open_netinfo(app);
+        } else if (strcmp(badge, "Saved") == 0) {
+            app->secret[0] = '\0';
+            str_copy(app->pending_id, sizeof(app->pending_id), id[0] ? id : label);
+            wifi_connect_now(app);
+        } else {
+            open_keypad(app, id[0] ? id : label);
+        }
+    }
+    else if (strcmp(stem, "netplay-host") == 0)
+    {
+        char buf[64];
+        char *argv[] = {"wifictl", "ap-start", NULL};
+        int rc;
+        rocknix_set("wifi.adhoc.enabled", "1");
+        rocknix_set("wifi.adhoc.id", "1");
+        rc = run_progress(app, argv, NULL, buf, sizeof(buf), 20000, "Starting Netplay");
+        wifi_notice(app, rc, "Netplay Host", "This handheld is hosting netplay.", "Netplay did not start.");
+    }
+    else if (strcmp(stem, "netplay-join") == 0)
+    {
+        char buf[64];
+        char client[16];
+        char *argv[] = {"wifictl", "ap-join", NULL};
+        int rc;
+        netplay_client_id(client, sizeof(client));
+        rocknix_set("wifi.adhoc.enabled", "1");
+        rocknix_set("wifi.adhoc.id", client);
+        rc = run_progress(app, argv, NULL, buf, sizeof(buf), 45000, "Joining Netplay");
+        wifi_notice(app, rc, "Netplay Client", "Joined the netplay link.", "Netplay did not join.");
+    }
+    else if (strcmp(stem, "netplay-stop") == 0)
+    {
+        char buf[64];
+        char *argv[] = {"wifictl", "ap-stop", NULL};
+        int rc;
+        rocknix_set("wifi.adhoc.enabled", "0");
+        rc = run_progress(app, argv, NULL, buf, sizeof(buf), 15000, "Stopping Netplay");
+        wifi_notice(app, rc, "Netplay Stopped", "The netplay link is stopped.", "Netplay did not stop.");
     }
     else if (strcmp(stem, "bt-on") == 0)
     {
@@ -4015,6 +4222,23 @@ static void toggle_favorite(App *app)
     if (app->view == VIEW_FAVORITES) {
         open_saved_list(app, VIEW_FAVORITES, &app->favorites, "Favorites");
     }
+}
+
+static void on_y(App *app)
+{
+    if (app->view == VIEW_WIFI && app->selected >= 0 && app->selected < app->item_count) {
+        const Item *item = &app->items[app->selected];
+        if (strcmp(item->icon_stem, "ssid") == 0 &&
+            (strcmp(item->badge, "Connected") == 0 || strcmp(item->badge, "Saved") == 0)) {
+            char ssid[160];
+            char *argv[] = {"wifictl", "forget", ssid, NULL};
+            str_copy(ssid, sizeof(ssid), item->image[0] ? item->image : item->label);
+            run_wait(argv);
+            open_wifi(app);
+            return;
+        }
+    }
+    toggle_favorite(app);
 }
 
 /* Onion's Menu sound row loops the theme track. 0 is silent. */
@@ -4513,6 +4737,7 @@ int ui_run(void)
     open_fonts(&app);
     open_menu_audio(&app);
     poll_controllers();
+    refresh_wifi_link(&app);
 
     while (running) {
         SDL_Event event;
@@ -4555,7 +4780,7 @@ int ui_run(void)
                 else if (key == SDLK_BACKSPACE || key == SDLK_b)
                     go_back(&app);
                 else if (key == SDLK_y)
-                    toggle_favorite(&app);
+                    on_y(&app);
             }             else if (event.type == SDL_CONTROLLERBUTTONDOWN) {
                 SDL_GameControllerButton button = event.cbutton.button;
                 if (app.view == VIEW_KEYPAD) {
@@ -4586,7 +4811,7 @@ int ui_run(void)
                 else if (button == SDL_CONTROLLER_BUTTON_B)
                     go_back(&app);
                 else if (button == SDL_CONTROLLER_BUTTON_Y)
-                    toggle_favorite(&app);
+                    on_y(&app);
                 else if (button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER)
                     move_selection(&app, -page_size(&app));
                 else if (button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER)
@@ -4633,6 +4858,8 @@ int ui_run(void)
                 move_selection(&app, repeat_delta);
             next_repeat = SDL_GetTicks() + 70;
         }
+        if (SDL_TICKS_PASSED(SDL_GetTicks(), app.wifi_link_ms + 60000))
+            refresh_wifi_link(&app);
         draw_list(&app);
         SDL_RenderPresent(app.renderer);
         SDL_Delay(16);
