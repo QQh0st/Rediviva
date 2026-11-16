@@ -17,6 +17,9 @@
 # list and scan print one network per line:
 #   <connected|known|seen> <open|psk> <ssid>
 # Connected first, then known, then seen. NETPLAY_AP is omitted.
+# ap-start hosts NETPLAY_AP at 192.168.80.1. ap-join uses wifi.adhoc.id
+# (2-254) as 192.168.80.<id>. The passphrase is fixed in this file and
+# is never printed. ap-stop returns the radio to station autoconnect.
 #
 # Interface rule, shared with the launcher wifi_iface():
 # prefer the SDIO wlan* (device/subsystem link contains "sdio"),
@@ -30,6 +33,8 @@ SYS_NET="${WIFICTL_SYS_NET:-/sys/class/net}"
 RFKILL_ROOT="${WIFICTL_RFKILL:-/sys/class/rfkill}"
 BACKUP_ROOT="${WIFICTL_BACKUP_ROOT:-/storage/.cache}"
 NETPLAY_SSID="NETPLAY_AP"
+# Fixed and public. Commands still must not print it.
+NETPLAY_PSK="Rediviva"
 
 CMD="${1:-}"
 TARGET_SSID="${2:-}"
@@ -493,6 +498,106 @@ cmd_forget() {
   exit 0
 }
 
+write_0600() {
+  local dest="$1"
+  shift
+  local dir tmp
+  dir=$(dirname "${dest}")
+  mkdir -p "${dir}"
+  tmp=$(mktemp "${dir}/.netplay.XXXXXX")
+  chmod 0600 "${tmp}"
+  printf '%s\n' "$@" > "${tmp}"
+  mv -f "${tmp}" "${dest}"
+  chmod 0600 "${dest}"
+}
+
+adhoc_client_id() {
+  local id=""
+  if command -v get_setting >/dev/null 2>&1; then
+    id=$(get_setting wifi.adhoc.id 2>/dev/null || true)
+  fi
+  if [ -z "${id}" ]; then
+    id=2
+  fi
+  case "${id}" in
+    *[!0-9]*) return 1 ;;
+  esac
+  id=$((10#${id}))
+  if [ "${id}" -lt 2 ] || [ "${id}" -gt 254 ]; then
+    return 1
+  fi
+  printf '%s' "${id}"
+}
+
+cmd_ap_start() {
+  local iface
+  iface=$(wifi_iface)
+  if [ -z "${iface}" ]; then
+    exit 2
+  fi
+  write_0600 "${IWD_DIR}/ap/${NETPLAY_SSID}.ap" \
+    '[Security]' \
+    "Passphrase=${NETPLAY_PSK}" \
+    '' \
+    '[IPv4]' \
+    'Address=192.168.80.1' \
+    'Netmask=255.255.255.0'
+  if ! timeout 20 iwctl ap "${iface}" start-profile "${NETPLAY_SSID}" >/dev/null 2>&1; then
+    exit 1
+  fi
+  exit 0
+}
+
+cmd_ap_join() {
+  local iface id prev path
+  iface=$(wifi_iface)
+  if [ -z "${iface}" ]; then
+    exit 2
+  fi
+  id=$(adhoc_client_id) || exit 1
+  if [ "$(link_type "${iface}")" = "AP" ]; then
+    iwctl ap "${iface}" stop >/dev/null 2>&1 || true
+  fi
+  prev=$(connected_ssid "${iface}")
+  path=$(profile_path "${NETPLAY_SSID}" psk)
+  write_0600 "${path}" \
+    '[Security]' \
+    "Passphrase=${NETPLAY_PSK}" \
+    '' \
+    '[Settings]' \
+    'AutoConnect=false' \
+    '' \
+    '[IPv4]' \
+    "Address=192.168.80.${id}" \
+    'Netmask=255.255.255.0' \
+    'Gateway=192.168.80.1'
+  if timeout 40 iwctl station "${iface}" connect "${NETPLAY_SSID}" >/dev/null 2>&1 \
+    && [ "$(connected_ssid "${iface}")" = "${NETPLAY_SSID}" ]; then
+    exit 0
+  fi
+  rm -f "${path}"
+  if [ -n "${prev}" ] && [ "${prev}" != "${NETPLAY_SSID}" ]; then
+    timeout 30 iwctl station "${iface}" connect "${prev}" >/dev/null 2>&1 || true
+  fi
+  exit 1
+}
+
+cmd_ap_stop() {
+  local iface rc=0
+  iface=$(wifi_iface)
+  if [ -z "${iface}" ]; then
+    exit 2
+  fi
+  if [ "$(link_type "${iface}")" = "AP" ]; then
+    iwctl ap "${iface}" stop >/dev/null 2>&1 || rc=1
+  fi
+  if [ "$(connected_ssid "${iface}")" = "${NETPLAY_SSID}" ]; then
+    iwctl station "${iface}" disconnect >/dev/null 2>&1 || rc=1
+  fi
+  rm -f "$(profile_path "${NETPLAY_SSID}" psk)"
+  exit "${rc}"
+}
+
 cmd_enable() {
   command -v rfkill >/dev/null 2>&1 || exit 1
   rfkill unblock wifi
@@ -514,8 +619,11 @@ case "${CMD}" in
   forget) cmd_forget ;;
   enable) cmd_enable ;;
   disable) cmd_disable ;;
+  ap-start) cmd_ap_start ;;
+  ap-join) cmd_ap_join ;;
+  ap-stop) cmd_ap_stop ;;
   *)
-    echo "Usage: $0 {status|list|scan|connect|forget|enable|disable} [ssid]" >&2
+    echo "Usage: $0 {status|list|scan|connect|forget|enable|disable|ap-start|ap-join|ap-stop} [ssid]" >&2
     exit 1
     ;;
 esac
