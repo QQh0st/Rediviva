@@ -14,7 +14,4 @@ post_makeinstall_target() {
   case "${DEVICE}" in
     *)      cp -P ${PKG_DIR}/sources/main.conf        ${INSTALL}/etc/iwd/main.conf ;;
   esac
-
-  mkdir -p ${INSTALL}/usr/bin
-    cp -P ${PKG_DIR}/scripts/iwd_get-networks ${INSTALL}/usr/bin
 }
