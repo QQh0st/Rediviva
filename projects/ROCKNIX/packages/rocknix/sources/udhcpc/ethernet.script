@@ -1,0 +1,46 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0
+# Copyright (C) 2024-present ROCKNIX (https://github.com/ROCKNIX)
+
+# busybox udhcpc hook for USB Ethernet.
+# Metric 100 is preferred over iwd routes, which start at the offset of 200.
+
+mask_bits() {
+  bits=0
+  oldifs=${IFS}
+  IFS=.
+  # shellcheck disable=SC2086
+  set -- $1
+  IFS=${oldifs}
+  for oct in "$@"; do
+    n=${oct}
+    while [ "${n}" -gt 0 ]; do
+      bits=$((bits + n % 2))
+      n=$((n / 2))
+    done
+  done
+  printf '%s' "${bits}"
+}
+
+case "${1}" in
+  bound | renew)
+    [ -n "${interface}" ] && [ -n "${ip}" ] && [ -n "${subnet}" ] || exit 1
+    prefix=$(mask_bits "${subnet}")
+    ip addr replace "${ip}/${prefix}" dev "${interface}" || exit 1
+    if [ -n "${router}" ]; then
+      first=${router%% *}
+      ip route replace default via "${first}" dev "${interface}" metric 100 || exit 1
+    fi
+    if [ -n "${dns}" ]; then
+      # shellcheck disable=SC2086
+      resolvectl dns "${interface}" ${dns} || true
+    fi
+    ;;
+  deconfig)
+    [ -n "${interface}" ] || exit 0
+    ip addr flush dev "${interface}" || true
+    ip route del default dev "${interface}" metric 100 || true
+    resolvectl revert "${interface}" >/dev/null 2>&1 || true
+    ;;
+esac
+exit 0

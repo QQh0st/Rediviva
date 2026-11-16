@@ -1,0 +1,51 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0
+# Copyright (C) 2024-present ROCKNIX (https://github.com/ROCKNIX)
+
+# Bring up a USB Ethernet adapter and keep a udhcpc client for it.
+# The hook sets a default route at metric 100 and DNS through resolvectl.
+
+IFACE="${1:-}"
+ACTION="${2:-up}"
+
+case "${IFACE}" in
+  eth[0-9]*) ;;
+  *)
+    echo "Usage: ethctl <ethN> [stop]" >&2
+    exit 1
+    ;;
+esac
+
+PIDFILE="/run/udhcpc.${IFACE}.pid"
+
+stop_client() {
+  if [ -f "${PIDFILE}" ]; then
+    pid=$(cat "${PIDFILE}" 2>/dev/null || true)
+    if [ -n "${pid}" ]; then
+      kill "${pid}" 2>/dev/null || true
+    fi
+    rm -f "${PIDFILE}"
+  fi
+}
+
+if [ "${ACTION}" = "stop" ]; then
+  stop_client
+  exit 0
+fi
+
+if [ ! -d "/sys/class/net/${IFACE}" ]; then
+  exit 1
+fi
+
+ip link set "${IFACE}" up || exit 1
+
+if [ -f "${PIDFILE}" ]; then
+  pid=$(cat "${PIDFILE}" 2>/dev/null || true)
+  if [ -n "${pid}" ] && kill -0 "${pid}" 2>/dev/null; then
+    exit 0
+  fi
+  rm -f "${PIDFILE}"
+fi
+
+udhcpc -i "${IFACE}" -p "${PIDFILE}" -s /usr/lib/udhcpc/ethernet.script -b -t 8 -T 3 >/dev/null 2>&1 || exit 1
+exit 0

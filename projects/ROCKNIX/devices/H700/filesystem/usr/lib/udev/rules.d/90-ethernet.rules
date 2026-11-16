@@ -1,0 +1,2 @@
+ACTION=="add", SUBSYSTEM=="net", KERNEL=="eth*", RUN+="/usr/bin/ethctl %k"
+ACTION=="remove", SUBSYSTEM=="net", KERNEL=="eth*", RUN+="/usr/bin/ethctl %k stop"
