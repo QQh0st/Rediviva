@@ -1,0 +1,16 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0
+# Copyright (C) 2024-present ROCKNIX (https://github.com/ROCKNIX)
+
+# Wait at most 10 seconds for iwd's bus name, then exit 0 either way.
+# Callers that require network-online.target must not block the launcher.
+
+i=0
+while [ "${i}" -lt 10 ]; do
+  if busctl status net.connman.iwd >/dev/null 2>&1; then
+    exit 0
+  fi
+  i=$((i + 1))
+  sleep 1
+done
+exit 0

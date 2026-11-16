@@ -1,0 +1,15 @@
+[Unit]
+Description=Wait for iwd to register on the bus
+DefaultDependencies=no
+After=iwd.service dbus.service
+Before=network-online.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+TimeoutStartSec=15
+ExecStart=/usr/bin/iwd-online
+RemainAfterExit=yes
+
+[Install]
+WantedBy=network-online.target
