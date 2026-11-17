@@ -1,4 +1,5 @@
 #include "catalog.h"
+#include "clock.h"
 #include "json.h"
 #include "lists.h"
 #include "services.h"
@@ -679,6 +680,153 @@ static void test_branding_jpeg(void)
     }
 }
 
+static int page_skip(int index, void *user)
+{
+    const int *flags = user;
+    return flags[index];
+}
+
+static void test_clock_and_paging(void)
+{
+    struct tm tm;
+    struct tm utc;
+    TzEntry *zones;
+    int count;
+    int i;
+    int chicago = -1;
+    int salem = -1;
+    int kolkata = -1;
+    int saw_utc = 0;
+    char label[96];
+    char offset[16];
+    char text[48];
+    int selected;
+    int scroll;
+    int flags[8];
+    time_t now;
+
+    expect(days_in_month(2026, 2) == 28, "2026 is not a leap year");
+    expect(days_in_month(2024, 2) == 29, "2024 is a leap year");
+    expect(days_in_month(2000, 2) == 29, "2000 is a leap year");
+    expect(days_in_month(1900, 2) == 28, "1900 is not a leap year");
+    expect(days_in_month(2026, 11) == 30, "November has 30 days");
+
+    memset(&tm, 0, sizeof(tm));
+    tm.tm_year = 2026 - 1900;
+    tm.tm_mon = 0;
+    tm.tm_mday = 31;
+    clock_nudge_field(&tm, CLOCK_EDIT_DATE, 0, 1, 0);
+    expect(tm.tm_mon == 1 && tm.tm_mday == 28, "Jan 31 steps to Feb 28 in 2026");
+    tm.tm_year = 2024 - 1900;
+    tm.tm_mon = 0;
+    tm.tm_mday = 31;
+    clock_nudge_field(&tm, CLOCK_EDIT_DATE, 0, 1, 0);
+    expect(tm.tm_mon == 1 && tm.tm_mday == 29, "Jan 31 steps to Feb 29 in 2024");
+    tm.tm_mon = 1;
+    tm.tm_mday = 29;
+    clock_nudge_field(&tm, CLOCK_EDIT_DATE, 2, 1, 0);
+    expect(tm.tm_year == 2025 - 1900 && tm.tm_mday == 28, "Feb 29 year step clamps the day");
+
+    tm.tm_hour = 23;
+    tm.tm_min = 59;
+    clock_nudge_field(&tm, CLOCK_EDIT_TIME, 0, 1, 0);
+    expect(tm.tm_hour == 12, "11 PM hour wraps to 12 PM");
+    clock_nudge_field(&tm, CLOCK_EDIT_TIME, 2, 1, 0);
+    expect(tm.tm_hour == 0, "PM flips to AM");
+    clock_nudge_field(&tm, CLOCK_EDIT_TIME, 1, 1, 0);
+    expect(tm.tm_min == 0, "minute 59 wraps to 0");
+    tm.tm_hour = 0;
+    clock_nudge_field(&tm, CLOCK_EDIT_TIME, 0, -1, 1);
+    expect(tm.tm_hour == 23, "24-hour 0 wraps to 23");
+
+    tz_label_from_id("America/Chicago", label, sizeof(label));
+    expect(strcmp(label, "Chicago (America)") == 0, "Chicago label");
+    tz_label_from_id("America/North_Dakota/New_Salem", label, sizeof(label));
+    expect(strcmp(label, "New Salem (America/North Dakota)") == 0, "New Salem label");
+    tz_format_offset(0, offset, sizeof(offset));
+    expect(strcmp(offset, "UTC") == 0, "zero offset");
+    tz_format_offset(-360, offset, sizeof(offset));
+    expect(strcmp(offset, "UTC-6") == 0, "hour offset");
+    tz_format_offset(330, offset, sizeof(offset));
+    expect(strcmp(offset, "UTC+5:30") == 0, "minute offset");
+
+    memset(&tm, 0, sizeof(tm));
+    tm.tm_year = 2026 - 1900;
+    tm.tm_mon = 10;
+    tm.tm_mday = 17;
+    tm.tm_hour = 14;
+    tm.tm_min = 35;
+    clock_format_time(&tm, 0, text, sizeof(text));
+    expect(strcmp(text, "2:35 PM") == 0, "12-hour time");
+    clock_format_time(&tm, 1, text, sizeof(text));
+    expect(strcmp(text, "14:35") == 0, "24-hour time");
+    clock_format_date(&tm, text, sizeof(text));
+    expect(strcmp(text, "Nov 17, 2026") == 0, "date line");
+
+    memset(&utc, 0, sizeof(utc));
+    utc.tm_year = 2026 - 1900;
+    utc.tm_mon = 10;
+    utc.tm_mday = 17;
+    utc.tm_hour = 20;
+    utc.tm_min = 35;
+    now = timegm(&utc);
+    zones = calloc(640, sizeof(TzEntry));
+    expect(zones != NULL, "zone buffer");
+    if (!zones)
+        return;
+    count = tz_load(zones, 640, now);
+    expect(count > 300, "zone list is the full set");
+    for (i = 0; i < count; i++) {
+        expect(strncmp(zones[i].id, "Etc/", 4) != 0, "no Etc zone");
+        expect(strcmp(zones[i].id, "Factory") != 0, "no Factory zone");
+        if (i > 0)
+            expect(zones[i].offset_min > zones[i - 1].offset_min ||
+                       (zones[i].offset_min == zones[i - 1].offset_min &&
+                        strcasecmp(zones[i].label, zones[i - 1].label) >= 0),
+                   "zones sorted west to east then by name");
+        if (strcmp(zones[i].id, "UTC") == 0)
+            saw_utc++;
+        if (strcmp(zones[i].id, "America/Chicago") == 0)
+            chicago = i;
+        if (strcmp(zones[i].id, "America/North_Dakota/New_Salem") == 0)
+            salem = i;
+        if (strcmp(zones[i].id, "Asia/Kolkata") == 0)
+            kolkata = i;
+    }
+    expect(saw_utc == 1, "one UTC row");
+    expect(chicago >= 0 && zones[chicago].offset_min == -360, "Chicago is UTC-6 in November");
+    expect(salem >= 0 && strcmp(zones[salem].label, "New Salem (America/North Dakota)") == 0, "New Salem is listed");
+    expect(kolkata >= 0 && zones[kolkata].offset_min == 330, "Kolkata is UTC+5:30");
+    free(zones);
+
+    selected = 0;
+    scroll = 0;
+    list_page_move(&selected, &scroll, 30, 7, -1, NULL, NULL);
+    expect(selected == 0 && scroll == 0, "first page stays on the first item");
+    list_page_move(&selected, &scroll, 30, 7, 1, NULL, NULL);
+    expect(selected == 7 && scroll == 7, "first page down moves one window");
+    selected = 10;
+    scroll = 7;
+    list_page_move(&selected, &scroll, 30, 7, 1, NULL, NULL);
+    expect(selected == 17 && scroll == 14 && selected - scroll == 3, "middle page keeps the row");
+    selected = 17;
+    scroll = 14;
+    list_page_move(&selected, &scroll, 20, 7, 1, NULL, NULL);
+    expect(selected == 19, "last partial page lands on the last item");
+    selected = 1;
+    scroll = 0;
+    list_page_move(&selected, &scroll, 3, 7, 1, NULL, NULL);
+    expect(selected == 2 && scroll == 0, "short list page down lands on the last item");
+    list_page_move(&selected, &scroll, 3, 7, -1, NULL, NULL);
+    expect(selected == 0 && scroll == 0, "short list page up lands on the first item");
+    memset(flags, 0, sizeof(flags));
+    flags[5] = 1;
+    selected = 0;
+    scroll = 0;
+    list_page_move(&selected, &scroll, 6, 7, 1, page_skip, flags);
+    expect(selected == 4 && scroll == 0, "short list skips an unselectable last row");
+}
+
 static void test_rediviva_pack(void)
 {
     const char *dir = "themes/default";
@@ -716,6 +864,10 @@ static void test_rediviva_pack(void)
     expect(file_exists(path) == 1, "shutdown normal icon ships with Default");
     snprintf(path, sizeof(path), "%s/icons/icon-shutdown-f.png", dir);
     expect(file_exists(path) == 1, "shutdown focused icon ships with Default");
+    snprintf(path, sizeof(path), "%s/icons/icon-clock-n.png", dir);
+    expect(file_exists(path) == 1, "clock normal icon ships with Default");
+    snprintf(path, sizeof(path), "%s/icons/icon-clock-f.png", dir);
+    expect(file_exists(path) == 1, "clock focused icon ships with Default");
     snprintf(path, sizeof(path), "%s/CC0-1.0.txt", dir);
     expect(file_exists(path) == 1, "icon CC0 notice ships with Default");
     {
@@ -769,6 +921,7 @@ int main(void)
     test_font_resolution(root);
     test_default_palette();
     test_branding_jpeg();
+    test_clock_and_paging();
     test_rediviva_pack();
     if (failures) {
         fprintf(stderr, "%d failure(s)\n", failures);

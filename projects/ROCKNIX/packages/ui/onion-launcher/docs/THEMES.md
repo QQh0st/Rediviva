@@ -146,7 +146,7 @@ the theme. Title and battery name `Roboto-Medium.ttf`. List, hint, and grid
 name `Roboto-Regular.ttf`. Those files are the shared faces under
 `/usr/share/onion-launcher/fonts/`.
 
-`icons/` has the 42 settings pictures (`icon-<slug>-n.png` and `-f.png`).
+`icons/` has the 44 settings pictures (`icon-<slug>-n.png` and `-f.png`).
 `-n` is gold. `-f` is charcoal, for the orchid selection fill. CC0 1.0 for
 this settings set only is `CC0-1.0.txt` and `LICENSE-ICONS.txt`. The SVG
 originals are `packs/Rediviva-icon-source/svg/` and are not installed.

@@ -34,7 +34,7 @@ are the sources those runtime PNGs were cropped and resized from.
 
 Not covered
 
-The 42 settings pictures in this same icons/ directory (icon-<slug>-n.png
+The 44 settings pictures in this same icons/ directory (icon-<slug>-n.png
 and icon-<slug>-f.png) stay under CC0 1.0. See LICENSE-ICONS.txt and
 CC0-1.0.txt. Their SVG originals stay under that same CC0 dedication.
 Roboto, Exo 2, launcher code, theme.json, and upstream ROCKNIX, OnionUI,
