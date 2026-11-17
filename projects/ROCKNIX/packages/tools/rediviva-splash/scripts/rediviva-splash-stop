@@ -1,0 +1,22 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+#
+# Ask the boot animator to paint the final frame and exit. sway runs this
+# before it opens the display. The short wait is here, not in the boot
+# script, so the last paint finishes first. Failure must not block sway.
+
+pidfile=/run/rediviva-splash.pid
+
+[ -f "${pidfile}" ] || exit 0
+pid=$(cat "${pidfile}" 2>/dev/null) || exit 0
+kill -0 "${pid}" 2>/dev/null || exit 0
+kill -USR1 "${pid}" 2>/dev/null || exit 0
+
+i=0
+while kill -0 "${pid}" 2>/dev/null
+do
+  i=$((i + 1))
+  [ "${i}" -gt 25 ] && exit 0
+  sleep 0.02 2>/dev/null || usleep 20000 2>/dev/null || exit 0
+done
+exit 0

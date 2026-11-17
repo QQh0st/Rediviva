@@ -107,4 +107,6 @@ ${DEVICE_CPU_GOVERNOR} 2>&1 >>${BOOTLOG}
 log "Autostart complete..."
 mark_boot "autostart-done"
 
-clear >/dev/console
+# Leave the final bloom frame up. A console clear here wipes it, and sway
+# used to replace that gap with black before the charcoal launcher. Sway's
+# background is #2B2A28, and its ExecStartPre stops the animator first.

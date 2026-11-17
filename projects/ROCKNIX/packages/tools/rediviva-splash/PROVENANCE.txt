@@ -1,0 +1,47 @@
+Rediviva boot bloom
+
+The approved frames are the source of truth. assets/bloom.rvbl was packed
+from those frames by scripts/pack_bloom.py. The pixels were not regenerated
+for the file that is committed.
+
+What was packed
+  96 full frames, frame_000.png through frame_095.png, 640x480.
+  background-static.png, the ground and the rock field with no flower and
+  no wordmark.
+  Frame 95 matches the approved final-frame-640x480.png.
+  SHA256 of the committed bloom.rvbl:
+    5ecd1e974d5ff94041969662947b9e69fafd1dd47da9be8d1a476413833377f1
+  SHA256 of each approved frame PNG is art/frame-sha256.txt.
+  Three of those frames are committed as fixtures so the host test can
+  compare pixels without the rest of the set:
+    art/fixtures/frame_000.png
+    art/fixtures/frame_048.png
+    art/fixtures/frame_095.png
+    art/fixtures/background-static.png
+
+Where the picture comes from
+  art/splash.py draws the plant, the rocks, and the wordmark.
+  art/bloom/bloom.py renders the 96 frames on the static background.
+  art/bloom/metrics.py measured the redraw rectangle.
+  The generators are seeded. They need cairocffi, numpy, scipy, fontTools,
+  and Pillow. The image build does not run them. Re-packing needs the
+  approved PNGs and scripts/pack_bloom.py.
+
+  The pictures are code-generated. They were not drawn by hand. No photo
+  and no third-party pixels were traced or copied into the frames. The
+  generators were written with AI assistance. That is the same kind of
+  note as the other Rediviva pictures: the pixels are the approved output,
+  and a person did not paint them.
+
+  The wordmark uses Roboto Regular 2.138 (Apache-2.0). See NOTICE.txt for
+  why that file is here and the launcher Roboto is not.
+
+What the image installs
+  /usr/bin/rediviva-splash
+  /usr/bin/rediviva-splash-stop
+  /usr/share/rediviva-splash/bloom.rvbl
+  /usr/share/rediviva-splash/NOTICE.txt
+  /usr/share/rediviva-splash/PROVENANCE.txt
+  /usr/share/rediviva-splash/CC-BY-4.0.txt
+  /usr/share/rediviva-splash/FORMAT.txt
+  The generators, the font, and the fixture PNGs stay in the source tree.

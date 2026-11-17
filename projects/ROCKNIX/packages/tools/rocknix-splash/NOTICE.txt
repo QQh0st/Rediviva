@@ -20,6 +20,10 @@ wordmark is not a separate picture under CC BY 4.0. The splash program
 itself is the upstream rocknix-splash code under GPL-2.0, with the
 Rediviva wordmark patch in patches/0001-rediviva-wordmark.patch.
 
+On a normal boot this wordmark is the fallback. The picture that plays
+is the bloom animator in the rediviva-splash package. That program execs
+this one when its asset is missing or corrupt.
+
 The Art Deco poster and the system and home-screen pictures are different
 works. Their notices are under the onion-launcher branding directory and
 the Default theme. The index is LICENSE.md at the root of the repository.
