@@ -1,0 +1,35 @@
+Rediviva boot bloom
+
+The picture installed at /usr/share/rediviva-splash/bloom.rvbl is the
+Lewisia rediviva bloom that plays during boot: ground, rock field, flower,
+and the word REDIVIVA fading in over the last frames.
+
+License
+
+Daniel chose CC BY 4.0 for the ground, the rocks, and the flower.
+Rediviva Lewisia rediviva boot bloom — Rediviva project (https://github.com/QQh0st/Rediviva), CC BY 4.0.
+
+The legal text installed next to the asset is CC-BY-4.0.txt. It is the
+unmodified plaintext from
+https://creativecommons.org/licenses/by/4.0/legalcode.txt
+
+The word REDIVIVA is set in Roboto Regular, version 2.138. Those
+letterforms stay under the Apache License 2.0. They are not part of the
+CC BY 4.0 grant. The font file used to draw them is
+art/fonts/Roboto-Regular.ttf in this package, with
+art/fonts/LICENSE-Roboto-Apache-2.0.txt. That font is not installed on
+the image. The launcher ships a different Roboto (version 3.015, SIL Open
+Font License 1.1) and this picture does not use that file.
+
+The player, rediviva-splash, is GPL-2.0-only. puff.c is the inflate
+implementation from zlib's contrib, under the notice in sources/puff.h.
+The device-tree rotation check is the same code as rocknix-splash, so a
+fallback wordmark and this animation agree.
+
+The static wordmark in the rocknix-splash package is the fallback when
+this asset is missing or corrupt. Its letterforms are the launcher Roboto
+Bold under the SIL Open Font License. See that package's NOTICE.txt.
+
+This license does not cover trademarks. It does not mean other people's
+rights were cleared. It does not apply to the console font, the status
+lines, or the launcher.

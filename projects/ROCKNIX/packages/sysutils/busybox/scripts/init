@@ -83,6 +83,11 @@ debug_msg() {
 }
 
 debug_shell() {
+  # The bloom animator keeps repainting. Stop it before this shell is shown,
+  # or the next frame covers the message. SIGTERM exits without another paint.
+  if [ -f /run/rediviva-splash.pid ]; then
+    kill -TERM "$(cat /run/rediviva-splash.pid)" 2>/dev/null
+  fi
   echo "### Starting debugging shell for boot step: ${BOOT_STEP}... type  exit  to quit ###"
   showcursor
   setsid cttyhack sh
@@ -485,13 +490,25 @@ hdmi_con() {
 }
 
 load_splash() {
-  /usr/bin/rocknix-splash
-
   # Linux 7.2 drivers/tty/vt/vt.c. These are not 24-bit SGR sequences.
   # OSC P rewrites one slot of the 16-color palette fbcon actually paints.
   # Color 0 is the default cell background (default_color's low nibble).
   # Color 7 is the default foreground. Charcoal #2B2A28, ivory #F4EBDD.
+  # The clear paints that charcoal into the status band. The animator never
+  # writes those rows, so the version lines below stay readable.
   echo -en "\033]P02B2A28\033]P7F4EBDD" >/dev/console
+  clear >/dev/console
+
+  # --check is the header only. It does not play the bloom. A good asset is
+  # started in the background and this script does not wait on it. A missing
+  # or corrupt asset keeps the synchronous wordmark, which has to finish
+  # before the status lines are written or its full-screen clear would erase them.
+  if [ -x /usr/bin/rediviva-splash ] && /usr/bin/rediviva-splash --check
+  then
+    /usr/bin/rediviva-splash >/dev/null 2>&1 &
+  else
+    /usr/bin/rocknix-splash
+  fi
 
   # DECSTBM (CSI r) limits lf() scrolling to vc_top..vc_bottom. A short
   # region does not take the ypan path, so rows above it, including the

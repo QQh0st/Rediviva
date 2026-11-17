@@ -1,0 +1,21 @@
+These Python files are the generators for the boot bloom.
+
+splash.py is the plant, the rocks, and the wordmark.
+bloom/bloom.py renders the 96-frame sequence.
+bloom/metrics.py is the measurement that produced bloom/metrics.json.
+fonts/Roboto-Regular.ttf is Roboto Regular 2.138 (Apache-2.0), which is
+the face the wordmark was set in. The launcher copy is Roboto 3.015 under
+the SIL Open Font License, so it is not a substitute.
+
+The image build does not run these programs. assets/bloom.rvbl was packed
+from the approved PNGs. See PROVENANCE.txt one directory up.
+
+To render again, from this directory, with cairocffi, numpy, scipy,
+fontTools, and Pillow:
+
+  python3 bloom/bloom.py
+
+To pack a new asset from a directory that holds bloom/frames and
+bloom/background-static.png:
+
+  python3 ../scripts/pack_bloom.py /path/to/that/tree -o ../assets/bloom.rvbl

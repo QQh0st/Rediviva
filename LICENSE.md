@@ -32,6 +32,17 @@ Rediviva Art Deco bitterroot — Rediviva project (https://github.com/QQh0st/Red
 - `projects/ROCKNIX/packages/ui/onion-launcher/sources/branding/CC-BY-4.0.txt`
 - `projects/ROCKNIX/packages/ui/onion-launcher/sources/branding/rediviva-art-deco.jpg`
 
+### Boot bloom
+
+Rediviva Lewisia rediviva boot bloom — Rediviva project (https://github.com/QQh0st/Rediviva), CC BY 4.0.
+
+The ground, rocks, and flower are that license. The word REDIVIVA is set in Roboto Regular 2.138, which is Apache-2.0 and is not the launcher's Roboto 3.015. See the notice next to the splash package.
+
+- `projects/ROCKNIX/packages/tools/rediviva-splash/PROVENANCE.txt`
+- `projects/ROCKNIX/packages/tools/rediviva-splash/NOTICE.txt`
+- `projects/ROCKNIX/packages/tools/rediviva-splash/CC-BY-4.0.txt`
+- `projects/ROCKNIX/packages/tools/rediviva-splash/art/fonts/LICENSE-Roboto-Apache-2.0.txt`
+
 ### System and home-screen artwork
 
 Rediviva system and home-screen artwork — Rediviva project (https://github.com/QQh0st/Rediviva), CC BY 4.0.

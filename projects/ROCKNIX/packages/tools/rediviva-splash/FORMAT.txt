@@ -1,0 +1,47 @@
+bloom.rvbl
+
+Little-endian container for the Rediviva boot bloom. The player is
+sources/splash.c. The packer is scripts/pack_bloom.py. The field layout
+is the packed structs in sources/rvbl.h. This note is the prose version.
+
+The approved 640x480 frames are the source of truth. Each frame is stored
+as raw deflate (RFC 1951, no zlib header and no Adler trailer). sources/puff.c
+inflates those streams. It is Mark Adler's puff, unchanged, under the
+notice at the top of puff.h.
+
+Header, 80 bytes
+  0   magic RVBL
+  4   version 1, header size 80
+  8   width 640, height 480, frame count 96, frames per second 12
+  16  bloom rectangle x, y, w, h
+  24  wordmark rectangle x, y, w, h
+  32  redraw rectangle x, y, w, h
+  40  art_max_y. Rows at and below this are not part of the picture.
+      The console status band starts further down and is not stored.
+  44  background deflate size, raw RGB size, crc32 of the raw RGB
+  56  file offset of the frame table
+  64  crc32 of this file with these four bytes set to zero
+
+The background is width*height*3 RGB bytes, row-major, then deflated.
+It is the static ground and rock field. It has no wordmark and no status text.
+
+Frame table, 32 bytes each
+  bloom deflate size, raw size, crc32
+  wordmark deflate size, raw size, crc32
+  file offset of each stream
+A size of zero means that rectangle matches the background on that frame.
+
+A delta is tightly packed RGBA. A is 0 to keep the background pixel, or
+255 to replace it with the stored RGB. Unchanged pixels are zero, which
+is what makes the deflate streams small. The bloom rectangle is the flower
+and its shadow. The wordmark rectangle is the REDIVIVA fade on frames 78-95.
+
+The player blits the redraw rectangle every frame, including while it holds
+the last frame. A console clear can wipe the picture; the next tick puts
+the rectangle back. It does not write the bottom fifth of the screen, and
+it does not page-flip.
+
+Installed path: /usr/share/rediviva-splash/bloom.rvbl
+That file is on the system image. During initramfs the player opens it
+through /sysroot/usr/share/rediviva-splash/bloom.rvbl, reads it into memory,
+and keeps going after switch_root. The initramfs does not contain the picture.
