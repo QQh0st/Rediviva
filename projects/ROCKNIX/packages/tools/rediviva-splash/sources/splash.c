@@ -733,15 +733,19 @@ static int play(const char *path) {
     signal(SIGTERM, on_term);
     write_pidfile();
 
-    /* Read the picture before dropping priority. --check already pulled it
-     * through the page cache. The 8 second playback, not this read, is the
-     * part that has to stay out of the way of boot. */
-    if (!load_asset(path, &asset, 1) || !load_background(&asset)) {
-        free_asset(&asset);
-        fallback_wordmark();
-    }
+    /* Open the framebuffer before the slow asset work. init moves /dev and
+     * /proc into /sysroot shortly after starting us, and this process keeps
+     * the initramfs root, so a late open finds an empty /dev. */
     fb_state = open_fb(&fb);
     if (fb_state < 0) {
+        fallback_wordmark();
+    }
+    if (fb_state == 0) {
+        unlink(g_pidfile);
+        return 1;
+    }
+    if (!load_asset(path, &asset, 1) || !load_background(&asset)) {
+        close_fb(&fb);
         free_asset(&asset);
         fallback_wordmark();
     }
