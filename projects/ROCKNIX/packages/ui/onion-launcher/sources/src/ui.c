@@ -2012,8 +2012,8 @@ static void draw_battery_widget(App *app)
         return;
     {
         char path[576];
-        const char *icon = app->wifi_link_up ? "icon-wifi-f.png" : "icon-wifi-n.png";
-        if (theme_asset(&app->theme, icon, path, sizeof(path))) {
+        if (app->wifi_link_up && theme_asset(&app->theme, "icon-wifi-n.png", path, sizeof(path)))
+        {
             SDL_Texture *texture = cached_texture(app, path);
             SDL_Rect dest;
             dest.w = 22;
@@ -2491,6 +2491,17 @@ static int list_dividers(const App *app)
            app->view == VIEW_BLUETOOTH || app->view == VIEW_SERVICES || app->view == VIEW_NETINFO;
 }
 
+/* True when the highlighted Wi-Fi row is a saved or connected network. */
+static int wifi_row_forgettable(const App *app)
+{
+    const Item *item;
+    if (app->view != VIEW_WIFI || app->selected < 0 || app->selected >= app->item_count)
+        return 0;
+    item = &app->items[app->selected];
+    return strcmp(item->icon_stem, "ssid") == 0 &&
+           (strcmp(item->badge, "Connected") == 0 || strcmp(item->badge, "Saved") == 0);
+}
+
 static void draw_list(App *app)
 {
     int page;
@@ -2716,16 +2727,19 @@ static void draw_list(App *app)
         }
     }
 
-    if (!app->theme.hide_hints) {
-        const char *hints = "A Open  |  B Back";
+    if (!app->theme.hide_hints)
+    {
+        const char *hints = "A Select  |  B Back";
         if (app->view == VIEW_HOME)
-            hints = "A Open";
+            hints = "A Select";
         else if (app->view == VIEW_GAMES || app->view == VIEW_RECENTS || app->view == VIEW_FAVORITES)
-            hints = "A Open  |  B Back  |  Y Favorite";
+            hints = "A Select  |  B Back  |  Y Favorite";
         else if (app->view == VIEW_THEMES)
-            hints = "A Apply  |  B Back";
+            hints = "A Select  |  B Back";
         else if (app->view == VIEW_SERVICES)
-            hints = "A Toggle  |  B Back";
+            hints = "A Select  |  B Back";
+        else if (app->view == VIEW_WIFI)
+            hints = wifi_row_forgettable(app) ? "A Select  |  B Back  |  Y Forget" : "A Select  |  B Back";
         else if (app->view == VIEW_NETINFO)
             hints = "B Back";
         draw_text(app, app->font_small, hints, 16, SCREEN_H - 26, hint, 460);
@@ -4212,6 +4226,7 @@ static void go_back(App *app)
 }
 
 static void toggle_favorite(App *app)
+static void toggle_favorite(App *app)
 {
     ListEntry entry;
     Game game;
@@ -4228,8 +4243,8 @@ static void on_y(App *app)
 {
     if (app->view == VIEW_WIFI && app->selected >= 0 && app->selected < app->item_count) {
         const Item *item = &app->items[app->selected];
-        if (strcmp(item->icon_stem, "ssid") == 0 &&
-            (strcmp(item->badge, "Connected") == 0 || strcmp(item->badge, "Saved") == 0)) {
+        if (wifi_row_forgettable(app))
+        {
             char ssid[160];
             char *argv[] = {"wifictl", "forget", ssid, NULL};
             str_copy(ssid, sizeof(ssid), item->image[0] ? item->image : item->label);
