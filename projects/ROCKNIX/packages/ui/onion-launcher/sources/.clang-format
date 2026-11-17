@@ -1,0 +1,21 @@
+# onion-launcher sources: 4-space indent, Allman braces.
+# Matches the style used when these files are formatted in VS Code.
+# Do not reformat the tree just to apply this file.
+---
+Language: Cpp
+BasedOnStyle: LLVM
+IndentWidth: 4
+TabWidth: 4
+UseTab: Never
+BreakBeforeBraces: Allman
+ColumnLimit: 0
+PointerAlignment: Right
+DerivePointerAlignment: false
+SpaceBeforeParens: ControlStatements
+AllowShortFunctionsOnASingleLine: None
+AllowShortIfStatementsOnASingleLine: Never
+AllowShortLoopsOnASingleLine: false
+SortIncludes: Never
+IndentCaseLabels: false
+AlignTrailingComments: false
+ContinuationIndentWidth: 4

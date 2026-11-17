@@ -4,10 +4,9 @@
 # Copyright (C) 2023 JELOS (https://github.com/JustEnoughLinuxOS)
 # Copyright (C) 2026-present ROCKNIX contributors
 
-# English uses C.UTF-8, which userconfig-setup compiles into
-# /storage/.config/locale on first boot and after an OS image change.
-# Other languages are compiled from Settings after the launcher is
-# visible, because localedef takes several seconds on these CPUs.
+# English only. The launcher always uses C.UTF-8. userconfig-setup
+# compiles that one locale into /storage/.config/locale on first boot
+# and again after an OS image change. No other locale is compiled.
 onion_boot_locale() {
   export LANG=C.UTF-8
   export LANGUAGE=C.UTF-8

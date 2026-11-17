@@ -40,7 +40,6 @@ void theme_defaults(Theme *theme)
     theme->grid1x4 = 22;
     theme->grid3x4 = 16;
     theme->battery_visible = 1;
-    theme->battery_align = BATTERY_ALIGN_CENTER;
     theme->list_row_h = 60;
     theme->list_text_pad_x = 20;
     theme->home_icon_slots = 4;
@@ -155,13 +154,11 @@ static void sync_aliases(Theme *theme)
     str_copy(theme->list_font, sizeof(theme->list_font), theme->list.file);
     str_copy(theme->hint_font, sizeof(theme->hint_font), theme->hint.file);
     str_copy(theme->grid_font, sizeof(theme->grid_font), theme->grid.file);
-    str_copy(theme->battery_font, sizeof(theme->battery_font), theme->battery.file);
     str_copy(theme->font_file, sizeof(theme->font_file),
              theme->list.file[0] ? theme->list.file : theme->title.file);
     theme->title_size = theme->title.size;
     theme->list_size = theme->list.size;
     theme->hint_size = theme->hint.size;
-    theme->battery_size = theme->battery.size;
     theme->title_color = theme->title.color;
     theme->hint_color = theme->hint.color;
     theme->list_color = theme->list.color;
@@ -233,7 +230,6 @@ int theme_load(Theme *theme, const char *dir)
     const Json *hide;
     const char *name;
     const char *share;
-    const char *align;
 
     theme_defaults(theme);
     if (!dir || !dir[0])
@@ -296,18 +292,8 @@ int theme_load(Theme *theme, const char *dir)
     }
 
     battery = json_object_get(root, "battery");
-    if (battery && battery->type == JSON_OBJECT) {
+    if (battery && battery->type == JSON_OBJECT)
         theme->battery_visible = json_as_bool(json_object_get(battery, "visible"), theme->battery_visible);
-        theme->battery_offset_x = json_as_int(json_object_get(battery, "offsetX"), theme->battery_offset_x);
-        theme->battery_offset_y = json_as_int(json_object_get(battery, "offsetY"), theme->battery_offset_y);
-        align = json_as_string(json_object_get(battery, "align"));
-        if (align && strcasecmp(align, "right") == 0)
-            theme->battery_align = BATTERY_ALIGN_RIGHT;
-        else if (align && strcasecmp(align, "left") == 0)
-            theme->battery_align = BATTERY_ALIGN_LEFT;
-        else if (align && strcasecmp(align, "center") == 0)
-            theme->battery_align = BATTERY_ALIGN_CENTER;
-    }
 
     layout = json_object_get(root, "layout");
     if (layout && layout->type == JSON_OBJECT) {
@@ -504,18 +490,7 @@ int theme_settings_icon(const char *stem, const char *label, const char **normal
     /* Stem slug match: "wifi" -> icon-wifi-*.png */
     if (stem && stem[0]) {
         for (i = 0; i < sizeof(table) / sizeof(table[0]); i++) {
-            const char *n = table[i].normal;
-            /* icon-<slug>-n.png */
-            if (n && strncmp(n, "icon-", 5) == 0) {
-                char slug[64];
-                size_t len = strlen(n);
-                if (len > 10) {
-                    snprintf(slug, sizeof(slug), "%.*s", (int)(len - 10), n + 5); /* strip icon- and -n.png */
-                    /* Actually: "icon-wifi-n.png" -> between icon- and -n.png */
-                }
-                (void)slug;
-            }
-            if (strstr(table[i].normal, stem)) {
+            if (table[i].normal && strstr(table[i].normal, stem)) {
                 /* weaker match via stem contained in filename */
                 char probe[96];
                 snprintf(probe, sizeof(probe), "icon-%s-n.png", stem);

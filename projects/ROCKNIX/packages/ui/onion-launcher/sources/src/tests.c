@@ -80,7 +80,7 @@ static void test_json_and_theme(const char *dir)
                "    \"grid\": { \"file\": \"Open.ttf\", \"size\": 22 },\n"
                "    \"battery\": { \"file\": \"Open.ttf\", \"size\": 11 }\n"
                "  },\n"
-               "  \"battery\": { \"visible\": true, \"align\": \"center\" },\n"
+               "  \"battery\": { \"visible\": true },\n"
                "  \"layout\": { \"grid1x4\": 25, \"grid3x4\": 18 }\n"
                "}\n");
     root = json_parse("{\"label\":\"A\",\"type\":5}");
@@ -98,8 +98,7 @@ static void test_json_and_theme(const char *dir)
     expect(theme.list.shadow.alpha == 160 && theme.list.shadow.dx == 1, "list shadow");
     expect(theme.grid1x4 == 25 && theme.grid3x4 == 18, "grid sizes");
     expect(theme.hide_hints == 1 && theme.hide_icon_labels == 0, "hide labels");
-    expect(theme.battery_visible == 1 && theme.battery_size == 11, "battery block");
-    expect(theme.battery_align == BATTERY_ALIGN_CENTER, "battery align defaults to center");
+    expect(theme.battery_visible == 1 && theme.battery.size == 11, "battery block");
     expect(theme.battery_color.r == 0xAA && theme.battery_color.g == 0xBB && theme.battery_color.b == 0xCC, "short color");
     expect(theme.page_color.r == 1 && theme.page_color.g == 2 && theme.page_color.b == 3, "page color");
     expect(theme.highlight.r == 122 && theme.highlight.g == 78 && theme.highlight.b == 214, "highlight");

@@ -59,7 +59,7 @@ Also scanned: `games-internal/roms/themes/`, `/storage/roms/themes/`,
     "battery": { "file": "Roboto-Medium.ttf", "size": 14 },
     "grid": { "file": "Roboto-Regular.ttf", "size": 22 }
   },
-  "battery": { "visible": true, "align": "center" },
+  "battery": { "visible": true },
   "layout": {
     "listRowH": 60,
     "listTextPadX": 20,
@@ -81,6 +81,9 @@ Also scanned: `games-internal/roms/themes/`, `/storage/roms/themes/`,
   "hideLabels": { "icons": false, "hints": false }
 }
 ```
+
+The `battery` object only honors `visible`. The clock and percent stay in
+the top-right bar.
 
 ### Fonts
 

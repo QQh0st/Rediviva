@@ -3723,7 +3723,7 @@ static void wait_dismiss(App *app, const char *title, const char *body, int ok)
         draw_background(app);
         draw_text(app, app->font, title, 24, 36, title_ink, 580);
         draw_lines(app, body, 24, 88, ink, 14);
-        draw_text(app, app->font_small, "A: Continue", 16, SCREEN_H - 26, hint, 460);
+        draw_text(app, app->font_small, "A Continue  |  B Back", 16, SCREEN_H - 26, hint, 460);
         SDL_RenderPresent(app->renderer);
         while (SDL_PollEvent(&event)) {
             if (event.type == SDL_KEYDOWN) {
@@ -3756,7 +3756,6 @@ static void open_netinfo(App *app)
     char gateway[160];
     char dns[256];
     char mac[64];
-    char line[320];
     wifi_snapshot(state, sizeof(state), ip, sizeof(ip), gateway, sizeof(gateway), dns, sizeof(dns), mac, sizeof(mac));
     app->view = VIEW_NETINFO;
     app->back_view = VIEW_WIFI;
