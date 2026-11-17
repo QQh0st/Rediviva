@@ -44,9 +44,6 @@ typedef struct Theme {
     int grid3x4;
 
     int battery_visible;
-    int battery_offset_x;
-    int battery_offset_y;
-    int battery_align;
 
     int hide_icon_labels;
     int hide_hints;
@@ -79,21 +76,15 @@ typedef struct Theme {
     char list_font[512];
     char hint_font[512];
     char grid_font[512];
-    char battery_font[512];
     char font_file[512];
     int title_size;
     int list_size;
     int hint_size;
-    int battery_size;
     ThemeColor title_color;
     ThemeColor hint_color;
     ThemeColor list_color;
     ThemeColor battery_color;
 } Theme;
-
-#define BATTERY_ALIGN_LEFT 0
-#define BATTERY_ALIGN_CENTER 1
-#define BATTERY_ALIGN_RIGHT 2
 
 typedef struct ThemeInfo {
     char name[128];

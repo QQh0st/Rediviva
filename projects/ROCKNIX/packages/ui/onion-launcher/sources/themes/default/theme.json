@@ -23,7 +23,7 @@
     "battery": { "file": "Roboto-Medium.ttf", "size": 14, "bold": false, "outline": 0 },
     "grid": { "file": "Roboto-Regular.ttf", "size": 22, "bold": false, "outline": 0 }
   },
-  "battery": { "visible": true, "align": "center", "offsetX": 0, "offsetY": 0 },
+  "battery": { "visible": true },
   "layout": {
     "listRowH": 60,
     "listTextPadX": 20,
