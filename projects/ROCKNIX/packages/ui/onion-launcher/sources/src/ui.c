@@ -4226,7 +4226,6 @@ static void go_back(App *app)
 }
 
 static void toggle_favorite(App *app)
-static void toggle_favorite(App *app)
 {
     ListEntry entry;
     Game game;
