@@ -164,7 +164,7 @@ ipv4_gateway() {
 ipv4_dns() {
   local iface="$1"
   local line
-  line=$(resolvectl dns "${iface}" 2>/dev/null | sed -n 's/.*: //p' | paste -sd ' ' - || true)
+  line=$(resolvectl dns "${iface}" 2>/dev/null | sed -n 's/.*: //p' | tr '\n' ' ' | sed 's/ $//' || true)
   printf '%s' "${line}"
 }
 
