@@ -1,6 +1,7 @@
 #include "ui.h"
 
 #include "catalog.h"
+#include "clock.h"
 #include "lists.h"
 #include "services.h"
 #include "theme.h"
@@ -48,7 +49,8 @@
 #define ONION_LIST_LIMIT 420
 #define GRID_COLS 4
 #define GRID_ROWS 3
-#define UI_MAX_ITEMS 512
+/* The time zone picker is one row per zone. zone.tab is a bit over 400. */
+#define UI_MAX_ITEMS 640
 
 /* Onion's sleep row steps through these. 0 is Off. Left and right clamp. */
 static const int SLEEP_CHOICES[] = {0, 1, 2, 5, 10, 15, 30};
@@ -66,7 +68,9 @@ typedef enum View {
     VIEW_BLUETOOTH,
     VIEW_SERVICES,
     VIEW_KEYPAD,
-    VIEW_NETINFO
+    VIEW_NETINFO,
+    VIEW_CLOCK,
+    VIEW_TZ
 } View;
 
 typedef enum ItemKind {
@@ -86,7 +90,11 @@ typedef enum ItemKind {
     KIND_NET,
     KIND_BRIGHTNESS,
     KIND_MENUSOUND,
-    KIND_SLEEP
+    KIND_SLEEP,
+    KIND_CLOCK,
+    KIND_CLOCK_TOGGLE,
+    KIND_CLOCK_VALUE,
+    KIND_TZ
 } ItemKind;
 
 typedef struct Item {
@@ -97,7 +105,8 @@ typedef struct Item {
     char label[192];
     char icon_stem[64];
     char image[384];
-    char badge[24];
+    char badge[80];
+    int disabled;
 } Item;
 
 typedef struct TexCache {
@@ -152,6 +161,14 @@ typedef struct App {
     int dump_mode;
     int wifi_link_up;
     Uint32 wifi_link_ms;
+    int auto_time;
+    int clock_24;
+    int clock_edit;
+    int clock_field;
+    struct tm clock_draft;
+    char timezone[80];
+    char sync_text[48];
+    Uint32 sync_ms;
 } App;
 
 static void mkdir_p(const char *path)
@@ -536,25 +553,32 @@ static int system_has_content(const System *system)
     return 0;
 }
 
-/* Info rows are read-only, so the cursor steps past them. Search forward
-   in the direction of travel, then back; stay put if every row is info. */
+/* Info rows and disabled rows (Date and Time while automatic time is on)
+   are not selectable. Search forward, then back. */
+static int row_unselectable(const Item *item)
+{
+    return !item || item->kind == KIND_INFO || item->disabled;
+}
+
 static int skip_info(const App *app, int from, int step)
 {
     int i;
+    if (step == 0)
+        step = 1;
     for (i = from; i >= 0 && i < app->item_count; i += step)
-        if (app->items[i].kind != KIND_INFO)
+        if (!row_unselectable(&app->items[i]))
             return i;
     for (i = from - step; i >= 0 && i < app->item_count; i -= step)
-        if (app->items[i].kind != KIND_INFO)
+        if (!row_unselectable(&app->items[i]))
             return i;
     return from;
 }
 
-/* A row only draws as focused when it is selected and not an info row. */
+/* A row only draws as focused when it is selected and can be chosen. */
 static int row_focused(const App *app, int index)
 {
     return index == app->selected && index >= 0 && index < app->item_count &&
-           app->items[index].kind != KIND_INFO;
+           !row_unselectable(&app->items[index]);
 }
 
 static void reset_selection(App *app)
@@ -579,6 +603,17 @@ static void trim_text(char *text);
 static void rocknix_set(const char *key, const char *value);
 static int rocknix_get(const char *key, char *dst, size_t dst_len);
 static void refresh_adjust_badges(App *app);
+static void refresh_sync_text(App *app);
+static void refresh_clock_rows(App *app);
+static int wifi_row_forgettable(const App *app);
+static const char *list_hints(const App *app);
+static void draw_page_counter(App *app, const char *page_text, int y, SDL_Color color);
+static void open_clock(App *app);
+static void open_timezones(App *app);
+static void list_page(App *app, int direction);
+static void page_action(App *app, int direction);
+static void move_selection(App *app, int delta);
+static void select_label(App *app, const char *label);
 static int find_file_ci(const char *dir, const char *name, char *dst, size_t dst_len);
 static void close_menu_audio(App *app);
 static void open_menu_audio(App *app);
@@ -934,6 +969,7 @@ static void open_settings(App *app)
     add_item(app, KIND_WIFI, "Wi-Fi", -1, "wifi");
     add_item(app, KIND_MENUSOUND, "Menu Sound", -1, "menusound");
     add_item(app, KIND_SLEEP, "Sleep Timer", -1, "sleep");
+    add_item(app, KIND_CLOCK, "Clock", -1, "clock");
     add_item(app, KIND_THEMES, "Themes", -1, "themes");
     add_item(app, KIND_BLUETOOTH, "Bluetooth", -1, "bluetooth");
     add_item(app, KIND_SERVICES, "Services", -1, "services");
@@ -1226,6 +1262,44 @@ static void refresh_adjust_badges(App *app)
         format_adjust_badge(app, &app->items[i]);
 }
 
+/* system.autotime defaults on. system.clock24 defaults off (12-hour).
+   system.timezone keeps the image default, America/New_York, until the
+   user picks another. Reads stay local. NTP is reapplied in the background. */
+static void load_clock_prefs(App *app)
+{
+    char buf[80];
+    const char *env_tz;
+    if (!app)
+        return;
+    app->auto_time = 1;
+    app->clock_24 = 0;
+    app->clock_edit = 0;
+    str_copy(app->timezone, sizeof(app->timezone), "America/New_York");
+    env_tz = getenv("TZ");
+    if (env_tz && env_tz[0])
+        str_copy(app->timezone, sizeof(app->timezone), env_tz);
+    if (app->dump_mode)
+        return;
+    buf[0] = '\0';
+    if (rocknix_get("system.autotime", buf, sizeof(buf)) == 0 && buf[0]) {
+        if (strcmp(buf, "0") == 0 || strcmp(buf, "false") == 0 || strcmp(buf, "off") == 0)
+            app->auto_time = 0;
+    }
+    buf[0] = '\0';
+    if (rocknix_get("system.clock24", buf, sizeof(buf)) == 0 && buf[0]) {
+        if (strcmp(buf, "1") == 0 || strcmp(buf, "true") == 0 || strcmp(buf, "on") == 0)
+            app->clock_24 = 1;
+        else
+            app->clock_24 = 0;
+    }
+    buf[0] = '\0';
+    if (rocknix_get("system.timezone", buf, sizeof(buf)) == 0 && buf[0])
+        str_copy(app->timezone, sizeof(app->timezone), buf);
+    setenv("TZ", app->timezone, 1);
+    tzset();
+    clock_apply_ntp(app->auto_time);
+}
+
 static void load_prefs(App *app)
 {
     char buf[64];
@@ -1234,6 +1308,7 @@ static void load_prefs(App *app)
     app->brightness_step = 8;
     app->menu_volume = 10;
     app->sleep_minutes = 5;
+    load_clock_prefs(app);
     if (!app || app->dump_mode)
         return;
     buf[0] = '\0';
@@ -2002,7 +2077,9 @@ static void draw_battery_widget(App *app)
 
     if (!font)
         return;
-    if (local && strftime(clock, sizeof(clock), "%I:%M %p", local) > 0 && clock[0] == '0')
+    if (local && app->clock_24)
+        strftime(clock, sizeof(clock), "%H:%M", local);
+    else if (local && strftime(clock, sizeof(clock), "%I:%M %p", local) > 0 && clock[0] == '0')
         memmove(clock, clock + 1, strlen(clock));
     if (battery >= 0 && app->theme.battery_visible)
         snprintf(text, sizeof(text), "%s  %d%%", clock, battery);
@@ -2295,7 +2372,8 @@ static void fit_inside(int src_w, int src_h, int box_x, int box_y, int box_w, in
 
 static int adjuster_kind(ItemKind kind)
 {
-    return kind == KIND_BRIGHTNESS || kind == KIND_MENUSOUND || kind == KIND_SLEEP;
+    return kind == KIND_BRIGHTNESS || kind == KIND_MENUSOUND || kind == KIND_SLEEP ||
+           kind == KIND_CLOCK_TOGGLE;
 }
 
 static SDL_Color badge_ink_for(const App *app, const Item *item, SDL_Color surface)
@@ -2354,6 +2432,79 @@ static void draw_chevron(SDL_Renderer *renderer, int x, int mid_y, int dir, SDL_
     fill_poly(renderer, px, py, 3, minx, miny, maxx, maxy);
 }
 
+/* Box one field of a value such as "2:35 PM" or "Nov 17, 2026".
+   field is 1-based. The box is the glyph ink plus 3 px, and it stops 1 px
+   short of a neighboring ':' or ',' so those stay visible on the row. */
+static void draw_edit_fields(App *app, TTF_Font *font, const char *value, int field, int x, int text_y, SDL_Rect row, SDL_Color ink)
+{
+    char prefix[96];
+    int len;
+    int i = 0;
+    int n = 0;
+    SDL_Color page = color_of(app->theme.background, 0x2B, 0x2A, 0x28);
+    SDL_Color ivory = color_of(app->theme.list_color, 0xF4, 0xEB, 0xDD);
+    if (!font || !value)
+        return;
+    len = (int)strlen(value);
+    while (i < len) {
+        int start = i;
+        int alnum = isalnum((unsigned char)value[i]) != 0;
+        while (i < len && (isalnum((unsigned char)value[i]) != 0) == alnum)
+            i++;
+        if (!alnum)
+            continue;
+        n++;
+        if (n == field) {
+            int x0 = 0;
+            int x1 = 0;
+            int h = 0;
+            int minx = 0;
+            int maxx = 0;
+            int miny = 0;
+            int maxy = 0;
+            int adv = 0;
+            int ink_l;
+            int ink_r;
+            int lim_l = -10000;
+            int lim_r = 10000;
+            char piece[32];
+            SDL_Rect box;
+            memcpy(prefix, value, (size_t)start);
+            prefix[start] = '\0';
+            if (start > 0)
+                TTF_SizeUTF8(font, prefix, &x0, &h);
+            memcpy(prefix, value, (size_t)i);
+            prefix[i] = '\0';
+            TTF_SizeUTF8(font, prefix, &x1, &h);
+            ink_l = x0;
+            ink_r = x1;
+            if (TTF_GlyphMetrics(font, (Uint16)(unsigned char)value[start], &minx, &maxx, &miny, &maxy, &adv) == 0)
+                ink_l = x0 + minx;
+            if (TTF_GlyphMetrics(font, (Uint16)(unsigned char)value[i - 1], &minx, &maxx, &miny, &maxy, &adv) == 0)
+                ink_r = x1 - adv + maxx;
+            if (start > 0 && value[start - 1] != ' ' &&
+                TTF_GlyphMetrics(font, (Uint16)(unsigned char)value[start - 1], &minx, &maxx, &miny, &maxy, &adv) == 0)
+                lim_l = x0 - adv + maxx + 1;
+            if (i < len && value[i] != ' ' &&
+                TTF_GlyphMetrics(font, (Uint16)(unsigned char)value[i], &minx, &maxx, &miny, &maxy, &adv) == 0)
+                lim_r = x1 + minx - 1;
+            box.x = ink_l - 3 < lim_l ? lim_l : ink_l - 3;
+            box.w = (ink_r + 3 > lim_r ? lim_r : ink_r + 3) - box.x;
+            box.x += x;
+            box.y = row.y + 6;
+            box.h = row.h - 12;
+            if (box.h < 8)
+                box.h = 8;
+            SDL_SetRenderDrawColor(app->renderer, page.r, page.g, page.b, 255);
+            SDL_RenderFillRect(app->renderer, &box);
+            draw_text(app, font, value, x, text_y, ink, 400);
+            memcpy(piece, value + start, (size_t)(i - start));
+            piece[i - start] = '\0';
+            draw_text(app, font, piece, x + x0, text_y, ivory, 200);
+        }
+    }
+}
+
 /* Recents, Favorites, Settings, and console lists share MainUI's text list:
    centered title, battery widget, list-row under the selection, preview frame
    behind the cover, and the hint-font footer. */
@@ -2388,14 +2539,18 @@ static void draw_onion_text_list(App *app)
         int text_x = 28;
         int text_h = 0;
         int text_w = 0;
+        SDL_Color hint = color_of(app->theme.hint_color, 0xD8, 0xBC, 0x7E);
         SDL_Color ink = index == app->selected ? selected_ink(app) : text;
         int row_y;
         int label_w;
+        int edit_field = (app->clock_edit && index == app->selected) ? app->clock_field + 1 : 0;
         if (index >= app->item_count || index < 0)
             break;
         item = &app->items[index];
         row_y = ONION_LIST_TOP + i * ONION_LIST_ROW;
-        if (index == app->selected)
+        if (item->disabled)
+            ink = hint;
+        if (index == app->selected && !item->disabled)
             blit_asset(app, app->theme.asset_list_row, 0, row_y, NULL, NULL);
         icon_path_for_item(app, item, index == app->selected, icon, sizeof(icon));
         texture = cached_texture(app, icon);
@@ -2419,19 +2574,30 @@ static void draw_onion_text_list(App *app)
         if (item->badge[0]) {
             int badge_w = 0;
             int badge_h = 0;
-            int pad = adjuster_kind(item->kind) ? 16 : 0;
+            int pad = (adjuster_kind(item->kind) && !item->disabled) ? 16 : 0;
             TTF_Font *badge_font = app->font ? app->font : app->font_small;
             SDL_Color badge_ink = index == app->selected ? ink : badge_ink_for(app, item, row_surface(app, 0));
+            if (item->disabled)
+                badge_ink = hint;
             if (badge_font && TTF_SizeUTF8(badge_font, item->badge, &badge_w, &badge_h) == 0) {
                 int badge_x = text_x + label_w - badge_w - pad;
                 int mid_y = row_y + ONION_LIST_ROW / 2;
+                int text_y = row_y + (ONION_LIST_ROW - badge_h) / 2;
+                SDL_Rect row_box;
                 if (badge_x < text_x + 40)
                     badge_x = text_x + 40;
                 if (pad) {
                     draw_chevron(app->renderer, badge_x - 14, mid_y, -1, badge_ink);
                     draw_chevron(app->renderer, badge_x + badge_w + 4, mid_y, 1, badge_ink);
                 }
-                draw_text(app, badge_font, item->badge, badge_x, row_y + (ONION_LIST_ROW - badge_h) / 2, badge_ink, badge_w + 4);
+                row_box.x = 0;
+                row_box.y = row_y;
+                row_box.w = SCREEN_W;
+                row_box.h = ONION_LIST_ROW;
+                if (edit_field > 0)
+                    draw_edit_fields(app, badge_font, item->badge, edit_field, badge_x, text_y, row_box, badge_ink);
+                else
+                    draw_text(app, badge_font, item->badge, badge_x, text_y, badge_ink, badge_w + 4);
                 if (badge_x - pad - text_x - 12 < label_w)
                     label_w = badge_x - pad - text_x - 12;
             }
@@ -2481,14 +2647,57 @@ static void draw_onion_text_list(App *app)
         snprintf(page_text, sizeof(page_text), "%d/%d", app->selected + 1, app->item_count);
     else
         snprintf(page_text, sizeof(page_text), "0/0");
-    draw_onion_footer(app, page_text);
+    if (app->view == VIEW_CLOCK || app->view == VIEW_TZ) {
+        SDL_Color hint = color_of(app->theme.hint_color, 220, 224, 230);
+        if (!app->theme.hide_hints)
+            /* 520 leaves the right-aligned counter clear. 460 clips the zone footer. */
+            draw_text(app, app->font_small, list_hints(app), 16, SCREEN_H - 26, hint, 520);
+        draw_page_counter(app, page_text, SCREEN_H - 26, color_of(app->theme.page_color, 255, 255, 255));
+    } else {
+        draw_onion_footer(app, page_text);
+    }
 }
 
 /* Text-only submenus get thin dividers; the main Settings list keeps its icons. */
 static int list_dividers(const App *app)
 {
     return app->view == VIEW_WIFI || app->view == VIEW_THEMES ||
-           app->view == VIEW_BLUETOOTH || app->view == VIEW_SERVICES || app->view == VIEW_NETINFO;
+           app->view == VIEW_BLUETOOTH || app->view == VIEW_SERVICES || app->view == VIEW_NETINFO ||
+           app->view == VIEW_CLOCK || app->view == VIEW_TZ;
+}
+
+static const char *list_hints(const App *app)
+{
+    if (app->view == VIEW_CLOCK && app->clock_edit == CLOCK_EDIT_TIME)
+        return "A Select  |  B Back  |  Left/Right HH:MM  |  Up/Down Change";
+    if (app->view == VIEW_CLOCK && app->clock_edit == CLOCK_EDIT_DATE)
+        return "A Select  |  B Back  |  Left/Right MM-DD-YYYY  |  Up/Down Change";
+    if (app->view == VIEW_TZ)
+        return "A Select  |  B Back  |  Left/Right Page Up/Down  |  Up/Down +1/-1";
+    if (app->view == VIEW_HOME)
+        return "A Select";
+    if (app->view == VIEW_GAMES || app->view == VIEW_RECENTS || app->view == VIEW_FAVORITES)
+        return "A Select  |  B Back  |  Y Favorite";
+    if (app->view == VIEW_NETINFO)
+        return "B Back";
+    if (app->view == VIEW_WIFI && wifi_row_forgettable(app))
+        return "A Select  |  B Back  |  Y Forget";
+    /* Settings, the clock screen, and the other submenus share this.
+       Value rows (brightness, volume, sleep, automatic time, 24-hour)
+       still change with Left/Right; the footer stays the select/back line. */
+    return "A Select  |  B Back";
+}
+
+static void draw_page_counter(App *app, const char *page_text, int y, SDL_Color color)
+{
+    int text_w = 0;
+    int text_h = 0;
+    if (!page_text || !page_text[0] || !app->font_small)
+        return;
+    if (TTF_SizeUTF8(app->font_small, page_text, &text_w, &text_h) != 0)
+        return;
+    /* A fixed 56 px slot clips "131/408". Measure and pin the right edge. */
+    draw_text(app, app->font_small, page_text, SCREEN_W - text_w - 16, y, color, text_w + 4);
 }
 
 /* True when the highlighted Wi-Fi row is a saved or connected network. */
@@ -2505,6 +2714,8 @@ static int wifi_row_forgettable(const App *app)
 static void draw_list(App *app)
 {
     int page;
+    if (app->view == VIEW_CLOCK)
+        refresh_clock_rows(app);
     if (app->view == VIEW_HOME && theme_has_onion_home(app)) {
         draw_onion_home(app);
         return;
@@ -2675,20 +2886,26 @@ static void draw_list(App *app)
             }
             {
                 int label_w = row.x + row.w - text_x - 8;
-                /* Image rows keep the previous white-on-skin rule. A solid fill uses the contrasting ink. */
+                int edit_field = (app->clock_edit && index == app->selected) ? app->clock_field + 1 : 0;
+                /* Image rows keep the previous white-on-skin rule. A solid fill uses the contrasting ink.
+                   Disabled Date and Time rows stay champagne gold and draw no arrows. */
                 SDL_Color ink = text;
                 SDL_Color badge_surface = row_surface(app, solid);
-                if (row_focused(app, index) && solid)
+                if (item->disabled)
+                    ink = hint;
+                else if (row_focused(app, index) && solid)
                     ink = selected_ink(app);
                 else if (row_focused(app, index) && !theme_asset(&app->theme, "bg-game-item-f.png", row_bg, sizeof(row_bg)))
                     ink = sdl_rgb(255, 255, 255);
                 if (item->badge[0]) {
                     int badge_w = 0;
                     int badge_h = 0;
-                    int pad = adjuster_kind(item->kind) ? 16 : 0;
+                    int pad = (adjuster_kind(item->kind) && !item->disabled) ? 16 : 0;
                     TTF_Font *badge_font = app->font ? app->font : app->font_small;
                     SDL_Color badge_ink = badge_ink_for(app, item, badge_surface);
-                    if (row_focused(app, index))
+                    if (item->disabled)
+                        badge_ink = hint;
+                    else if (row_focused(app, index))
                         badge_ink = ink;
                     if (badge_font && TTF_SizeUTF8(badge_font, item->badge, &badge_w, &badge_h) == 0) {
                         int badge_x = row.x + row.w - badge_w - 10 - pad;
@@ -2697,7 +2914,10 @@ static void draw_list(App *app)
                             draw_chevron(app->renderer, badge_x - 14, mid_y, -1, badge_ink);
                             draw_chevron(app->renderer, badge_x + badge_w + 4, mid_y, 1, badge_ink);
                         }
-                        draw_text(app, badge_font, item->badge, badge_x, row.y + 12, badge_ink, badge_w + 4);
+                        if (edit_field > 0)
+                            draw_edit_fields(app, badge_font, item->badge, edit_field, badge_x, row.y + 12, row, badge_ink);
+                        else
+                            draw_text(app, badge_font, item->badge, badge_x, row.y + 12, badge_ink, badge_w + 4);
                         if (badge_x - pad - text_x - 12 < label_w)
                             label_w = badge_x - pad - text_x - 12;
                     }
@@ -2728,27 +2948,12 @@ static void draw_list(App *app)
     }
 
     if (!app->theme.hide_hints)
-    {
-        const char *hints = "A Select  |  B Back";
-        if (app->view == VIEW_HOME)
-            hints = "A Select";
-        else if (app->view == VIEW_GAMES || app->view == VIEW_RECENTS || app->view == VIEW_FAVORITES)
-            hints = "A Select  |  B Back  |  Y Favorite";
-        else if (app->view == VIEW_THEMES)
-            hints = "A Select  |  B Back";
-        else if (app->view == VIEW_SERVICES)
-            hints = "A Select  |  B Back";
-        else if (app->view == VIEW_WIFI)
-            hints = wifi_row_forgettable(app) ? "A Select  |  B Back  |  Y Forget" : "A Select  |  B Back";
-        else if (app->view == VIEW_NETINFO)
-            hints = "B Back";
-        draw_text(app, app->font_small, hints, 16, SCREEN_H - 26, hint, 460);
-    }
+        draw_text(app, app->font_small, list_hints(app), 16, SCREEN_H - 26, hint, 520);
     if (app->item_count > 0)
         snprintf(page_text, sizeof(page_text), "%d/%d", app->selected + 1, app->item_count);
     else
         snprintf(page_text, sizeof(page_text), "0/0");
-    draw_text(app, app->font_small, page_text, SCREEN_W - 72, SCREEN_H - 26, page_color, 56);
+    draw_page_counter(app, page_text, SCREEN_H - 26, page_color);
 }
 
 static const GameList *active_saved_list(const App *app)
@@ -4070,6 +4275,201 @@ static void activate_service(App *app, const Item *item)
     }
 }
 
+static void refresh_sync_text(App *app)
+{
+    if (!app)
+        return;
+    clock_sync_text(app->auto_time, app->clock_24, app->sync_text, sizeof(app->sync_text));
+    app->sync_ms = SDL_GetTicks();
+}
+
+static void refresh_clock_rows(App *app)
+{
+    time_t now;
+    struct tm wall;
+    int i;
+    if (!app || app->view != VIEW_CLOCK)
+        return;
+    now = time(NULL);
+    localtime_r(&now, &wall);
+    if (!app->sync_text[0])
+        refresh_sync_text(app);
+    for (i = 0; i < app->item_count; i++) {
+        Item *item = &app->items[i];
+        if (strcmp(item->label, "Automatic Time") == 0)
+            str_copy(item->badge, sizeof(item->badge), app->auto_time ? "On" : "Off");
+        else if (strcmp(item->label, "Time Zone") == 0)
+            str_copy(item->badge, sizeof(item->badge), app->timezone);
+        else if (strcmp(item->label, "Date") == 0) {
+            struct tm shown = app->clock_edit == CLOCK_EDIT_DATE ? app->clock_draft : wall;
+            clock_format_date(&shown, item->badge, sizeof(item->badge));
+            item->disabled = app->auto_time ? 1 : 0;
+        } else if (strcmp(item->label, "Time") == 0) {
+            struct tm shown = app->clock_edit == CLOCK_EDIT_TIME ? app->clock_draft : wall;
+            clock_format_time(&shown, app->clock_24, item->badge, sizeof(item->badge));
+            item->disabled = app->auto_time ? 1 : 0;
+        } else if (strcmp(item->label, "24-Hour Clock") == 0)
+            str_copy(item->badge, sizeof(item->badge), app->clock_24 ? "On" : "Off");
+        else if (strcmp(item->label, "Last Synced") == 0)
+            str_copy(item->badge, sizeof(item->badge), app->sync_text);
+    }
+}
+
+static void select_label(App *app, const char *label)
+{
+    int i;
+    if (!app || !label)
+        return;
+    for (i = 0; i < app->item_count; i++) {
+        if (strcmp(app->items[i].label, label) == 0) {
+            app->selected = i;
+            ensure_visible(app);
+            return;
+        }
+    }
+}
+
+static void open_clock(App *app)
+{
+    app->view = VIEW_CLOCK;
+    app->back_view = VIEW_SETTINGS;
+    app->clock_edit = 0;
+    app->item_count = 0;
+    app->open_system = NULL;
+    app->open_dir[0] = '\0';
+    str_copy(app->title, sizeof(app->title), "Clock");
+    add_item(app, KIND_CLOCK_TOGGLE, "Automatic Time", -1, NULL);
+    add_item(app, KIND_TZ, "Time Zone", -1, NULL);
+    add_item(app, KIND_CLOCK_VALUE, "Date", -1, NULL);
+    add_item(app, KIND_CLOCK_VALUE, "Time", -1, NULL);
+    add_item(app, KIND_CLOCK_TOGGLE, "24-Hour Clock", -1, NULL);
+    add_item(app, KIND_INFO, "Last Synced", -1, NULL);
+    refresh_sync_text(app);
+    refresh_clock_rows(app);
+    reset_selection(app);
+}
+
+static TzEntry *tz_cache;
+static int tz_cache_count;
+static int tz_cache_ready;
+
+static void tz_ensure(void)
+{
+    if (tz_cache_ready)
+        return;
+    tz_cache = calloc(640, sizeof(TzEntry));
+    if (!tz_cache) {
+        tz_cache_count = 0;
+        tz_cache_ready = 1;
+        return;
+    }
+    tz_cache_count = tz_load(tz_cache, 640, time(NULL));
+    tz_cache_ready = 1;
+}
+
+static void open_timezones(App *app)
+{
+    int i;
+    int current = 0;
+    int page;
+    app->view = VIEW_TZ;
+    app->back_view = VIEW_CLOCK;
+    app->clock_edit = 0;
+    app->item_count = 0;
+    app->open_system = NULL;
+    str_copy(app->title, sizeof(app->title), "Time Zone");
+    tz_ensure();
+    for (i = 0; i < tz_cache_count && app->item_count < UI_MAX_ITEMS; i++) {
+        int is_current = strcmp(tz_cache[i].id, app->timezone) == 0;
+        Item *item;
+        add_item(app, KIND_TZ, tz_cache[i].label, -1, NULL);
+        item = &app->items[app->item_count - 1];
+        str_copy(item->image, sizeof(item->image), tz_cache[i].id);
+        if (is_current) {
+            str_copy(item->badge, sizeof(item->badge), "Current");
+            current = app->item_count - 1;
+        } else {
+            tz_format_offset(tz_cache[i].offset_min, item->badge, sizeof(item->badge));
+        }
+    }
+    if (app->item_count == 0)
+        add_item(app, KIND_INFO, "No time zones found.", -1, NULL);
+    /* Open with the current zone on the fourth row when the list is long enough. */
+    app->selected = current;
+    page = page_size(app);
+    if (page < 1)
+        page = 1;
+    app->scroll = current - 3;
+    if (app->scroll < 0)
+        app->scroll = 0;
+    if (app->item_count > page && app->scroll > app->item_count - page)
+        app->scroll = app->item_count - page;
+    if (app->selected < app->scroll || app->selected >= app->scroll + page)
+        ensure_visible(app);
+}
+
+static void apply_timezone(App *app, const char *id)
+{
+    if (!app || !id || !id[0])
+        return;
+    str_copy(app->timezone, sizeof(app->timezone), id);
+    if (app->dump_mode) {
+        setenv("TZ", id, 1);
+        tzset();
+        return;
+    }
+    rocknix_set("system.timezone", id);
+    clock_apply_zone(id);
+}
+
+static void clock_shift_field(App *app, int direction)
+{
+    int count;
+    if (!app || direction == 0)
+        return;
+    count = clock_field_count(app->clock_edit, app->clock_24);
+    app->clock_field += direction > 0 ? 1 : -1;
+    if (app->clock_field < 0)
+        app->clock_field = 0;
+    if (app->clock_field >= count)
+        app->clock_field = count - 1;
+}
+
+static int item_skippable_cb(int index, void *user)
+{
+    const App *app = user;
+    if (!app || index < 0 || index >= app->item_count)
+        return 1;
+    return row_unselectable(&app->items[index]);
+}
+
+/* D-pad Left/Right on a text list. Home and the system grid do not use
+   this: home is four fixed slots, and the system grid moves one column.
+   Shoulder paging on that grid already snaps a full page in ensure_visible,
+   so it stays on move_selection.
+   Brightness, menu volume, sleep, automatic time, and the 24-hour switch
+   keep Left/Right as a value change and never call this. The left stick
+   still steps one row, so a nudge does not jump a page. */
+static void list_page(App *app, int direction)
+{
+    if (!app || direction == 0)
+        return;
+    if (app->view == VIEW_HOME || layout_grid(app))
+        return;
+    list_page_move(&app->selected, &app->scroll, app->item_count, page_size(app),
+                   direction > 0 ? 1 : -1, item_skippable_cb, app);
+}
+
+static void page_action(App *app, int direction)
+{
+    if (!app || direction == 0 || app->clock_edit)
+        return;
+    if (app->view == VIEW_HOME || layout_grid(app))
+        move_selection(app, direction > 0 ? page_size(app) : -page_size(app));
+    else
+        list_page(app, direction);
+}
+
 static void activate(App *app)
 {
     const Item *item;
@@ -4077,11 +4477,38 @@ static void activate(App *app)
         keypad_press(app);
         return;
     }
+    if (app->clock_edit) {
+        if (!app->dump_mode)
+            clock_commit_time(&app->clock_draft);
+        app->clock_edit = 0;
+        return;
+    }
     if (app->item_count <= 0)
         return;
     item = &app->items[app->selected];
-    if (item->kind == KIND_INFO)
+    if (item->kind == KIND_INFO || item->disabled)
         return;
+    if (item->kind == KIND_CLOCK && app->view == VIEW_SETTINGS) {
+        open_clock(app);
+        return;
+    }
+    if (app->view == VIEW_CLOCK && item->kind == KIND_TZ) {
+        open_timezones(app);
+        return;
+    }
+    if (app->view == VIEW_TZ && item->kind == KIND_TZ) {
+        apply_timezone(app, item->image);
+        open_clock(app);
+        select_label(app, "Time Zone");
+        return;
+    }
+    if (app->view == VIEW_CLOCK && item->kind == KIND_CLOCK_VALUE) {
+        time_t now = time(NULL);
+        localtime_r(&now, &app->clock_draft);
+        app->clock_field = 0;
+        app->clock_edit = strcmp(item->label, "Date") == 0 ? CLOCK_EDIT_DATE : CLOCK_EDIT_TIME;
+        return;
+    }
     if (item->kind == KIND_WIFI) {
         open_wifi(app);
         return;
@@ -4166,8 +4593,22 @@ static void activate(App *app)
 
 static void go_back(App *app)
 {
+    if (app->clock_edit) {
+        app->clock_edit = 0;
+        return;
+    }
     if (app->view == VIEW_HOME)
         return;
+    if (app->view == VIEW_TZ) {
+        open_clock(app);
+        select_label(app, "Time Zone");
+        return;
+    }
+    if (app->view == VIEW_CLOCK) {
+        open_settings(app);
+        select_kind(app, KIND_CLOCK);
+        return;
+    }
     if (app->view == VIEW_KEYPAD) {
         open_wifi(app);
         return;
@@ -4551,9 +4992,15 @@ static void load_theme_bgm(App *app)
 
 static int row_is_adjuster(const App *app)
 {
-    if (!app || app->view != VIEW_SETTINGS || app->selected < 0 || app->selected >= app->item_count)
+    const Item *item;
+    if (!app || app->clock_edit || app->selected < 0 || app->selected >= app->item_count)
         return 0;
-    return adjuster_kind(app->items[app->selected].kind);
+    if (app->view != VIEW_SETTINGS && app->view != VIEW_CLOCK)
+        return 0;
+    item = &app->items[app->selected];
+    if (item->disabled || item->kind == KIND_INFO)
+        return 0;
+    return adjuster_kind(item->kind);
 }
 
 static void nudge_adjust(App *app, int sign)
@@ -4625,6 +5072,31 @@ static void nudge_adjust(App *app, int sign)
                 rocknix_set("system.sleep.minutes", buf);
             }
         }
+    } else if (item->kind == KIND_CLOCK_TOGGLE) {
+        /* Left sets the switch off, right sets it on. Either side is a no-op
+           when the switch is already there, same as the sleep row's ends. */
+        int next = sign > 0 ? 1 : 0;
+        if (strcmp(item->label, "Automatic Time") == 0) {
+            if (next == app->auto_time)
+                return;
+            app->auto_time = next;
+            if (!app->dump_mode) {
+                rocknix_set("system.autotime", next ? "1" : "0");
+                clock_apply_ntp(next);
+            }
+            refresh_sync_text(app);
+            refresh_clock_rows(app);
+            app->selected = skip_info(app, app->selected, 1);
+        } else {
+            if (next == app->clock_24)
+                return;
+            app->clock_24 = next;
+            if (!app->dump_mode)
+                rocknix_set("system.clock24", next ? "1" : "0");
+            refresh_sync_text(app);
+            refresh_clock_rows(app);
+        }
+        return;
     } else {
         return;
     }
@@ -4650,10 +5122,16 @@ static void move_selection(App *app, int delta)
 
 static void side_action(App *app, int sign)
 {
+    if (app->clock_edit) {
+        clock_shift_field(app, sign);
+        return;
+    }
     if (row_is_adjuster(app))
         nudge_adjust(app, sign);
-    else
+    else if (app->view == VIEW_HOME || layout_grid(app))
         move_selection(app, step_col(app, sign));
+    else
+        list_page(app, sign);
 }
 
 static int sdl_start(App *app)
@@ -4740,6 +5218,7 @@ int ui_run(void)
     int repeat_delta = 0;
     int repeat_keypad = 0;
     int repeat_adjust = 0;
+    int repeat_clock = 0;
 
     if (app_init(&app, 0) != 0)
         return 1;
@@ -4776,7 +5255,10 @@ int ui_run(void)
                         keypad_press(&app);
                     else if (key == SDLK_BACKSPACE || key == SDLK_b)
                         go_back(&app);
-                } else if (key == SDLK_UP)
+                } else if (app.clock_edit && (key == SDLK_UP || key == SDLK_DOWN))
+                    clock_nudge_field(&app.clock_draft, app.clock_edit, app.clock_field,
+                                      key == SDLK_UP ? 1 : -1, app.clock_24);
+                else if (key == SDLK_UP)
                     move_selection(&app, step_row(&app, -1));
                 else if (key == SDLK_DOWN)
                     move_selection(&app, step_row(&app, 1));
@@ -4785,9 +5267,9 @@ int ui_run(void)
                 else if (key == SDLK_RIGHT)
                     side_action(&app, 1);
                 else if (key == SDLK_PAGEUP)
-                    move_selection(&app, -page_size(&app));
+                    page_action(&app, -1);
                 else if (key == SDLK_PAGEDOWN)
-                    move_selection(&app, page_size(&app));
+                    page_action(&app, 1);
                 else if (key == SDLK_RETURN || key == SDLK_a)
                     activate(&app);
                 else if (key == SDLK_BACKSPACE || key == SDLK_b)
@@ -4810,7 +5292,11 @@ int ui_run(void)
                         keypad_press(&app);
                     else if (button == SDL_CONTROLLER_BUTTON_B)
                         go_back(&app);
-                } else if (button == SDL_CONTROLLER_BUTTON_DPAD_UP)
+                } else if (app.clock_edit && (button == SDL_CONTROLLER_BUTTON_DPAD_UP ||
+                                             button == SDL_CONTROLLER_BUTTON_DPAD_DOWN))
+                    clock_nudge_field(&app.clock_draft, app.clock_edit, app.clock_field,
+                                      button == SDL_CONTROLLER_BUTTON_DPAD_UP ? 1 : -1, app.clock_24);
+                else if (button == SDL_CONTROLLER_BUTTON_DPAD_UP)
                     move_selection(&app, step_row(&app, -1));
                 else if (button == SDL_CONTROLLER_BUTTON_DPAD_DOWN)
                     move_selection(&app, step_row(&app, 1));
@@ -4826,9 +5312,9 @@ int ui_run(void)
                 else if (button == SDL_CONTROLLER_BUTTON_Y)
                     on_y(&app);
                 else if (button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER)
-                    move_selection(&app, -page_size(&app));
+                    page_action(&app, -1);
                 else if (button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER)
-                    move_selection(&app, page_size(&app));
+                    page_action(&app, 1);
             } else if (event.type == SDL_CONTROLLERAXISMOTION &&
                        (event.caxis.axis == SDL_CONTROLLER_AXIS_LEFTY || event.caxis.axis == SDL_CONTROLLER_AXIS_LEFTX)) {
                 int vertical = event.caxis.axis == SDL_CONTROLLER_AXIS_LEFTY;
@@ -4842,16 +5328,30 @@ int ui_run(void)
                         keypad_move(&app, vertical ? 0 : (delta > 0 ? 1 : -1), vertical ? (delta > 0 ? 1 : -1) : 0);
                         repeat_keypad = vertical ? 1 : 2;
                         repeat_adjust = 0;
+                        repeat_clock = 0;
+                        repeat_delta = delta > 0 ? 1 : -1;
+                    } else if (app.clock_edit) {
+                        if (vertical)
+                            clock_nudge_field(&app.clock_draft, app.clock_edit, app.clock_field,
+                                              delta > 0 ? -1 : 1, app.clock_24);
+                        else
+                            clock_shift_field(&app, delta > 0 ? 1 : -1);
+                        repeat_keypad = 0;
+                        repeat_adjust = 0;
+                        repeat_clock = vertical ? 1 : 2;
                         repeat_delta = delta > 0 ? 1 : -1;
                     } else if (!vertical && row_is_adjuster(&app)) {
                         nudge_adjust(&app, delta > 0 ? 1 : -1);
                         repeat_keypad = 0;
                         repeat_adjust = 1;
+                        repeat_clock = 0;
                         repeat_delta = delta > 0 ? 1 : -1;
                     } else {
+                        /* Horizontal stick steps one row. Paging is the D-pad. */
                         move_selection(&app, delta);
                         repeat_keypad = 0;
                         repeat_adjust = 0;
+                        repeat_clock = 0;
                         repeat_delta = delta;
                     }
                     next_repeat = SDL_GetTicks() + 180;
@@ -4859,20 +5359,28 @@ int ui_run(void)
                 if (!delta) {
                     repeat_delta = 0;
                     repeat_adjust = 0;
+                    repeat_clock = 0;
                 }
             }
         }
         if (repeat_delta && SDL_GetTicks() > next_repeat) {
-            if (repeat_adjust)
+            if (repeat_clock == 1 && app.clock_edit)
+                clock_nudge_field(&app.clock_draft, app.clock_edit, app.clock_field,
+                                  repeat_delta > 0 ? -1 : 1, app.clock_24);
+            else if (repeat_clock == 2 && app.clock_edit)
+                clock_shift_field(&app, repeat_delta);
+            else if (repeat_adjust)
                 nudge_adjust(&app, repeat_delta);
             else if (app.view == VIEW_KEYPAD && repeat_keypad)
                 keypad_move(&app, repeat_keypad == 2 ? repeat_delta : 0, repeat_keypad == 1 ? repeat_delta : 0);
-            else if (app.view != VIEW_KEYPAD)
+            else if (app.view != VIEW_KEYPAD && !repeat_clock)
                 move_selection(&app, repeat_delta);
             next_repeat = SDL_GetTicks() + 70;
         }
-        if (SDL_TICKS_PASSED(SDL_GetTicks(), app.wifi_link_ms + 60000))
+        if (SDL_TICKS_PASSED(SDL_GetTicks(), app.wifi_link_ms + 60000)) {
             refresh_wifi_link(&app);
+            refresh_sync_text(&app);
+        }
         draw_list(&app);
         SDL_RenderPresent(app.renderer);
         SDL_Delay(16);
@@ -5013,7 +5521,7 @@ static void system_bracket_point(int slot, int *x, int *y)
     *y = art_y - 2;
 }
 
-static int frame_shows_text(const SDL_Surface *frame, TTF_Font *font, const char *text, SDL_Color color)
+static int frame_shows_text_span(const SDL_Surface *frame, TTF_Font *font, const char *text, SDL_Color color, int x_max)
 {
     SDL_Surface *glyph;
     SDL_Surface *rgba;
@@ -5045,7 +5553,9 @@ static int frame_shows_text(const SDL_Surface *frame, TTF_Font *font, const char
         return 0;
     }
     for (y = 400; y + rgba->h <= frame->h; y++) {
-        for (x = 0; x + rgba->w <= 460; x++) {
+        if (x_max > frame->w)
+            x_max = frame->w;
+        for (x = 0; x + rgba->w <= x_max; x++) {
             int hits = 0;
             int need = 0;
             for (gy = 0; gy < rgba->h; gy++) {
@@ -5099,6 +5609,11 @@ static int expect_mark(const SDL_Surface *frame, int slot, int on, SDL_Color mar
     fprintf(stderr, "system slot %d %s: pixel %d,%d is #%02x%02x%02x, wanted #%02x%02x%02x\n",
             slot, on ? "focused" : "idle", x, y, px.r, px.g, px.b, want.r, want.g, want.b);
     return -1;
+}
+
+static int frame_shows_text(const SDL_Surface *frame, TTF_Font *font, const char *text, SDL_Color color)
+{
+    return frame_shows_text_span(frame, font, text, color, 460);
 }
 
 static int expect_phrase(const SDL_Surface *frame, TTF_Font *font, const char *text, SDL_Color color, int present)
@@ -5258,10 +5773,10 @@ int ui_dump_navigation(const char *dir)
         rc = 1;
     } else if (draw_save(&app, dir, "gamelist.ppm", &frame) != 0) {
         rc = 1;
-    } else if (expect_phrase(frame, app.font_small, "A Open", hint, 1) != 0 ||
+    } else if (expect_phrase(frame, app.font_small, "A Select", hint, 1) != 0 ||
                expect_phrase(frame, app.font_small, "B Back", hint, 1) != 0 ||
                expect_phrase(frame, app.font_small, "Y Favorite", hint, 1) != 0 ||
-               expect_phrase(frame, app.font_small, "A Select", hint, 0) != 0) {
+               expect_phrase(frame, app.font_small, "A Open", hint, 0) != 0) {
         rc = 1;
     }
     go_back(&app);
@@ -5273,6 +5788,151 @@ int ui_dump_navigation(const char *dir)
     } else if (expect_mark(frame, 0, 1, mark, page) != 0 ||
                expect_phrase(frame, app.font_small, "A Select", hint, 1) != 0) {
         rc = 1;
+    }
+
+    /* Text lists page with the cursor held on the same row. The system
+       grid above keeps its own column steps and is not part of this. */
+    {
+        int i;
+        int sleep_at = -1;
+        int clock_at = -1;
+        SDL_Color counter = color_of(app.theme.page_color, 0xD8, 0xBC, 0x7E);
+        app.view = VIEW_GAMES;
+        app.clock_edit = 0;
+        app.item_count = 30;
+        for (i = 0; i < 30; i++) {
+            memset(&app.items[i], 0, sizeof(app.items[i]));
+            app.items[i].kind = KIND_GAME;
+            app.items[i].game_index = -1;
+            snprintf(app.items[i].label, sizeof(app.items[i].label), "Row %d", i + 1);
+        }
+        app.selected = 0;
+        app.scroll = 0;
+        list_page(&app, -1);
+        if (app.selected != 0 || app.scroll != 0) {
+            fprintf(stderr, "paging first page up landed on %d scroll %d\n", app.selected, app.scroll);
+            rc = 1;
+        }
+        list_page(&app, 1);
+        if (app.selected != 7 || app.scroll != 7 || app.selected - app.scroll != 0) {
+            fprintf(stderr, "paging first page down landed on %d scroll %d\n", app.selected, app.scroll);
+            rc = 1;
+        }
+        app.selected = 10;
+        app.scroll = 7;
+        list_page(&app, 1);
+        if (app.selected != 17 || app.scroll != 14 || app.selected - app.scroll != 3) {
+            fprintf(stderr, "paging middle did not keep the row (%d scroll %d)\n", app.selected, app.scroll);
+            rc = 1;
+        }
+        list_page(&app, -1);
+        if (app.selected != 10 || app.scroll != 7 || app.selected - app.scroll != 3) {
+            fprintf(stderr, "paging back did not keep the row (%d scroll %d)\n", app.selected, app.scroll);
+            rc = 1;
+        }
+        app.item_count = 20;
+        app.selected = 17;
+        app.scroll = 14;
+        list_page(&app, 1);
+        if (app.selected != 19) {
+            fprintf(stderr, "paging last partial page landed on %d, wanted the last item\n", app.selected);
+            rc = 1;
+        }
+        app.item_count = 3;
+        app.selected = 1;
+        app.scroll = 4;
+        list_page(&app, 1);
+        if (app.selected != 2 || app.scroll != 0) {
+            fprintf(stderr, "paging short list down landed on %d scroll %d\n", app.selected, app.scroll);
+            rc = 1;
+        }
+        list_page(&app, -1);
+        if (app.selected != 0 || app.scroll != 0) {
+            fprintf(stderr, "paging short list up landed on %d scroll %d\n", app.selected, app.scroll);
+            rc = 1;
+        }
+
+        open_settings(&app);
+        for (i = 0; i < app.item_count; i++) {
+            if (strcmp(app.items[i].label, "Sleep Timer") == 0)
+                sleep_at = i;
+            if (strcmp(app.items[i].label, "Clock") == 0)
+                clock_at = i;
+        }
+        if (clock_at < 0 || clock_at != sleep_at + 1) {
+            fprintf(stderr, "Clock row is %d, Sleep Timer is %d\n", clock_at, sleep_at);
+            rc = 1;
+        }
+        app.selected = 0;
+        app.scroll = 0;
+        if (app.item_count > 7) {
+            list_page(&app, 1);
+            if (app.selected != 7 || app.scroll != 7) {
+                fprintf(stderr, "settings page down landed on %d scroll %d\n", app.selected, app.scroll);
+                rc = 1;
+            }
+        }
+        select_label(&app, "Brightness");
+        {
+            int held = app.selected;
+            side_action(&app, 1);
+            if (app.selected != held) {
+                fprintf(stderr, "brightness Left/Right paged the list to %d\n", app.selected);
+                rc = 1;
+            }
+        }
+
+        open_clock(&app);
+        app.selected = 0;
+        app.scroll = 0;
+        list_page(&app, 1);
+        if (app.selected < 0 || app.selected >= app.item_count ||
+            app.items[app.selected].kind == KIND_INFO || app.items[app.selected].disabled) {
+            fprintf(stderr, "clock page down landed on an unselectable row %d\n", app.selected);
+            rc = 1;
+        }
+        select_label(&app, "Time");
+        app.auto_time = 0;
+        refresh_clock_rows(&app);
+        app.clock_field = 0;
+        app.clock_edit = CLOCK_EDIT_TIME;
+        if (draw_save(&app, dir, "clock-edit-time.ppm", &frame) != 0 ||
+            expect_phrase(frame, app.font_small, "HH:MM", hint, 1) != 0 ||
+            expect_phrase(frame, app.font_small, "Up/Down Change", hint, 1) != 0)
+            rc = 1;
+        app.clock_edit = CLOCK_EDIT_DATE;
+        select_label(&app, "Date");
+        if (draw_save(&app, dir, "clock-edit-date.ppm", &frame) != 0 ||
+            expect_phrase(frame, app.font_small, "MM-DD-YYYY", hint, 1) != 0)
+            rc = 1;
+        app.clock_edit = 0;
+        open_timezones(&app);
+        if (draw_save(&app, dir, "clock-zones.ppm", &frame) != 0 ||
+            expect_phrase(frame, app.font_small, "Page Up/Down", hint, 1) != 0)
+            rc = 1;
+        /* The last segment sits past the 460px search used for the left footer. */
+        else if (!frame_shows_text_span(frame, app.font_small, "+1/-1", hint, frame ? frame->w : 640)) {
+            fprintf(stderr, "footer missing \"+1/-1\"\n");
+            rc = 1;
+        }
+
+        app.view = VIEW_GAMES;
+        app.clock_edit = 0;
+        app.item_count = 408;
+        for (i = 0; i < 408; i++) {
+            memset(&app.items[i], 0, sizeof(app.items[i]));
+            app.items[i].kind = KIND_GAME;
+            app.items[i].game_index = -1;
+            snprintf(app.items[i].label, sizeof(app.items[i].label), "Zone %d", i + 1);
+        }
+        app.selected = 130;
+        app.scroll = 126;
+        if (draw_save(&app, dir, "page-counter.ppm", &frame) != 0)
+            rc = 1;
+        else if (!frame_shows_text_span(frame, app.font_small, "131/408", counter, frame ? frame->w : 640)) {
+            fprintf(stderr, "page counter 131/408 was clipped or missing\n");
+            rc = 1;
+        }
     }
 
 done:

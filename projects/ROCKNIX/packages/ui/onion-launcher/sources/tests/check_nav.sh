@@ -1,5 +1,8 @@
 #!/bin/bash
 # Render the home screen and both system-grid pages, and check the selection.
+# The game-list footer is "A Select  |  B Back  |  Y Favorite".
+# dump-nav also checks text-list paging (first page, middle row, last
+# partial page, a short list) and that "131/408" is not clipped.
 set -e
 cd "$(dirname "$0")/.."
 root="$(mktemp -d)"

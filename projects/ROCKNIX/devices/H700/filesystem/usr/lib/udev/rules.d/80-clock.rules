@@ -1,2 +1,5 @@
-# Overrides the project default: only rtc0 (PCF8563) holds time across power off.
+# Overrides the project default, which runs hctosys on every RTC.
+# rtc0 (PCF8563) holds time across power off. rtc1 is the SoC clock and does not.
+# The kernel already copies rtc0 (CONFIG_RTC_HCTOSYS_DEVICE=rtc0). This rule
+# repeats that for rtc0 only, so a later rtc1 add cannot replace the time.
 ACTION=="add", SUBSYSTEM=="rtc", KERNEL=="rtc0", RUN+="/sbin/hwclock --hctosys --utc --rtc=/dev/%k"

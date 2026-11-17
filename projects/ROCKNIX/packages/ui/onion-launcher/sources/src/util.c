@@ -29,6 +29,92 @@ int grid_page_scroll(int selected, int scroll, int page, int cols)
     return scroll;
 }
 
+static int page_settle(int selected, int count, int direction,
+                       int (*skippable)(int index, void *user), void *user)
+{
+    int step = direction < 0 ? -1 : 1;
+    int i;
+    if (!skippable || count <= 0)
+        return selected;
+    if (selected < 0)
+        selected = 0;
+    if (selected >= count)
+        selected = count - 1;
+    for (i = selected; i >= 0 && i < count; i += step) {
+        if (!skippable(i, user))
+            return i;
+    }
+    for (i = selected - step; i >= 0 && i < count; i -= step) {
+        if (!skippable(i, user))
+            return i;
+    }
+    return selected;
+}
+
+void list_page_move(int *selected, int *scroll, int count, int page, int direction,
+                    int (*skippable)(int index, void *user), void *user)
+{
+    int next;
+    if (!selected || !scroll)
+        return;
+    if (page < 1)
+        page = 1;
+    if (count < 0)
+        count = 0;
+    if (count == 0) {
+        *selected = 0;
+        *scroll = 0;
+        return;
+    }
+    if (*selected < 0)
+        *selected = 0;
+    if (*selected >= count)
+        *selected = count - 1;
+    if (*scroll < 0)
+        *scroll = 0;
+    if (direction == 0)
+        return;
+    if (direction > 0)
+        direction = 1;
+    else
+        direction = -1;
+
+    if (count <= page) {
+        *scroll = 0;
+        *selected = direction > 0 ? count - 1 : 0;
+    } else if (direction > 0) {
+        next = *selected + page;
+        if (next >= count) {
+            *selected = count - 1;
+            if (*selected >= *scroll + page)
+                *scroll = *selected - page + 1;
+        } else {
+            *selected = next;
+            *scroll += page;
+        }
+    } else {
+        next = *selected - page;
+        if (next < 0) {
+            *selected = 0;
+            *scroll = 0;
+        } else {
+            *selected = next;
+            *scroll -= page;
+        }
+    }
+    if (*scroll < 0)
+        *scroll = 0;
+    *selected = page_settle(*selected, count, direction, skippable, user);
+    if (*selected < *scroll)
+        *scroll = *selected;
+    if (*selected >= *scroll + page)
+        *scroll = *selected - page + 1;
+    if (*scroll < 0)
+        *scroll = 0;
+    if (*scroll > count - 1)
+        *scroll = count - 1;
+}
+
 void str_copy(char *dst, size_t dst_len, const char *src)
 {
     size_t i;

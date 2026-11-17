@@ -39,6 +39,17 @@ fi
 onion_boot_locale
 unset LC_ALL
 
+# system.autotime is the launcher's NTP switch. Missing means on.
+# timedatectl talks to timedated, so this stays in the background and the
+# launcher is not held up on the network or on dbus.
+(
+  auto=$(get_setting system.autotime 2>/dev/null || true)
+  case "${auto}" in
+    0|false|off|no) timedatectl set-ntp false >/dev/null 2>&1 || true ;;
+    *) timedatectl set-ntp true >/dev/null 2>&1 || true ;;
+  esac
+) >/dev/null 2>&1 &
+
 # pid 1 is still finishing boot here. Importing the environment waits on it,
 # so the launcher goes up first and these calls follow in the background.
 (

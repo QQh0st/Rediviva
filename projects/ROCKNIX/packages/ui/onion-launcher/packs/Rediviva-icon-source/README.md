@@ -20,6 +20,7 @@ SVG sources in `svg/icon-{slug}.svg`.
 | icon-wifi-n/f.png | WIFI | Wifi arcs + dot | guessed |
 | icon-menusound-n/f.png | Menu sound | Speaker + waves | guessed |
 | icon-sleeptimer-n/f.png | Sleep timer | Crescent + Zz | from naming zip |
+| icon-clock-n/f.png | Clock | Face, hour hand up, minute hand toward four | original, make_clock_icon.py |
 | icon-themes-n/f.png | Themes | Overlapping cards | from naming zip |
 | icon-bluetooth-n/f.png | Bluetooth | Bluetooth rune | from naming zip |
 | icon-services-n/f.png | Services | Two gears | from naming zip |
@@ -42,8 +43,9 @@ SVG sources in `svg/icon-{slug}.svg`.
 
 ## Layout
 ```
-settingsicons/     42 PNGs (21 n + 21 f)
-svg/               21 SVG sources
+settingsicons/     44 PNGs (22 n + 22 f)
+svg/               22 SVG sources
+make_clock_icon.py renders svg/icon-clock.svg into both pairs
 README.md
 preview_settings_v2.png
 ```

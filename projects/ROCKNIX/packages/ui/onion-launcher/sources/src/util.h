@@ -7,6 +7,19 @@ void str_copy(char *dst, size_t dst_len, const char *src);
 void str_tolower_copy(char *dst, size_t dst_len, const char *src);
 int str_ends_with_ci(const char *text, const char *suffix);
 int grid_page_scroll(int selected, int scroll, int page, int cols);
+
+/* Move a text list by one visible page.
+   direction > 0 pages down, < 0 pages up. The selection and the scroll
+   offset move together so the cursor stays on the same on-screen row.
+   A list that fits on one page keeps scroll at 0: page down lands on the
+   last item, page up on the first. Past the end, the selection lands on
+   the last item (the window only moves if that item was hidden). Past the
+   start, the selection lands on the first item and scroll is 0.
+   skippable may be NULL. A non-zero return means that row cannot be
+   selected; the landing spot then walks in the travel direction, then
+   back. Grids do not use this. */
+void list_page_move(int *selected, int *scroll, int count, int page, int direction,
+                    int (*skippable)(int index, void *user), void *user);
 char *read_file(const char *path, size_t *out_len);
 int file_exists(const char *path);
 int dir_exists(const char *path);

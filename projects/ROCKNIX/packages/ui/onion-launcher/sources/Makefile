@@ -10,7 +10,7 @@ LDLIBS += $(shell $(PKG_CONFIG) --libs sdl2 SDL2_image SDL2_ttf) -lm
 PREFIX ?= /usr
 DESTDIR ?=
 
-CORE_SRC = src/json.c src/util.c src/catalog.c src/lists.c src/theme.c src/services.c
+CORE_SRC = src/json.c src/util.c src/catalog.c src/lists.c src/theme.c src/services.c src/clock.c
 UI_SRC = src/ui.c src/main.c
 
 .PHONY: all check install clean demo
@@ -61,6 +61,8 @@ install: onion-launcher
 	test ! -e $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/backgrounds
 	test ! -e $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/fonts
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/icon-wifi-n.png
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/icon-clock-n.png
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/icon-clock-f.png
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/gb.png
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/megaduck.png
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/ic-game-n.png
