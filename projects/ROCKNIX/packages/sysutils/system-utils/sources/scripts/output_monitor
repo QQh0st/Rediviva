@@ -79,8 +79,6 @@ _apply() {
                 || wlr-randr --output "$ext_out" --mode 1920x1080 2>/dev/null || true
             swaymsg "[app_id=\"emulationstation\"] move output ${ext_out}" 2>/dev/null || true
         fi
-        # Stop USB gadget: its data lanes conflict with DP Alt Mode on RK3576
-        systemctl is-active --quiet usbgadget && systemctl stop usbgadget
         _switch_audio external
     else
         # Only re-enable internal panels on actual disconnect, not first-boot

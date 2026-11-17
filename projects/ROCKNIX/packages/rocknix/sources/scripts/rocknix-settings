@@ -23,8 +23,8 @@
 
 # Examples:
 # 'rocknix-settings --command load --key wifi.enabled' will print out 0 or 1
-# 'rocknix-settings --command write --key wifi.ssid -value "This is my NET"' will set 'wlan.ssid=This is my NET'
-# 'rocknix-settings enable wifi.ssid' will remove # from  configfile (activate)
+# 'rocknix-settings --command write --key wifi.country -value "US"' will set wifi.country=US
+# 'rocknix-settings enable wifi.enabled' will remove # from  configfile (activate)
 # 'rocknix-settings disable wifi.enabled' will set key wifi.enabled=0
 # 'rocknix-settings /myown/config.file --command status --key my.key' will output status of own config.file and my.key 
 

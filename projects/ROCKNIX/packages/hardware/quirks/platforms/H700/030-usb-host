@@ -1,0 +1,12 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0
+# Copyright (C) 2024-present ROCKNIX (https://github.com/ROCKNIX)
+
+# USB-C stays in host role. dr_mode remains otg. The ID pin is pulled up,
+# so a dongle does not select host by itself. This does not wait.
+
+for node in /sys/class/usb_role/*/role; do
+  [ -w "${node}" ] || continue
+  printf '%s\n' host > "${node}" 2>/dev/null || true
+done
+exit 0

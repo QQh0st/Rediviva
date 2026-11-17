@@ -16,5 +16,13 @@ post_makeinstall_target() {
   esac
 
   mkdir -p ${INSTALL}/usr/bin
-    cp -P ${PKG_DIR}/scripts/iwd_get-networks ${INSTALL}/usr/bin
+  cp -P ${PKG_DIR}/scripts/iwd-migrate ${INSTALL}/usr/bin/iwd-migrate
+  cp -P ${PKG_DIR}/scripts/iwd-online ${INSTALL}/usr/bin/iwd-online
+  chmod 0755 ${INSTALL}/usr/bin/iwd-migrate ${INSTALL}/usr/bin/iwd-online
+}
+
+post_install() {
+  enable_service iwd.service
+  enable_service iwd-migrate.service
+  enable_service network-online.service
 }

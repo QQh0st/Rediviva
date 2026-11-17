@@ -69,6 +69,10 @@ EOF
   cp ${PKG_DIR}/sources/scripts/* ${INSTALL}/usr/bin
   chmod 0755 ${INSTALL}/usr/bin/* 2>/dev/null ||:
 
+  mkdir -p ${INSTALL}/usr/lib/udhcpc
+  cp ${PKG_DIR}/sources/udhcpc/ethernet.script ${INSTALL}/usr/lib/udhcpc/ethernet.script
+  chmod 0755 ${INSTALL}/usr/lib/udhcpc/ethernet.script
+
   ### Fix and migrate to autostart package
   enable_service rocknix-autostart.service
   enable_service rocknix-boot-time.service
