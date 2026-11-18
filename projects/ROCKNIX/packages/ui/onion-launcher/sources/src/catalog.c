@@ -441,6 +441,7 @@ static const IconMap ICON_MAP[] = {
     {"cps2", "cps2"},
     {"cps3", "cps3"},
     {"segacd", "segacd"},
+    {"megacd", "segacd"},
     {"sega32x", "32X"},
     {"saturn", "saturn"},
     {"pico8", "pico"},
