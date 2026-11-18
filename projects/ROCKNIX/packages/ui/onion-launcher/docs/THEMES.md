@@ -122,12 +122,16 @@ The system grid draws a small badge on each rated tile. The rating comes
 from `ratings.cfg` next to the launcher data. A theme cannot change which
 systems are rated, or which level they have. It can only replace the pictures.
 
-| Level | File |
-|---|---|
-| great | `icons/rating-great.png` |
-| good | `icons/rating-good.png` |
-| rough | `icons/rating-rough.png` |
-| experimental | `icons/rating-experimental.png` |
+| Level | File | Default glyph |
+|---|---|---|
+| great | `icons/rating-great.png` | U+1F929 star-struck |
+| good | `icons/rating-good.png` | U+1F642 slightly smiling face |
+| rough | `icons/rating-rough.png` | U+1F610 neutral face |
+| experimental | `icons/rating-experimental.png` | U+1F635 U+200D U+1F4AB face with spiral eyes |
+
+Great uses star-struck. U+1F601 (grinning face with smiling eyes) reads as a
+grimace at 13 px, so the Default picture does not use it. A theme can still
+supply its own `rating-great.png`. It cannot change the rating.
 
 Recommended size is 25×15. The Default files are 27×17: a 25×15 capsule
 with a 1 px charcoal ring drawn outside it. The launcher anchors the
