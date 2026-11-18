@@ -29,10 +29,14 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 CHARCOAL = (0x2B, 0x2A, 0x28)
 BROWN = (0x6B, 0x45, 0x10)
 
-# Fill colors and emoji from the approved four-level scale. There is no
-# "Perfect" level. Experimental is the face-with-spiral-eyes ZWJ sequence.
+# Fill colors and emoji. There is no "Perfect" level.
+# Great is U+1F929 (star-struck). U+1F601 (grinning face with smiling eyes)
+# reads as a grimace at 13 px, so it is not used.
+# Good is U+1F642 (slightly smiling face).
+# Rough is U+1F610 (neutral face), with the brown outline.
+# Experimental is U+1F635 U+200D U+1F4AB (face with spiral eyes).
 LEVELS = (
-    ("great", (0xE8, 0xA0, 0xCC), "\U0001F601", False),
+    ("great", (0xE8, 0xA0, 0xCC), "\U0001F929", False),
     ("good", (0x8B, 0xC3, 0x4A), "\U0001F642", False),
     ("rough", (0xF2, 0xC1, 0x4E), "\U0001F610", True),
     ("experimental", (0xE5, 0x60, 0x4D), "\U0001F635\u200D\U0001F4AB", False),

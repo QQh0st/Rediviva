@@ -12,7 +12,15 @@ make_rating_pills.py, next to the PNGs, draws each badge from Noto Color
 Emoji. The glyph is scaled to 13 px and centered on a 25x15 capsule. A
 1 px charcoal (#2B2A28) ring is drawn outside the capsule, so the file is
 27x17. The Rough face also has a 1 px dark brown (#6B4510) outline so the
-yellow face reads on the yellow fill. The script refuses to run if Noto
+yellow face reads on the yellow fill.
+
+Glyphs, from Noto Color Emoji:
+  Great          U+1F929 star-struck
+  Good           U+1F642 slightly smiling face
+  Rough          U+1F610 neutral face
+  Experimental   U+1F635 U+200D U+1F4AB face with spiral eyes
+Great is star-struck. U+1F601 (grinning face with smiling eyes) reads as a
+grimace at 13 px, so that glyph is not used. The script refuses to run if Noto
 Color Emoji is not the font it finds. Apple, Microsoft, Samsung, and other
 proprietary emoji sets were not used.
 
