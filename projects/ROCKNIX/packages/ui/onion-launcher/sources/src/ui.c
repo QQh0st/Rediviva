@@ -3,6 +3,10 @@
 #include "catalog.h"
 #include "clock.h"
 #include "lists.h"
+#include "ratings.h"
+
+/* rating_tex[] is indexed by PlayRating and has five slots. */
+_Static_assert(RATING_EXPERIMENTAL == 4, "rating badge texture table");
 #include "services.h"
 #include "theme.h"
 #include "util.h"
@@ -159,6 +163,10 @@ typedef struct App {
     int menu_volume;
     int sleep_minutes;
     int dump_mode;
+    RatingTable ratings;
+    /* Indexed by PlayRating. Slot 0 is unused. */
+    SDL_Texture *rating_tex[5];
+    int rating_loaded;
     int wifi_link_up;
     Uint32 wifi_link_ms;
     int auto_time;
@@ -493,6 +501,12 @@ static void clear_cache(App *app)
         app->cache[i].tex = NULL;
         app->cache[i].key[0] = '\0';
     }
+    for (i = 0; i < 5; i++) {
+        if (app->rating_tex[i])
+            SDL_DestroyTexture(app->rating_tex[i]);
+        app->rating_tex[i] = NULL;
+    }
+    app->rating_loaded = 0;
 }
 
 static SDL_Texture *cached_texture(App *app, const char *path)
@@ -1355,6 +1369,27 @@ static void load_prefs(App *app)
         app->sleep_minutes = SLEEP_CHOICES[sleep_index(atoi(buf))];
 }
 
+/* ratings.cfg ships next to the themes. A host build keeps it under data/
+   while ONION_SHARE points at the source tree. */
+static void load_ratings(App *app)
+{
+    char installed[576];
+    char source[576];
+    const char *used = NULL;
+    ratings_init(&app->ratings);
+    snprintf(installed, sizeof(installed), "%s/ratings.cfg", app->share_dir);
+    snprintf(source, sizeof(source), "%s/data/ratings.cfg", app->share_dir);
+    if (file_exists(installed))
+        used = installed;
+    else if (file_exists(source))
+        used = source;
+    else {
+        fprintf(stderr, "onion-launcher: ratings: no ratings.cfg beside %s\n", app->share_dir);
+        return;
+    }
+    ratings_load(&app->ratings, used, &app->catalog);
+}
+
 static int app_init(App *app, int dump_mode)
 {
     char recent_path[576];
@@ -1380,6 +1415,7 @@ static int app_init(App *app, int dump_mode)
     gamelist_load(&app->recents);
     gamelist_load(&app->favorites);
     catalog_load(&app->catalog, app->systems_path, app->rom_prefix[0] ? app->rom_prefix : NULL);
+    load_ratings(app);
     load_saved_theme(app);
     load_prefs(app);
     app->grid = 1;
@@ -2191,6 +2227,73 @@ static void draw_onion_title(App *app)
     draw_text(app, font, app->title, text_x, text_y, color_of(app->theme.title_color, 255, 255, 255), 0);
 }
 
+/* Load the four badge pictures once for this theme. A missing file stays
+   empty: the tile gets no badge and no box. The active theme wins. The
+   Default theme under the share directory is the fallback, same as a font
+   that the active theme does not ship. */
+static void ensure_rating_badges(App *app)
+{
+    PlayRating level;
+    if (!app || app->rating_loaded)
+        return;
+    if (!app->renderer)
+        return;
+    app->rating_loaded = 1;
+    for (level = RATING_GREAT; level <= RATING_EXPERIMENTAL; level++) {
+        char path[576];
+        const char *name = ratings_icon_name(level);
+        SDL_Texture *tex;
+        path[0] = '\0';
+        if (!name || !theme_asset_or_default(&app->theme, app->share_dir, name, path, sizeof(path)))
+            continue;
+        tex = IMG_LoadTexture(app->renderer, path);
+        if (!tex) {
+            fprintf(stderr, "onion-launcher: rating badge did not load: %s\n", path);
+            continue;
+        }
+        SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+        app->rating_tex[level] = tex;
+    }
+}
+
+/* The approved sticker is a 25x15 capsule with a 1 px ring outside it, so
+   the Default file is 27x17. Its top-right corner sits 1 px in from the
+   art's right edge and 2 px below the art's top. That puts the capsule
+   2 px in and 3 px down, just under the focus bracket. Any theme picture
+   uses that same corner, and the copy is clipped to the art box. */
+static void draw_rating_badge(App *app, const Item *item, SDL_Rect art)
+{
+    const System *system;
+    PlayRating level;
+    SDL_Texture *tex;
+    SDL_Rect dest;
+    int tex_w = 0;
+    int tex_h = 0;
+    if (!app || !item || item->kind != KIND_SYSTEM)
+        return;
+    if (item->system_index < 0 || item->system_index >= app->catalog.system_count)
+        return;
+    if (art.w < 1 || art.h < 1)
+        return;
+    system = &app->catalog.systems[item->system_index];
+    level = ratings_lookup(&app->ratings, system->name);
+    if (level == RATING_NONE)
+        return;
+    tex = app->rating_tex[level];
+    if (!tex)
+        return;
+    SDL_QueryTexture(tex, NULL, NULL, &tex_w, &tex_h);
+    if (tex_w < 1 || tex_h < 1)
+        return;
+    dest.w = tex_w;
+    dest.h = tex_h;
+    dest.x = art.x + art.w - 1 - tex_w;
+    dest.y = art.y + 2;
+    SDL_RenderSetClipRect(app->renderer, &art);
+    SDL_RenderCopy(app->renderer, tex, NULL, &dest);
+    SDL_RenderSetClipRect(app->renderer, NULL);
+}
+
 /* Console list: four columns, two rows, icons at their real size.
    The label uses the grid font and sits in the clear band under the glyph.
    The picture is not swapped for a selected asset on Default: there is no
@@ -2209,6 +2312,7 @@ static void draw_onion_systems(App *app)
 
     draw_background(app);
     draw_onion_title(app);
+    ensure_rating_badges(app);
 
     for (i = 0; i < page; i++) {
         int index = app->scroll + i;
@@ -2262,6 +2366,7 @@ static void draw_onion_systems(App *app)
             draw_glyph(app, item->icon_stem, item->label, dest, icon_ink(app));
         if (selected)
             draw_focus_brackets(app->renderer, dest, focus_mark(app));
+        draw_rating_badge(app, item, dest);
         if (!app->theme.hide_icon_labels && labels && item->label[0]) {
             int text_w = 0;
             int text_h = 0;

@@ -82,3 +82,42 @@ Reference photos are Wikimedia Commons files (various CC licenses). They were us
 - ms, supervision, sufami, pcecd: interpretive accuracy.
 - Some keyboards carry illegible pseudo-glyph marks at large size; not readable at 120x130.
 - Mixed view angles: handhelds are front views, home hardware is three-quarter.
+
+## v2 additions
+
+Four 120x130 tiles added after the review draft: `n64.png`, `dreamcast.png`, `saturn.png`, and `psp.png`. Each has a high-resolution extract in `large/`. Same palette, same CC BY 4.0 attribution, same AI-generated provenance as the set above. Shape references were generation inputs only and are not bundled.
+
+| file | category | represents | shape reference |
+|---|---|---|---|
+| n64.png | console | Nintendo 64 | https://commons.wikimedia.org/wiki/File:Nintendo-64-wController-L.jpg |
+| dreamcast.png | console | Dreamcast | https://commons.wikimedia.org/wiki/File:Dreamcast-Console-Set.png |
+| saturn.png | console | Saturn | https://commons.wikimedia.org/wiki/File:Sega-Saturn-Console-Set-Mk1.png |
+| psp.png | handheld | PlayStation Portable | https://commons.wikimedia.org/wiki/File:PSP-1000.png |
+
+`saturn.png` is the Saturn drawing. `satella.png` stays the Satellaview drawing. The launcher maps `saturn` to `saturn.png` and `satellaview` to `satella.png`.
+
+The first attempts that named the consoles, or that passed an approved sheet as a style reference, redrew the reference objects instead. The approach that worked was the Wikimedia shape photo as the only reference, with the style described in words. For the PSP, the approved Game Boy drawing was a second reference because it is a face-on handheld in the same style. Prompts avoided brand and product names.
+
+### n64.png
+
+Reference: the Nintendo 64 photo above.
+
+> Flat vector illustration of exactly the console shown in the reference photo (leave out the controller and cable), keeping its distinctive shape: a wide low body, a tall raised hump at the back with a top-loading cartridge slot, a rounded sloping front face with four small round controller ports, two small slider switches on top beside the hump, and a rectangular lid panel on the top front. Three-quarter top view from the front-left. Recolor it in a minimal flat style with only four flat colors: ivory cream (#F4EBDD) for the top surfaces, champagne gold (#D8BC7E) for side faces, edges and thin outlines, charcoal (#2B2A28) for the cartridge slot, ports and grooves, and no other colors. No gradients, no texture, no shading, no shadows. One console centered with lots of empty space on a perfectly flat solid chroma green (#1AAE1A) background. No logos, no text, no letters, no symbols.
+
+### dreamcast.png
+
+Reference: the Dreamcast photo above.
+
+> Flat vector illustration of exactly the console shown in the reference photo (leave out the controller, memory card and cable), keeping its distinctive shape: a compact squarish body with softly rounded corners, a large round lid covering most of the top surface, a round open button at the front left of the top, four square controller ports in a row along the front edge, and a small vent grille on the right side. Three-quarter top view from the front-left. Recolor it in a minimal flat style with only four flat colors: ivory cream (#F4EBDD) for the top surfaces, champagne gold (#D8BC7E) for side faces, edges and thin outlines, charcoal (#2B2A28) for the ports, vent slots and the thin gap around the lid, and one small orchid pink (#E8A0CC) dot for the power light. No gradients, no texture, no shading, no shadows. One console centered with lots of empty space on a perfectly flat solid chroma green (#1AAE1A) background. No logos, no swirl emblem, no text, no letters, no symbols.
+
+### saturn.png
+
+Reference: the Saturn photo above. An earlier accepted version left the side faces pale, so they snapped to ivory and the box read as flat. This prompt asks for solid champagne side faces.
+
+> Flat vector illustration of exactly the console shown in the reference photo (leave out the controller and cable). Keep its distinctive shape: a wide flat body whose front edge bulges forward in a smooth rounded lip, a large perfectly round disc lid with a raised circular ring in the middle of the top surface, a horizontal cartridge slot across the back edge of the top behind the lid, an oval open button at the front center of the top, a small power button and reset button at the front left and right corners of the top, two controller ports in the front face, and a stack of ribbed vents on the right side face. Three-quarter top view from the front-left. Minimal flat style with only four flat colors: ivory cream (#F4EBDD) for the top surfaces, solid champagne gold (#D8BC7E) for all side faces and thin outlines so the box reads as 3D, charcoal (#2B2A28) for the slot, ports, vents and the open button, and one small orchid pink (#E8A0CC) power light. No gradients, no texture, no shading, no shadows. One console centered with lots of empty space on a perfectly flat solid chroma green (#1AAE1A) background. No logos, no text, no letters, no symbols.
+
+### psp.png
+
+References: the PSP photo above, plus the approved Game Boy drawing as a style reference for a face-on handheld.
+
+> Flat vector illustration of exactly the handheld game console shown in the reference photo, drawn straight face-on from the front: a wide horizontal body with rounded pill-shaped ends, a large wide rectangular screen in the center, a cross-shaped directional pad on the left with a small round analog nub below it, four round face buttons in a diamond on the right, a row of small oval buttons along the bottom edge under the screen, and two shoulder buttons along the top edge. Recolor it in a minimal flat style with only four flat colors: ivory cream (#F4EBDD) body, champagne gold (#D8BC7E) thin outlines, bezel trim and small buttons, charcoal (#2B2A28) screen bezel, d-pad and face buttons, and a flat orchid pink (#E8A0CC) screen. No gradients, no texture, no shading, no shadows. One handheld centered with lots of empty space on a perfectly flat solid chroma green (#1AAE1A) background. No logos, no text, no letters, no button symbols.

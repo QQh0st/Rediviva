@@ -1,0 +1,67 @@
+Playability badge pictures
+
+The four files icons/rating-great.png, icons/rating-good.png,
+icons/rating-rough.png, and icons/rating-experimental.png are the Default
+theme's playability badges. The launcher blits them. It does not draw
+emoji itself. A theme may replace the pictures. It cannot change which
+systems are rated. See docs/THEMES.md.
+
+How they were made
+
+make_rating_pills.py, next to the PNGs, draws each badge from Noto Color
+Emoji. The glyph is scaled to 13 px and centered on a 25x15 capsule. A
+1 px charcoal (#2B2A28) ring is drawn outside the capsule, so the file is
+27x17. The Rough face also has a 1 px dark brown (#6B4510) outline so the
+yellow face reads on the yellow fill.
+
+Glyphs, from Noto Color Emoji:
+  Great          U+1F929 star-struck
+  Good           U+1F642 slightly smiling face
+  Rough          U+1F610 neutral face
+  Experimental   U+1F635 U+200D U+1F4AB face with spiral eyes
+Great is star-struck. U+1F601 (grinning face with smiling eyes) reads as a
+grimace at 13 px, so that glyph is not used. The script refuses to run if Noto
+Color Emoji is not the font it finds. Apple, Microsoft, Samsung, and other
+proprietary emoji sets were not used.
+
+The pictures committed with this theme were rendered from Noto Color Emoji
+2.047 (Ubuntu package fonts-noto-color-emoji 2.047-0ubuntu0.24.04.1).
+SHA-256 of that font file:
+93cdc4ee9aa40e2afceecc63da0ca05ec7aab4bec991ece51a6b52389f48a477
+
+License, checked rather than assumed
+
+The emoji source is the Noto Emoji repository:
+https://github.com/googlefonts/noto-emoji
+
+Checked 2026-11-18:
+
+1. https://github.com/googlefonts/noto-emoji/blob/main/LICENSE
+   Commit 254596e5f8 (2024-07-29, "Update LICENSE to OFL") is the SIL Open
+   Font License, Version 1.1, Copyright 2013 Google LLC. That commit
+   replaced the Apache License 2.0 text that had been this same file
+   since 2015. The raw file begins "This Font Software is licensed under
+   the SIL Open Font License, Version 1.1."
+
+2. The README on that same branch still says fonts are under the SIL Open
+   Font License 1.1 (fonts/LICENSE) and that tools and most image resources
+   are under the Apache License 2.0 (./LICENSE). fonts/LICENSE is not in
+   the repository (the path returns 404). ./LICENSE is the OFL text in
+   item 1. The current license file covering the font and the image
+   resources in that repository is the SIL Open Font License 1.1.
+
+3. The Debian copyright of the font package used to render these PNGs
+   (fonts-noto-color-emoji 2.047-0ubuntu0.24.04.1) still records the older
+   split: files other than the font under Apache-2.0, and fonts/* under
+   SIL-1.1, copyright 2013-2017 Google Inc. Both of those licenses are
+   open source. The package copyright was not updated for the 2024
+   upstream LICENSE change.
+
+Attribution: Noto Color Emoji, Copyright 2013 Google LLC, SIL Open Font
+License 1.1.
+https://github.com/googlefonts/noto-emoji/blob/main/LICENSE
+https://scripts.sil.org/OFL
+
+OFL 1.1 says the requirement that the font stay under that license does
+not apply to a document created with the font. These PNGs are such
+documents. The font file itself is not shipped with the theme.

@@ -116,6 +116,35 @@ SDL2_ttf in this image cannot select a variable-font axis.
 Settings rows look up `icons/icon-<slug>-n.png` / `-f.png` (shutdown, themes,
 brightness, bluetooth, …). Systems prefer `<id>-n.png` / `<id>-f.png`.
 
+### Playability badges
+
+The system grid draws a small badge on each rated tile. The rating comes
+from `ratings.cfg` next to the launcher data. A theme cannot change which
+systems are rated, or which level they have. It can only replace the pictures.
+
+| Level | File | Default glyph |
+|---|---|---|
+| great | `icons/rating-great.png` | U+1F929 star-struck |
+| good | `icons/rating-good.png` | U+1F642 slightly smiling face |
+| rough | `icons/rating-rough.png` | U+1F610 neutral face |
+| experimental | `icons/rating-experimental.png` | U+1F635 U+200D U+1F4AB face with spiral eyes |
+
+Great uses star-struck. U+1F601 (grinning face with smiling eyes) reads as a
+grimace at 13 px, so the Default picture does not use it. A theme can still
+supply its own `rating-great.png`. It cannot change the rating.
+
+Recommended size is 25×15. The Default files are 27×17: a 25×15 capsule
+with a 1 px charcoal ring drawn outside it. The launcher anchors the
+top-right corner of the picture 1 px in from the right edge of the system
+art and 2 px below its top. On the Default files, that puts the colored
+capsule 2 px in and 3 px down, just under the focus bracket. A theme may
+ship a different size. The picture is clipped to the art box, so it cannot
+draw outside the tile.
+
+If the active theme has no file for a level, the launcher uses the Default
+theme's copy. If that copy is missing too, it draws nothing for that level.
+It does not draw a box.
+
 ### Selection storage
 
 Applying a theme writes its absolute directory path to:
@@ -158,6 +187,13 @@ The same `icons/` directory also has the approved system illustrations
 There is still no `backgrounds/` directory. The home `-f` picture is the
 orchid tile; the screen does not paint a second selection fill behind it.
 System captions are drawn under the picture.
+
+The same `icons/` directory also has four playability badges
+(`rating-great.png`, `rating-good.png`, `rating-rough.png`,
+`rating-experimental.png`) and four later system tiles (`n64.png`,
+`dreamcast.png`, `saturn.png`, `psp.png`). The badges are documented
+under Playability badges above. Their emoji notice is `LICENSE-EMOJI.txt`.
+Themes can replace the badge pictures. They cannot change the ratings.
 
 That system and home artwork is AI-generated, then cropped and resized.
 It was not drawn by hand. Daniel licensed it under CC BY 4.0:
