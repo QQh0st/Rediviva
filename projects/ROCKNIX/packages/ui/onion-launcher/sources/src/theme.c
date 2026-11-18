@@ -353,6 +353,23 @@ int theme_asset(const Theme *theme, const char *name, char *dst, size_t dst_len)
     return 0;
 }
 
+int theme_asset_or_default(const Theme *theme, const char *share_dir, const char *name,
+                           char *dst, size_t dst_len)
+{
+    char defdir[576];
+    Theme fallback;
+    if (theme_asset(theme, name, dst, dst_len))
+        return 1;
+    if (!share_dir || !share_dir[0] || !name || !name[0])
+        return 0;
+    snprintf(defdir, sizeof(defdir), "%s/themes/default", share_dir);
+    if (theme && strcmp(theme->dir, defdir) == 0)
+        return 0;
+    memset(&fallback, 0, sizeof(fallback));
+    str_copy(fallback.dir, sizeof(fallback.dir), defdir);
+    return theme_asset(&fallback, name, dst, dst_len);
+}
+
 static void theme_label(const char *dir, const char *fallback, char *dst, size_t dst_len)
 {
     char config[576];

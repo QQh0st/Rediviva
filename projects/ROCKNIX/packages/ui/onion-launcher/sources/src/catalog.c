@@ -398,7 +398,6 @@ static const IconMap ICON_MAP[] = {
     {"sneshd", "sfc"},
     {"megadrive", "md"},
     {"genesis", "md"},
-    {"genesis-h", "md"},
     {"mastersystem", "ms"},
     {"gamegear", "gg"},
     {"psx", "ps"},
@@ -443,7 +442,7 @@ static const IconMap ICON_MAP[] = {
     {"cps3", "cps3"},
     {"segacd", "segacd"},
     {"sega32x", "32X"},
-    {"saturn", "satella"},
+    {"saturn", "saturn"},
     {"pico8", "pico"},
     {"tic80", "tic"},
     {"pokemini", "poke"},
@@ -466,6 +465,19 @@ static const IconMap ICON_MAP[] = {
     {"zxspectrum", "zxs"},
     {"satellaview", "satella"},
     {"pc", "dos"},
+    /* Same-hardware folders. The theme id is not the artwork filename.
+       genesis-h is not one of these: the shipped theme id is genh. */
+    {"megadrivejp", "md"},
+    {"genh", "md"},
+    {"megadriveh", "md"},
+    {"nesh", "fc"},
+    {"snesh", "sfc"},
+    {"snes-msu1", "sfc"},
+    {"gbh", "gb"},
+    {"gbch", "gbc"},
+    {"ggh", "gg"},
+    {"gbah", "gba"},
+    {"gbav", "gba"},
     {NULL, NULL}
 };
 
@@ -506,6 +518,7 @@ void catalog_onion_label(const char *stem, const char *fallback, char *dst, size
         {"pico", "PICO-8"},
         {"7800", "Atari 7800"},
         {"ps", "PS"},
+        {"psp", "PSP"},
         {"n64", "N64"},
         {"nds", "NDS"},
         {"arcade", "Arcade"},

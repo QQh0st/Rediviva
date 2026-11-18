@@ -10,7 +10,7 @@ LDLIBS += $(shell $(PKG_CONFIG) --libs sdl2 SDL2_image SDL2_ttf) -lm
 PREFIX ?= /usr
 DESTDIR ?=
 
-CORE_SRC = src/json.c src/util.c src/catalog.c src/lists.c src/theme.c src/services.c src/clock.c
+CORE_SRC = src/json.c src/util.c src/catalog.c src/lists.c src/theme.c src/services.c src/clock.c src/ratings.c
 UI_SRC = src/ui.c src/main.c
 
 .PHONY: all check install clean demo
@@ -20,8 +20,10 @@ all: onion-launcher
 onion-launcher: $(CORE_SRC) $(UI_SRC)
 	$(CC) $(CFLAGS) $(CPPFLAGS) -o $@ $(CORE_SRC) $(UI_SRC) $(LDLIBS)
 
-check: onion-launcher-tests
+check: onion-launcher-tests onion-launcher
 	./onion-launcher-tests
+	python3 tests/check_ratings.py
+	./tests/check_ratings.sh
 
 check-nav: onion-launcher
 	./tests/check_nav.sh
@@ -65,6 +67,15 @@ install: onion-launcher
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/icon-clock-f.png
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/gb.png
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/megaduck.png
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/n64.png
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/dreamcast.png
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/saturn.png
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/psp.png
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/rating-great.png
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/rating-good.png
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/rating-rough.png
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/rating-experimental.png
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/LICENSE-EMOJI.txt
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/ic-game-n.png
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/ic-game-f.png
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/CC-BY-4.0.txt
@@ -85,6 +96,11 @@ install: onion-launcher
 		$(DESTDIR)$(PREFIX)/share/onion-launcher/branding/
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/branding/CC-BY-4.0.txt
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/branding/PROVENANCE.txt
+	# ratings.cfg is image data next to the Default theme. It is not copied
+	# into /storage, so an upgrade does not replace a file a user edited
+	# under their own theme or config directory.
+	install -m 0644 data/ratings.cfg $(DESTDIR)$(PREFIX)/share/onion-launcher/ratings.cfg
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/ratings.cfg
 	install -d $(DESTDIR)/usr/lib/autostart/daemons
 	install -m 0755 daemons/008-simplehttp $(DESTDIR)/usr/lib/autostart/daemons/008-simplehttp
 

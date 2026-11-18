@@ -13,24 +13,27 @@ Covered
 Runtime copies installed with Default, in icons/ here and at
 /usr/share/onion-launcher/themes/default/icons/ on the image:
 
-54 system pictures, including megaduck.png:
+58 system pictures, including megaduck.png and the four later tiles
+dreamcast.png, n64.png, psp.png, and saturn.png:
   32X.png, 5200.png, 7800.png, amiga.png, arcade.png, atari.png,
   atarist.png, c64.png, col.png, cpc.png, cps1.png, cps2.png, cps3.png,
-  dos.png, fairchild.png, fc.png, fds.png, gb.png, gba.png, gbc.png,
-  gg.png, gw.png, itv.png, lynx.png, md.png, megaduck.png, ms.png, msx.png,
-  nds.png, neocd.png, neogeo.png, ngp.png, ody.png, pce.png, pcecd.png,
-  pico.png, poke.png, ports.png, ps.png, satella.png, scummvm.png,
-  segacd.png, segasgone.png, sfc.png, sgb.png, sgfx.png, sufami.png,
-  supervision.png, tic.png, vb.png, vdp.png, vectrex.png, ws.png, zxs.png
+  dos.png, dreamcast.png, fairchild.png, fc.png, fds.png, gb.png, gba.png,
+  gbc.png, gg.png, gw.png, itv.png, lynx.png, md.png, megaduck.png, ms.png,
+  msx.png, n64.png, nds.png, neocd.png, neogeo.png, ngp.png, ody.png,
+  pce.png, pcecd.png, pico.png, poke.png, ports.png, ps.png, psp.png,
+  satella.png, saturn.png, scummvm.png, segacd.png, segasgone.png, sfc.png,
+  sgb.png, sgfx.png, sufami.png, supervision.png, tic.png, vb.png, vdp.png,
+  vectrex.png, ws.png, zxs.png
 
 8 home-screen pictures:
   ic-favorite-f.png, ic-favorite-n.png, ic-game-f.png, ic-game-n.png,
   ic-recent-f.png, ic-recent-n.png, ic-setting-f.png, ic-setting-n.png
 
 High-resolution extracts of the same pictures, not installed, in
-packs/Rediviva-system-art/large/ (61 files). gb.png has no separate
+packs/Rediviva-system-art/large/ (65 files). gb.png has no separate
 extract; the runtime file is the approved picture. The other large files
 are the sources those runtime PNGs were cropped and resized from.
+dreamcast.png, n64.png, psp.png, and saturn.png each have an extract.
 
 Not covered
 

@@ -14,8 +14,9 @@ What this directory is
 
 What the image installs
   Runtime copies live in sources/themes/default/icons/ next to the existing
-  settings icons. That is 54 system PNGs (the 53 review names plus
-  megaduck.png) and 8 home PNGs. megaduck.png is included because
+  settings icons. That is 58 system PNGs (the 53 review names, megaduck.png,
+  and the four later tiles n64.png, dreamcast.png, saturn.png, and psp.png)
+  and 8 home PNGs. megaduck.png is included because
   config/emulators/megaduck.conf sets SYSTEM_THEME="megaduck" and
   catalog_onion_icon() already asks for megaduck.png.
 
@@ -25,9 +26,9 @@ License
   The legal text is CC-BY-4.0.txt in this directory, the same unmodified
   file installed with Default. The installed scope note is
   sources/themes/default/LICENSE-SYSTEM-ART.txt.
-  Covered here: the 54 runtime system PNGs including megaduck.png, the 8
-  home PNGs, and the 61 high-resolution extracts in large/. gb.png has no
-  separate extract.
+  Covered here: the 58 runtime system PNGs including megaduck.png and the
+  four later tiles, the 8 home PNGs, and the 65 high-resolution extracts
+  in large/. gb.png has no separate extract. The four later tiles do.
   The pictures are AI-generated, then cropped and resized for the runtime
   files. They were not drawn by hand. A few generated marks on the atari
   and ody pictures were painted over. Reference photos are not included.
@@ -45,8 +46,26 @@ Native filename notes
   segasgone.png is the SG-1000 drawing. The native theme id is sg-1000,
   so catalog_onion_icon maps sg-1000 to segasgone. There is no system
   whose theme id is segasgone.
-  supergrafx maps to sgfx.png, zxspectrum maps to zxs.png, the DOS
-  system's theme id pc maps to dos.png, and satellaview maps to
-  satella.png (the same file saturn already used).
+  supergrafx maps to sgfx.png, zxspectrum maps to zxs.png, and the DOS
+  system's theme id pc maps to dos.png. satellaview maps to satella.png.
+  saturn used to share that file. It now maps to saturn.png.
   sgb.png is shipped with the approved set. No emulator config has
   SYSTEM_THEME="sgb", so the launcher does not select it.
+
+v2 tiles (n64, dreamcast, saturn, psp)
+  Four more 120x130 RGBA system tiles, plus their high-resolution extracts
+  in large/. They extend the approved set and use the same palette and
+  processing. The pictures are AI-generated, one console per sheet, on a
+  flat green background. The prompts and the Wikimedia shape references
+  are in MANIFEST.md under "v2 additions". They were not drawn by hand.
+  The green was keyed out, every pixel was snapped to the four colors
+  (charcoal #2B2A28, orchid #E8A0CC, champagne #D8BC7E, ivory #F4EBDD),
+  and the object was fitted into the tile canvas with a 4 px margin.
+  No manual paint-overs were needed, and no logos or text appear.
+  The shape references were generation inputs only. They are not
+  redistributed and they are not part of the licensed artwork.
+  The same CC BY 4.0 attribution covers these four tiles:
+  Rediviva system and home-screen artwork, Rediviva project
+  (https://github.com/QQh0st/Rediviva), CC BY 4.0.
+  The license does not cover hardware trademarks and does not mean
+  third-party rights were cleared.
