@@ -1,0 +1,160 @@
+#!/bin/bash
+# Host check: an H700 update keeps extlinux.conf's DDR3 overlay line
+# matched to the SPL that update.sh just wrote.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+UPDATE="${ROOT}/projects/ROCKNIX/devices/H700/bootloader/update.sh"
+bash -n "${UPDATE}"
+
+OVERLAY="sun50i-h700-anbernic-rg35xx-2024-ddr3.dtbo"
+LINE="  FDTOVERLAYS /overlays/${OVERLAY}"
+
+base_conf() {
+  cat <<'EOF'
+LABEL ROCKNIX
+  LINUX /KERNEL
+  FDT /dtb.img
+  APPEND boot=LABEL=ROCKNIX disk=LABEL=STORAGE quiet
+EOF
+}
+
+fail() {
+  echo "FAIL: $*" >&2
+  exit 1
+}
+
+# voltage: 1200000, 1100000, other, or none (no vdd-dram regulator).
+# start: plain, overlay, indented-overlay (one leading space), or overlay-middle.
+# bins: both, or noddr3.
+run_case() {
+  local name="$1" voltage="$2" start="$3" bins="$4"
+  local work
+  work="$(mktemp -d)"
+
+  mkdir -p "${work}/flash/extlinux" "${work}/flash/device_trees" "${work}/flash/overlays"
+  mkdir -p "${work}/system/usr/share/bootloader/device_trees"
+  mkdir -p "${work}/system/usr/share/bootloader/overlays"
+  printf 'dtb\n' > "${work}/system/usr/share/bootloader/device_trees/board.dtb"
+  printf 'dtbo\n' > "${work}/system/usr/share/bootloader/overlays/${OVERLAY}"
+  printf 'ddr3-spl' > "${work}/system/usr/share/bootloader/H700_DDR3_u-boot-sunxi-with-spl.bin"
+  printf 'ddr4-spl' > "${work}/system/usr/share/bootloader/H700_DDR4_u-boot-sunxi-with-spl.bin"
+  if [ "${bins}" = "noddr3" ]; then
+    rm -f "${work}/system/usr/share/bootloader/H700_DDR3_u-boot-sunxi-with-spl.bin"
+  fi
+  : > "${work}/disk"
+  base_conf > "${work}/flash/extlinux/extlinux.conf"
+  case "${start}" in
+    plain) ;;
+    overlay)
+      printf '%s\n' "${LINE}" >> "${work}/flash/extlinux/extlinux.conf"
+      ;;
+    indented-overlay)
+      printf ' %s\n' "FDTOVERLAYS /overlays/${OVERLAY}" >> "${work}/flash/extlinux/extlinux.conf"
+      ;;
+    overlay-middle)
+      cat > "${work}/flash/extlinux/extlinux.conf" <<EOF
+LABEL ROCKNIX
+  LINUX /KERNEL
+  FDT /dtb.img
+  FDTOVERLAYS /overlays/${OVERLAY}
+  APPEND boot=LABEL=ROCKNIX disk=LABEL=STORAGE quiet
+EOF
+      ;;
+    *)
+      fail "${name}: bad start ${start}"
+      ;;
+  esac
+  cp "${work}/flash/extlinux/extlinux.conf" "${work}/before"
+
+  unshare --user --mount --map-root-user bash -c "
+    mount -t tmpfs tmpfs /sys
+    mkdir -p /sys/class/regulator
+    if [ '${voltage}' != 'none' ]; then
+      mkdir -p /sys/class/regulator/regulator.0
+      printf '%s\n' vdd-dram > /sys/class/regulator/regulator.0/name
+      printf '%s\n' '${voltage}' > /sys/class/regulator/regulator.0/microvolts
+    fi
+    BOOT_ROOT='${work}/flash' \
+    SYSTEM_ROOT='${work}/system' \
+    BOOT_DISK='${work}/disk' \
+    BOOT_PART='/dev/mmcblk0p1' \
+      bash '${UPDATE}' > '${work}/stdout' 2> '${work}/stderr'
+    printf '%s\n' \$? > '${work}/exit'
+  "
+
+  local conf spl hits
+  conf="$(cat "${work}/flash/extlinux/extlinux.conf")"
+  spl="$(dd if="${work}/disk" bs=1 skip=8192 count=8 2>/dev/null || true)"
+  hits="$(grep -c -F "${OVERLAY}" "${work}/flash/extlinux/extlinux.conf" || true)"
+
+  case "${name}" in
+    ddr3-adds)
+      {
+        base_conf
+        printf '%s\n' "${LINE}"
+      } | cmp -s - "${work}/flash/extlinux/extlinux.conf" || fail "${name}: extlinux.conf is not the base file plus one overlay line"
+      [ "${spl}" = "ddr3-spl" ] || fail "${name}: SPL at 8 KiB is '${spl}'"
+      grep -q "Adding DDR3 FDTOVERLAYS" "${work}/stdout" || fail "${name}: no add message"
+      ;;
+    ddr3-keeps)
+      cmp -s "${work}/before" "${work}/flash/extlinux/extlinux.conf" || fail "${name}: extlinux.conf changed"
+      [ "${hits}" = "1" ] || fail "${name}: expected one overlay line"
+      [ "${spl}" = "ddr3-spl" ] || fail "${name}: SPL at 8 KiB is '${spl}'"
+      grep -q "Adding DDR3 FDTOVERLAYS" "${work}/stdout" && fail "${name}: added a second line"
+      ;;
+    ddr3-keeps-odd-indent)
+      [ "${hits}" = "1" ] || fail "${name}: duplicated or dropped the flasher line (${hits})"
+      cmp -s "${work}/before" "${work}/flash/extlinux/extlinux.conf" || fail "${name}: rewrote an existing line"
+      [ "${spl}" = "ddr3-spl" ] || fail "${name}: SPL at 8 KiB is '${spl}'"
+      ;;
+    ddr4-removes-middle)
+      cat <<'EOF' | cmp -s - "${work}/flash/extlinux/extlinux.conf" || fail "${name}: overlay line was not the only line removed"
+LABEL ROCKNIX
+  LINUX /KERNEL
+  FDT /dtb.img
+  APPEND boot=LABEL=ROCKNIX disk=LABEL=STORAGE quiet
+EOF
+      [ "${spl}" = "ddr4-spl" ] || fail "${name}: SPL at 8 KiB is '${spl}'"
+      ;;
+    ddr4-removes)
+      [ "${hits}" = "0" ] || fail "${name}: overlay line still present"
+      base_conf | cmp -s - "${work}/flash/extlinux/extlinux.conf" || fail "${name}: other extlinux lines changed"
+      [ "${spl}" = "ddr4-spl" ] || fail "${name}: SPL at 8 KiB is '${spl}'"
+      grep -q "Removing DDR3 FDTOVERLAYS" "${work}/stdout" || fail "${name}: no remove message"
+      ;;
+    ddr4-already-plain)
+      cmp -s "${work}/before" "${work}/flash/extlinux/extlinux.conf" || fail "${name}: extlinux.conf changed"
+      [ "${spl}" = "ddr4-spl" ] || fail "${name}: SPL at 8 KiB is '${spl}'"
+      ;;
+    unknown-voltage|no-regulator|missing-ddr3-bin)
+      cmp -s "${work}/before" "${work}/flash/extlinux/extlinux.conf" || fail "${name}: extlinux.conf changed"
+      [ ! -s "${work}/disk" ] || fail "${name}: bootloader was written"
+      grep -q "Updating u-boot" "${work}/stdout" && fail "${name}: wrote a bootloader"
+      ;;
+    *)
+      fail "unknown case ${name}"
+      ;;
+  esac
+
+  # The label block other than the overlay line must survive every case.
+  grep -q '^LABEL ROCKNIX$' "${work}/flash/extlinux/extlinux.conf" || fail "${name}: lost LABEL"
+  grep -q 'LINUX /KERNEL' "${work}/flash/extlinux/extlinux.conf" || fail "${name}: lost LINUX"
+  grep -q 'FDT /dtb.img' "${work}/flash/extlinux/extlinux.conf" || fail "${name}: lost FDT"
+  grep -q 'APPEND boot=LABEL=ROCKNIX' "${work}/flash/extlinux/extlinux.conf" || fail "${name}: lost APPEND"
+
+  rm -rf "${work}"
+  echo "ok ${name}"
+}
+
+run_case ddr3-adds 1200000 plain both
+run_case ddr3-keeps 1200000 overlay both
+run_case ddr3-keeps-odd-indent 1200000 indented-overlay both
+run_case ddr4-removes 1100000 overlay both
+run_case ddr4-removes-middle 1100000 overlay-middle both
+run_case ddr4-already-plain 1100000 plain both
+run_case unknown-voltage 999999 overlay both
+run_case no-regulator none plain both
+run_case missing-ddr3-bin 1200000 plain noddr3
+
+echo "h700 update extlinux checks passed"

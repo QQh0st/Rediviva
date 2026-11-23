@@ -13,7 +13,12 @@ PKG_TOOLCHAIN="manual"
 PKG_NEED_UNPACK="${PROJECT_DIR}/${PROJECT}/bootloader ${PROJECT_DIR}/${PROJECT}/devices/${DEVICE}/bootloader"
 PKG_NEED_UNPACK+=" ${PROJECT_DIR}/${PROJECT}/options ${PROJECT_DIR}/${PROJECT}/devices/${DEVICE}/options"
 
-for PKG_SUBDEVICE in ${SUBDEVICES}; do
+# config.xml lists only the DDR4 subdevice, so the image build writes one disk.
+# Both SPL binaries still go in /usr/share/bootloader. update.sh and the flasher
+# choose DDR3 or DDR4 from the vdd-dram voltage.
+PKG_BOOTLOADERS="DDR4 DDR3"
+
+for PKG_SUBDEVICE in ${PKG_BOOTLOADERS}; do
   PKG_DEPENDS_TARGET+=" u-boot-${PKG_SUBDEVICE}"
   PKG_DEPENDS_UNPACK+=" u-boot-${PKG_SUBDEVICE}"
   PKG_NEED_UNPACK+=" $(get_pkg_directory u-boot-${PKG_SUBDEVICE})"
@@ -27,7 +32,7 @@ make_target() {
 makeinstall_target() {
   mkdir -p $INSTALL/usr/share/bootloader
 
-  for PKG_SUBDEVICE in ${SUBDEVICES}; do
+  for PKG_SUBDEVICE in ${PKG_BOOTLOADERS}; do
     # scripts/build redirects SYSROOT_PREFIX to a per-package staging dir for
     # the duration of makeinstall; PKG_ORIG_SYSROOT_PREFIX is the shared one.
     PKG_UBOOTBIN=${PKG_ORIG_SYSROOT_PREFIX}/usr/share/u-boot-${PKG_SUBDEVICE}/u-boot-sunxi-with-spl.bin

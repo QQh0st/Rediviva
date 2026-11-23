@@ -63,7 +63,9 @@ check_h700_support() {
     sun50i-h700-anbernic-rg40xx-v \
     sun50i-h700-anbernic-rg40xx-v-v2-panel | sort)
 
-  for section in DDR3 DDR4; do
+  # One disk image. DDR4 is the only subdevice with a <file> list.
+  # DDR3 boards boot that same image; the flasher selects their SPL and overlay.
+  for section in DDR4; do
     files=$(awk -v section="${section}" '
       $0 ~ "<" section { inside = 1; next }
       inside && $0 ~ "</" section ">" { inside = 0 }
@@ -80,6 +82,17 @@ check_h700_support() {
       return 1
     fi
   done
+
+  if grep -q '<DDR3' "${xml}"; then
+    echo "H700 config.xml still defines a DDR3 image subdevice." >&2
+    return 1
+  fi
+
+  overlay="${root}/projects/ROCKNIX/packages/kernel-drivers/device-tree-overlays/sources/H700/sun50i-h700-anbernic-rg35xx-2024-ddr3.dts"
+  if [ ! -f "${overlay}" ]; then
+    echo "Missing DDR3 overlay source ${overlay}" >&2
+    return 1
+  fi
 
   while read -r name; do
     h700_dtb_allowed "${name}" || {

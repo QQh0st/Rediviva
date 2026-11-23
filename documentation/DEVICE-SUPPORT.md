@@ -2,7 +2,7 @@
 
 This fork builds and boots Anbernic Allwinner H700 handhelds with a 640×480 panel. Other ROCKNIX devices are removed from the image list, the build, and the boot trees.
 
-DDR3 and DDR4 stay. Both RAM types shipped on these same models. Panel revisions stay too. A rev6 or v2 panel is the same handheld with a later LCD, still 640×480.
+DDR3 and DDR4 boards stay. Both RAM types shipped on these same models. The build writes one DDR4 image. A DDR3 board is prepared by the Rediviva Flasher, which writes the DDR3 bootloader at 8 KiB and adds the DDR3 FDTOVERLAYS line. Panel revisions stay too. A rev6 or v2 panel is the same handheld with a later LCD, still 640×480.
 
 ## Kept models
 
@@ -23,7 +23,9 @@ DDR3 and DDR4 stay. Both RAM types shipped on these same models. Panel revisions
 | RG40XX V, v2 panel | `sun50i-h700-anbernic-rg40xx-v-v2-panel` | dts directory |
 | RG28XX | `sun50i-h700-anbernic-rg28xx` | dts directory. Model string `Anbernic RG28XX`. Panel is rotated 270 degrees |
 
-The image still produces two files, `H700-DDR4` and `H700-DDR3`. `projects/ROCKNIX/devices/H700/bootloader/update.sh` picks the matching U-Boot from the `vdd-dram` regulator (1.2 V DDR3, 1.1 V DDR4). The DDR3 image adds `sun50i-h700-anbernic-rg35xx-2024-ddr3.dtbo` from `projects/ROCKNIX/packages/kernel-drivers/device-tree-overlays/sources/H700/`.
+The build produces one file, `ROCKNIX-H700.aarch64-YYYYMMDD-DDR4.img.gz`. `projects/ROCKNIX/devices/H700/packages/u-boot/package.mk` still installs both SPL binaries at `/usr/share/bootloader/` (`H700_DDR3_u-boot-sunxi-with-spl.bin` and `H700_DDR4_u-boot-sunxi-with-spl.bin`). `projects/ROCKNIX/devices/H700/bootloader/update.sh` picks the matching U-Boot from the `vdd-dram` regulator (1.2 V DDR3, 1.1 V DDR4) and writes it at 8 KiB. It adds or removes `FDTOVERLAYS /overlays/sun50i-h700-anbernic-rg35xx-2024-ddr3.dtbo` in `extlinux/extlinux.conf` so that line matches the bootloader it wrote. `check_update()` in `projects/ROCKNIX/packages/sysutils/busybox/scripts/init` replaces KERNEL and SYSTEM, then runs `update.sh`. It does not copy a new `extlinux.conf`.
+
+The DDR3 overlay source is `projects/ROCKNIX/packages/kernel-drivers/device-tree-overlays/sources/H700/sun50i-h700-anbernic-rg35xx-2024-ddr3.dts`. That package builds every dts under `sources/H700/` and installs the dtbo files to `/usr/share/bootloader/overlays`. `projects/ROCKNIX/bootloader/mkimage` copies that `overlays/` directory onto the FAT partition, so the DDR4 image still carries `overlays/sun50i-h700-anbernic-rg35xx-2024-ddr3.dtbo`.
 
 ## Removed H700 boards
 
@@ -45,7 +47,7 @@ The dts files for those five boards were deleted from `projects/ROCKNIX/devices/
 
 `projects/ROCKNIX/config.xml` is the list. `distributions/ROCKNIX/config/functions` reads it:
 
-- `SUBDEVICES` is every child that has `mkimage_options`. For H700 that is `DDR4` and `DDR3`, so `scripts/image` builds one image per RAM type.
+- `SUBDEVICES` is every child that has `mkimage_options`. For H700 that is `DDR4` only, so `scripts/image` builds one image. `scripts/mkimage` appends `-DDR4` to the filename.
 - `get_kernel_make_extracmd` turns each `<file>` into a kernel make target (`allwinner/<name>.dtb`). That string is `KERNEL_MAKE_EXTRACMD` in `projects/ROCKNIX/devices/H700/options`.
 - `projects/ROCKNIX/packages/linux/package.mk` copies out-of-tree dts into the kernel tree, builds those targets, then installs a dtb only when its name is in `config.xml`.
 
@@ -57,12 +59,13 @@ Base trees that are not in `devices/H700/linux/dts/` still build, because they s
 | --- | --- |
 | `Makefile` | `world` and `make` build `DEVICE=H700` only. `make update` uses H700 |
 | `config/options` | Defaults are `DISTRO=ROCKNIX`, `PROJECT=ROCKNIX`, `DEVICE=H700`. Any other distro, project, or device stops the build before those files are read |
-| `scripts/check-h700-support` | Requires the DDR3 and DDR4 `<file>` lists to be the 14 trees above, and requires the six 640×480 panel blobs. A 720 or 720×720 panel or tree fails the build |
+| `scripts/check-h700-support` | Requires the DDR4 `<file>` list to be the 14 trees above, rejects a DDR3 image subdevice, requires the DDR3 overlay source, and requires the six 640×480 panel blobs. A 720 or 720×720 panel or tree fails the build |
 | `scripts/test-h700-support` | Checks a valid H700 config, a rejected SoC, a rejected project, a rejected distro, and the board and panel names |
+| `scripts/test-h700-update-extlinux` | Runs `update.sh` with a fake vdd-dram sysfs and checks that the DDR3 FDTOVERLAYS line is added, kept, or removed with the SPL |
 
 There is no `.github/workflows` directory in this tree. Release and nightly matrices are not configured here. `.github` only has an issue template and a pull-request template.
 
-`tools/imgburn.sh` selects an image by device name. The usage example is H700.
+`tools/imgburn.sh` selects an image by device name. `H700` and `H700-DDR4` both match `ROCKNIX-H700.aarch64-*-DDR4.img.gz`. There is no second image for `H700-DDR3` to select.
 
 ## Device directories that were removed
 
