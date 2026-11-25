@@ -1,0 +1,48 @@
+#!/bin/bash
+# Host check: config/path names the build folder
+# build.<DISTRONAME>-<device>.<arch>. Substituting the distro directory
+# name looks for build.ROCKNIX-... and misses that folder.
+
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "${ROOT}"
+
+# The directory variable must end on a non-name character, so the
+# longer DISTRONAME form used by config/path is not a hit.
+bad_re='(^|[^A-Za-z0-9_])build\.\$\{?DISTRO\}?([^A-Za-z0-9_]|$)|\$\{BUILD_BASE\}\.\$\{?DISTRO\}?([^A-Za-z0-9_]|$)'
+
+line_is_bad() {
+  printf '%s\n' "$1" | grep -Eq -- "${bad_re}"
+}
+
+# Prove the matcher before trusting a clean tree.
+line_is_bad 'LIBROOT="${ROOT}/build.${DISTRO}-${DEVICE}.${LIBARCH}/image/system/"' \
+  || { echo "matcher missed a braced build path" >&2; exit 1; }
+line_is_bad 'rm -rf build.$DISTRO-${DEVICE}.${ARCH}' \
+  || { echo "matcher missed an unbraced build path" >&2; exit 1; }
+line_is_bad 'BUILD=${BUILD_ROOT}/${BUILD_BASE}.${DISTRO}-${DEVICE}.${ARCH}' \
+  || { echo "matcher missed a BUILD_BASE build path" >&2; exit 1; }
+if line_is_bad 'BUILD=${BUILD_ROOT}/${BUILD_BASE}.${DISTRONAME}-${DEVICE:-$PROJECT}.${TARGET_ARCH}'; then
+  echo "matcher flagged the DISTRONAME build folder" >&2
+  exit 1
+fi
+if line_is_bad '. "${DISTRO_DIR}/${DISTRO}/options"'; then
+  echo "matcher flagged a distro directory path" >&2
+  exit 1
+fi
+
+if ! grep -Eq '\$\{BUILD_BASE\}\.\$\{DISTRONAME\}-' config/path; then
+  echo "config/path does not name the build folder with DISTRONAME" >&2
+  exit 1
+fi
+
+# Tracked files only. This script holds the samples above on purpose.
+hits="$(git grep -nI -E -e "${bad_re}" -- . ':!scripts/check-build-paths' || true)"
+if [ -n "${hits}" ]; then
+  echo "Build folder paths must use DISTRONAME, matching config/path:" >&2
+  printf '%s\n' "${hits}" >&2
+  exit 1
+fi
+
+echo "build folder paths use DISTRONAME"
