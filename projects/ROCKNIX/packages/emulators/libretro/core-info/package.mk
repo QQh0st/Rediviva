@@ -15,6 +15,8 @@ makeinstall_target() {
   ${TOOLCHAIN}/bin/rename mednafen beetle ${PKG_BUILD}/*.info
 
   mkdir -p ${INSTALL}/usr/lib/libretro
+    # The upstream info set is copied whole. Cores that are no longer built
+    # still have an .info file here; RetroArch ignores an info file with no core.
+    # flycast2021 was an alias of flycast_libretro.info and is not built.
     cp -a ${PKG_BUILD}/*.info ${INSTALL}/usr/lib/libretro/
-    cp -a ${PKG_BUILD}/flycast_libretro.info ${INSTALL}/usr/lib/libretro/flycast2021_libretro.info
 }

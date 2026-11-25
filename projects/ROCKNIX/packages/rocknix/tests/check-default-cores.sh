@@ -1,7 +1,8 @@
 #!/bin/bash
-# Host check: each H700 RetroArch default core has a .so the aarch64
-# image installs. A .so that is copied only in an ARCH=arm branch does
-# not count. No firmware image is built.
+# Host check: every H700 system core, default or alternate, names a core
+# the aarch64 image actually builds. A package.mk that is still in the
+# tree but is not on the emulator package list does not count.
+# Also checks the fresh RetroArch template. No firmware image is built.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../../../../.." && pwd)"
@@ -10,6 +11,9 @@ LIBRETRO="${ROOT}/projects/ROCKNIX/packages/emulators/libretro"
 RUNEMU="${ROOT}/projects/ROCKNIX/packages/rocknix/sources/scripts/runemu.sh"
 COREINFO="${LIBRETRO}/core-info/package.mk"
 PCSX="${LIBRETRO}/pcsx_rearmed-lr/package.mk"
+TEMPLATE="${ROOT}/projects/ROCKNIX/packages/rocknix/config/system/configs/system.cfg"
+RACFG="${ROOT}/projects/ROCKNIX/packages/emulators/libretro/retroarch/sources/H700/retroarch.cfg"
+DEFAULTS="${ROOT}/projects/ROCKNIX/packages/rocknix/sources/scripts/display-defaults.sh"
 
 fail() {
   echo "FAIL: $*" >&2
@@ -21,15 +25,26 @@ if grep -n 'pcsx_rearmed32' "${RECIPE}" "${RUNEMU}" "${COREINFO}" "${PCSX}" >/de
   fail "pcsx_rearmed32 is still referenced"
 fi
 
-default_core="$(awk '
-  $1 == "add_emu_core" && $2 == "psx" && $3 == "retroarch" && $5 == "true" { print $4 }
-' "${RECIPE}")"
-if [ "${default_core}" != "pcsx_rearmed" ]; then
-  fail "PlayStation default is ${default_core}, want pcsx_rearmed"
-fi
+# The H700 image is aarch64 and builds the 32-bit helper list too.
+eval "$(bash -c '
+  set +u
+  ARCH=aarch64
+  ENABLE_32BIT=true
+  . "$1"
+  printf "LIBRETRO_CORES=%q\n" "${LIBRETRO_CORES}"
+  printf "PKG_EMUS=%q\n" "${PKG_EMUS}"
+  printf "EMUS_32BIT=%q\n" "${EMUS_32BIT}"
+' _ "${RECIPE}")"
 
-# .so names copied outside an arm-only case arm).
-mapfile -t SOS < <(find "${LIBRETRO}" -name package.mk -print0 | xargs -0 awk '
+# .so names copied by a package that this image builds.
+# A .so that is copied only in an ARCH=arm branch does not count.
+SOS=()
+for pkg in ${LIBRETRO_CORES} ${EMUS_32BIT}; do
+  mk="${LIBRETRO}/${pkg}/package.mk"
+  [ -f "${mk}" ] || continue
+  while IFS= read -r so; do
+    [ -n "${so}" ] && SOS+=("${so}")
+  done < <(awk '
     FNR == 1 { arm = 0 }
     /^[[:space:]]*arm\)/ {
       if ($0 !~ /;;/)
@@ -40,18 +55,35 @@ mapfile -t SOS < <(find "${LIBRETRO}" -name package.mk -print0 | xargs -0 awk '
     arm { next }
     /^[[:space:]]*esac/ { arm = 0 }
     {
-      while (match($0, /[A-Za-z0-9_+-]+_libretro\.so/)) {
-        print substr($0, RSTART, RLENGTH)
-        $0 = substr($0, RSTART + RLENGTH)
+      line = $0
+      while (match(line, /[A-Za-z0-9_+-]+_libretro\.so/)) {
+        print substr(line, RSTART, RLENGTH)
+        line = substr(line, RSTART + RLENGTH)
+      }
+      # fake08 copies fake08_libretro.{so,info}
+      line = $0
+      while (match(line, /[A-Za-z0-9_+-]+_libretro\.\{so/)) {
+        print substr(line, RSTART, RLENGTH - 3) "so"
+        line = substr(line, RSTART + RLENGTH)
       }
     }
-  ' | sort -u)
+  ' "${mk}")
+done
 
 have_so() {
   local name="$1"
   local so
   for so in "${SOS[@]}"; do
     [ "${so}" = "${name}" ] && return 0
+  done
+  return 1
+}
+
+in_emus() {
+  local name="$1"
+  local emu
+  for emu in ${PKG_EMUS} ${EMUS_32BIT}; do
+    [ "${emu}" = "${name}" ] && return 0
   done
   return 1
 }
@@ -65,29 +97,35 @@ allow() {
 }
 
 missing=0
-while read -r core; do
+while read -r system emulator core flag; do
   [ -n "${core}" ] || continue
+  if [ "${emulator}" != "retroarch" ]; then
+    if in_emus "${emulator}"; then
+      continue
+    fi
+    echo "${system} emulator ${emulator} is not in the image package list" >&2
+    missing=1
+    continue
+  fi
   so="${core}_libretro.so"
-  if have_so "${so}"; then
+  if have_so "${so}" || allow "${core}"; then
     continue
   fi
-  if allow "${core}"; then
-    continue
-  fi
-  echo "default core ${core} has no aarch64 install of ${so}" >&2
+  echo "${system} core ${core} (${flag}) has no built ${so}" >&2
   missing=1
 done < <(awk '
-  $1 == "add_emu_core" && $3 == "retroarch" && $5 == "true" { print $4 }
-' "${RECIPE}" | sort -u)
+  $1 == "add_emu_core" { print $2, $3, $4, $5 }
+' "${RECIPE}")
 
-# An extra .info copy must name a .so the aarch64 image installs.
+# An explicit .info copy must name a .so this image builds.
+# The wildcard copy of upstream .info files is not a core assignment.
 while read -r info; do
   [ -n "${info}" ] || continue
   so="${info%.info}.so"
   if have_so "${so}"; then
     continue
   fi
-  echo "core info ${info} is installed without ${so}" >&2
+  echo "core info ${info} is installed without a built ${so}" >&2
   missing=1
 done < <(awk '
   /_libretro\.info/ {
@@ -102,8 +140,89 @@ done < <(awk '
   }
 ' "${COREINFO}" | sort -u)
 
+cfg_value() {
+  local file="$1"
+  local key="$2"
+  awk -v key="${key}" '
+    index($0, key "=") == 1 { print substr($0, length(key) + 2); found=1; exit }
+    END { if (!found) exit 1 }
+  ' "${file}"
+}
+
+assert_eq() {
+  local got="$1"
+  local want="$2"
+  local label="$3"
+  if [ "${got}" != "${want}" ]; then
+    echo "${label}: got [${got}] want [${want}]" >&2
+    missing=1
+  fi
+}
+
+assert_eq "$(cfg_value "${TEMPLATE}" global.retroarch.menu_driver)" "xmb" "menu driver"
+assert_eq "$(cfg_value "${TEMPLATE}" global.incrementalsavestates)" "1" "savestate index"
+assert_eq "$(cfg_value "${TEMPLATE}" global.maxincrementalsaves)" "25" "savestate keep"
+assert_eq "$(cfg_value "${TEMPLATE}" global.rewind)" "0" "global rewind stays off"
+assert_eq "$(cfg_value "${TEMPLATE}" global.rewindgranularity)" "2" "rewind granularity"
+assert_eq "$(cfg_value "${TEMPLATE}" global.rewindaudiomute)" "true" "rewind audio mute"
+assert_eq "$(cfg_value "${TEMPLATE}" nes.rewind)" "1" "nes rewind"
+assert_eq "$(cfg_value "${TEMPLATE}" snes.rewind)" "1" "snes rewind"
+assert_eq "$(cfg_value "${TEMPLATE}" sega32x.rewind)" "1" "32x rewind"
+assert_eq "$(cfg_value "${TEMPLATE}" gb.rewind)" "1" "gb rewind"
+assert_eq "$(cfg_value "${TEMPLATE}" gba.rewind)" "1" "gba rewind"
+if cfg_value "${TEMPLATE}" psx.rewind >/dev/null 2>&1; then
+  echo "psx.rewind is set; PS1 rewind stays off" >&2
+  missing=1
+fi
+if cfg_value "${TEMPLATE}" n64.rewind >/dev/null 2>&1; then
+  echo "n64.rewind is set; N64 rewind stays off" >&2
+  missing=1
+fi
+if grep -q 'parallel_n64' "${TEMPLATE}"; then
+  echo "system.cfg still names parallel_n64" >&2
+  missing=1
+fi
+
+ra_value() {
+  local key="$1"
+  awk -v key="${key}" '
+    $1 == key && $2 == "=" { gsub(/"/, "", $3); print $3; found=1; exit }
+    END { if (!found) exit 1 }
+  ' "${RACFG}"
+}
+
+assert_eq "$(ra_value menu_driver)" "xmb" "retroarch menu_driver"
+assert_eq "$(ra_value audio_fastforward_mute)" "true" "fast-forward mute"
+assert_eq "$(ra_value audio_rewind_mute)" "true" "rewind mute"
+assert_eq "$(ra_value savestate_auto_index)" "true" "retroarch savestate index"
+assert_eq "$(ra_value savestate_max_keep)" "25" "retroarch savestate keep"
+assert_eq "$(ra_value rewind_enable)" "false" "global rewind_enable stays off"
+assert_eq "$(ra_value rewind_granularity)" "2" "retroarch rewind granularity"
+assert_eq "$(ra_value rewind_buffer_size)" "20971520" "rewind buffer stays 20 MB"
+
+# An existing card keeps values it already saved. display-defaults.sh is
+# what an upgrade runs, and it must not replace these keys.
+WORK="$(mktemp -d)"
+trap 'rm -rf "${WORK}"' EXIT
+cat > "${WORK}/system.cfg" <<'EOF'
+global.retroarch.menu_driver=ozone
+global.incrementalsavestates=0
+global.rewind=0
+nes.rewind=0
+nes.integerscale=0
+EOF
+bash "${DEFAULTS}" "${WORK}/system.cfg" >/dev/null
+assert_eq "$(cfg_value "${WORK}/system.cfg" global.retroarch.menu_driver)" "ozone" "saved menu driver"
+assert_eq "$(cfg_value "${WORK}/system.cfg" global.incrementalsavestates)" "0" "saved savestate index"
+assert_eq "$(cfg_value "${WORK}/system.cfg" global.rewind)" "0" "saved global rewind"
+assert_eq "$(cfg_value "${WORK}/system.cfg" nes.rewind)" "0" "saved nes rewind"
+if cfg_value "${WORK}/system.cfg" global.maxincrementalsaves >/dev/null 2>&1; then
+  echo "upgrade added maxincrementalsaves onto a card that did not have it" >&2
+  missing=1
+fi
+
 if [ "${missing}" -ne 0 ]; then
-  fail "a default core or info file has no matching aarch64 .so"
+  fail "a system core is not built, or a fresh-install default is wrong"
 fi
 
 echo "default core install checks passed"

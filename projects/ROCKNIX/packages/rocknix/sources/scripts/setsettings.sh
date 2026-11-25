@@ -125,18 +125,18 @@ declare -a HAS_CHEEVOS=(    arcade
                             wonderswancolor
 )
 
+# Systems that stay off even if rewind is requested. PS1 and newer are
+# left off by not setting a per-system rewind key (global.rewind stays 0).
+# 32X, Odyssey 2, and ZX Spectrum are 8/16-bit, so they are not listed here.
 declare -a NO_REWIND=(  atomiswave
                         dreamcast
                         mame
                         n64
                         naomi
                         neogeocd
-                        odyssey2
                         psp
                         pspminis
                         saturn
-                        sega32x
-                        zxspectrum
 )
 
 declare -a NO_RUNAHEAD=(    atomiswave
@@ -162,8 +162,7 @@ declare -a NO_ANALOG=(  dreamcast
                         wonderswancolor
 )
 
-declare -a IS_32BIT=(   gpsp
-                        pcsx_rearmed
+declare -a IS_32BIT=(   pcsx_rearmed
 )
 
 declare -a CORE_RATIOS=(    4/3
@@ -764,12 +763,29 @@ function set_overlay() {
 }
 
 function set_rewind() {
+    # rewind_enable is per system. The global retroarch.cfg value stays off.
+    # Granularity and rewind-audio mute are applied only when this system's
+    # own keys exist, so an older card that never saved them is left alone.
     local REWIND="$(game_setting rewind)"
     case ${REWIND} in
         1)
             case $(match ${PLATFORM} ${NO_REWIND[@]}) in
                 0)
                     add_setting "none" "rewind_enable" "true"
+                    local GRANULARITY="$(game_setting rewindgranularity)"
+                    if [ -n "${GRANULARITY}" ]
+                    then
+                        add_setting "none" "rewind_granularity" "${GRANULARITY}"
+                    fi
+                    local REWIND_MUTE="$(game_setting rewindaudiomute)"
+                    case ${REWIND_MUTE} in
+                        1|true|True)
+                            add_setting "none" "audio_rewind_mute" "true"
+                        ;;
+                        0|false|False)
+                            add_setting "none" "audio_rewind_mute" "false"
+                        ;;
+                    esac
                 ;;
                 *)
                     add_setting "none" "rewind_enable" "false"
@@ -909,33 +925,6 @@ function set_tatemode() {
     fi
 }
 
-function set_n64opts() {
-    log "Set up N64..."
-    if [ "${CORE}" = "parallel_n64" ]
-    then
-        local PARALLELN64DIR="${RETROARCH_PATH}/config/ParaLLEl N64"
-        if [ ! -d "${PARALLELN64DIR}" ]
-        then
-            mkdir -p "${PARALLELN64DIR}"
-        fi
-
-        if [ ! -f "${PARALLELN64DIR}/ParaLLEl N64.opt" ]
-        then
-            cp "/usr/config/retroarch/ParaLLEl N64.opt" "${PARALLELN64DIR}/ParaLLEl N64.opt"
-        fi
-        local VIDEO_CORE="$(game_setting parallel_n64_video_core)"
-        sed -i '/parallel-n64-gfxplugin = /c\parallel-n64-gfxplugin = "'${VIDEO_CORE}'"' "${PARALLELN64DIR}/ParaLLEl N64.opt"
-        local SCREENSIZE="$(game_setting parallel_n64_internal_resolution)"
-        sed -i '/parallel-n64-screensize = /c\parallel-n64-screensize = "'${SCREENSIZE}'"' "${PARALLELN64DIR}/ParaLLEl N64.opt"
-        local GAMESPEED="$(game_setting parallel_n64_gamespeed)"
-        sed -i '/parallel-n64-framerate = /c\parallel-n64-framerate = "'${GAMESPEED}'"' "${PARALLELN64DIR}/ParaLLEl N64.opt"
-        local ACCURACY="$(game_setting parallel_n64_gfx_accuracy)"
-        sed -i '/parallel-n64-gfxplugin-accuracy = /c\parallel-n64-gfxplugin-accuracy = "'${ACCURACY}'"' "${PARALLELN64DIR}/ParaLLEl N64.opt"
-        local CONTROLLERPAK="$(game_setting parallel_n64_controller_pak)"
-        sed -i '/parallel-n64-pak1 = /c\parallel-n64-pak1 = "'${CONTROLLERPAK}'"' "${PARALLELN64DIR}/ParaLLEl N64.opt"
-    fi
-}
-
 function set_saturnopts() {
     log "Set up Saturn..."
     if [ "${CORE}" = "kronos" ]
@@ -967,23 +956,6 @@ function set_saturnopts() {
     fi
 }
 
-function set_snesopts() {
-    log "Set up SNES..."
-    if [ "${CORE}" = "beetle_supafaust" ]
-    then
-        log "Set up beetle_supafaust"
-        local FAUSTDIR="${RETROARCH_PATH}/config/Supafaust"
-        if [ ! -d "${FAUSTDIR}" ]
-        then
-            mkdir -p "${FAUSTDIR}"
-        fi
-        if [ ! -f "${FAUSTDIR}/Supafaust.opt" ]
-        then
-            cp "/usr/config/retroarch/Supafaust.opt" "${FAUSTDIR}/Supafaust.opt"
-        fi
-    fi
-}
-
 function set_dreamcastopts() {
     log "Set up Dreamcast..."
     if [ "${CORE}" = "flycast" ]
@@ -1000,53 +972,6 @@ function set_dreamcastopts() {
         fi
         local FRAME_SKIP="$(game_setting frame_skip)"
         sed -i '/flycast_auto_skip_frame = /c\flycast_auto_skip_frame = "'${FRAME_SKIP}'"' "${FLYCASTDIR}/Flycast.opt"
-    fi
-}
-
-function set_melondsds_opt() {
-    local OPT_FILE="${1}"
-    local OPT_KEY="${2}"
-    local OPT_VALUE="${3}"
-    if grep -q "^${OPT_KEY} = " "${OPT_FILE}"
-    then
-        sed -i "/^${OPT_KEY} = /c\\${OPT_KEY} = \"${OPT_VALUE}\"" "${OPT_FILE}"
-    else
-        echo "${OPT_KEY} = \"${OPT_VALUE}\"" >>"${OPT_FILE}"
-    fi
-}
-
-function set_melondsdsopts() {
-    log "Set up melonDS DS..."
-    if [ "${CORE}" = "melondsds" ]
-    then
-        local MELONDSDSDIR="${RETROARCH_PATH}/config/melonDS DS"
-        if [ ! -d "${MELONDSDSDIR}" ]
-        then
-            mkdir -p "${MELONDSDSDIR}"
-        fi
-
-        if [ ! -f "${MELONDSDSDIR}/melonDS DS.opt" ]
-        then
-            cat <<EOF >"${MELONDSDSDIR}/melonDS DS.opt"
-melonds_boot_mode = "direct"
-melonds_console_mode = "ds"
-melonds_show_cursor = "timeout"
-melonds_touch_mode = "auto"
-EOF
-        fi
-
-        if [ "${PLATFORM}" = "ndsiware" ]
-        then
-            sed -i '/melonds_console_mode = /c\melonds_console_mode = "dsi"' "${MELONDSDSDIR}/melonDS DS.opt"
-        else
-            sed -i '/melonds_console_mode = /c\melonds_console_mode = "ds"' "${MELONDSDSDIR}/melonDS DS.opt"
-        fi
-
-        if [ "${DEVICE_HAS_TOUCHSCREEN}" = "true" ]
-        then
-            sed -i '/melonds_show_cursor = /c\melonds_show_cursor = "disabled"' "${MELONDSDSDIR}/melonDS DS.opt"
-            sed -i '/melonds_touch_mode = /c\melonds_touch_mode = "touch"' "${MELONDSDSDIR}/melonDS DS.opt"
-        fi
     fi
 }
 
@@ -1341,15 +1266,12 @@ set_runahead &
 set_audiolatency &
 set_analogsupport &
 set_tatemode &
-set_n64opts &
 set_saturnopts &
-set_snesopts &
 set_dreamcastopts &
 
 ### Sed operations are expensive, so they are staged and executed as
 ### a single process when all forks complete.
 wait
-set_melondsdsopts
 flush_settings
 
 cleanup
