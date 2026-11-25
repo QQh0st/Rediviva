@@ -179,21 +179,8 @@ case ${EMULATOR} in
     ### Set set_kill to kill the appropriate retroarch
     set_kill set "retroarch retroarch32"
 
-    ### Assume we're running 64bit Retroarch
+    ### H700 libretro cores are the 64-bit build. gpsp and desmume are not shipped.
     RABIN="retroarch"
-
-    case ${HW_ARCH} in
-      aarch64)
-        if [[ "${CORE}" =~ gpsp ]] || \
-           [[ "${CORE}" =~ desmume ]]
-        then
-          ### Configure for 32bit Retroarch
-          ${VERBOSE} && log $0 "Configuring for 32bit cores."
-          export RABIN="retroarch32"
-        fi
-      ;;
-    esac
-
 
     ### Configure specific emulator requirements
     case ${CORE} in

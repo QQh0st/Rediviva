@@ -236,9 +236,9 @@ J_CONF_PATH="${WORK}/launch.cfg" \
   bash "${SETSETTINGS}" gb "Kept.gb" gambatte > "${saved}/stdout-kept.txt"
 assert_eq "$(cat "${saved}/config/Gambatte/Kept.gb.opt")" 'gambatte_gb_colorization = "custom"' "saved game opt"
 
-# Game Gear and Master System share Gearsystem, and do not share a shader.
-gg=$(launch gamegear "sets/usa/Nested.gg" gearsystem)
-sms=$(launch mastersystem "sets/usa/Nested.sms" gearsystem)
+# Game Gear and Master System share Genesis Plus GX, and do not share a shader.
+gg=$(launch gamegear "sets/usa/Nested.gg" genesis_plus_gx)
+sms=$(launch mastersystem "sets/usa/Nested.sms" genesis_plus_gx)
 assert_eq "$(append_value video_shader_enable "${gg}/append.cfg")" "false" "per-ROM gg shader off"
 if grep -q 'lcd3x.slangp' "${gg}/stdout.txt"; then
   fail "per-ROM gg shader was still requested"
@@ -248,7 +248,7 @@ assert_eq "$(append_value aspect_ratio_index "${sms}/append.cfg")" "0" "sms 4:3 
 assert_eq "$(append_value video_scale_integer "${sms}/append.cfg")" "1" "sms integer"
 assert_eq "$(append_value aspect_ratio_index "${gg}/append.cfg")" "22" "gg native aspect"
 if find "${gg}/config" "${sms}/config" -name '*.cfg' 2>/dev/null | grep -q .; then
-  fail "gearsystem seeded a cfg override"
+  fail "genesis plus gx seeded a cfg override"
 fi
 
 gba=$(launch gba "folder/deep/Game.gba" mgba)

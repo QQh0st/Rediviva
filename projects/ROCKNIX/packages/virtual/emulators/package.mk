@@ -8,38 +8,36 @@ PKG_SECTION="emulation" # Do not change to virtual or makeinstall_target will no
 PKG_LONGDESC="Emulation metapackage."
 PKG_TOOLCHAIN="manual"
 
-PKG_EMUS="pico-8 scummvm-sa"
+PKG_EMUS="pico-8 scummvm-sa dsperate-sa"
 
 EMUS_32BIT=""
 
 PKG_RETROARCH="core-info libretro-database retroarch retroarch-assets retroarch-joypads retroarch-overlays retropie-shaders slang-shaders"
 
-LIBRETRO_CORES="81-lr a5200-lr arduous-lr atari800-lr b2-lr beetle-gba-lr beetle-lynx-lr beetle-ngp-lr beetle-pce-lr beetle-pce-fast-lr \
-                beetle-pcfx-lr bk-lr bsnes2014-accuracy-lr bsnes2014-balanced-lr bsnes2014-performance-lr bsnes-mercury-accuracy-lr     \
-                bsnes-mercury-balanced-lr bsnes-mercury-performance-lr beetle-supafaust-lr beetle-supergrafx-lr beetle-vb-lr            \
-                beetle-wswan-lr bluemsx-lr cap32-lr crocods-lr daphne-lr doublecherrygb-lr dosbox-core-lr dosbox-pure-lr                \
-                easyrpg-lr emuscv-lr fake08-lr fbalpha2012-lr fbalpha2019-lr fbneo-lr fceumm-lr flycast-lr fmsx-lr                      \
-                freechaf-lr freeintv-lr freej2me-lr fuse-lr gambatte-lr gearboy-lr gearcoleco-lr geargrafx-lr gearlynx-lr gearsystem-lr \
-                geolith-lr genesis-plus-gx-lr genesis-plus-gx-wide-lr gw-lr handy-lr hatari-lr idtech-lr jaxe-lr mame-lr                \
-                mame2003-plus-lr mame2010-lr mame2015-lr melonds-lr melonds-ds-lr mesen-lr mesen-s-lr mgba-lr minivmac-lr mojozork-lr   \
-                mu-lr mupen64plus-lr mupen64plus-nx-lr neocd_lr nestopia-lr np2kai-lr o2em-lr opera-lr parallel-n64-lr pcsx_rearmed-lr  \
-                picodrive-lr pokemini-lr potator-lr prboom-lr prosystem-lr puae-lr puae2021-lr px68k-lr quasi88-lr quicknes-lr race-lr  \
-                same_cdi-lr sameboy-lr sameduck-lr scummvm-lr skyemu-lr smsplus-gx-lr snes9x-lr snes9x2002-lr snes9x2005_plus-lr        \
-                snes9x2010-lr stella-lr supersnes9x-lr swanstation-lr tgbdual-lr theodore-lr tic80-lr uzem-lr vba-next-lr       \
-                vbam-lr vecx-lr vice-lr vircon32-lr virtualjaguar-lr xmil-lr wasm4-lr yabasanshiro-lr"
+# One libretro core per system. Arcade also keeps mame2003-plus as the fallback.
+# mame-lr is not an arcade core here. GP32 has no other core, so current MAME
+# stays in the build and is assigned only to that system.
+LIBRETRO_CORES="81-lr arduous-lr atari800-lr b2-lr beetle-ngp-lr beetle-pcfx-lr bk-lr beetle-vb-lr \
+                beetle-wswan-lr bluemsx-lr cap32-lr daphne-lr dosbox-pure-lr easyrpg-lr emuscv-lr   \
+                fake08-lr fbneo-lr flycast-lr freechaf-lr freeintv-lr freej2me-lr fuse-lr           \
+                gambatte-lr gearcoleco-lr geargrafx-lr gearlynx-lr genesis-plus-gx-lr gw-lr         \
+                hatari-lr idtech-lr jaxe-lr mame-lr mame2003-plus-lr mgba-lr minivmac-lr            \
+                mojozork-lr mu-lr mupen64plus-nx-lr neocd_lr nestopia-lr np2kai-lr o2em-lr opera-lr \
+                pcsx_rearmed-lr picodrive-lr pokemini-lr potator-lr prboom-lr prosystem-lr puae-lr  \
+                px68k-lr quasi88-lr race-lr same_cdi-lr sameduck-lr scummvm-lr snes9x-lr stella-lr  \
+                theodore-lr tic80-lr uzem-lr vecx-lr vice-lr vircon32-lr virtualjaguar-lr wasm4-lr  \
+                xmil-lr yabasanshiro-lr"
 
 ### aarch64 packages. The 32-bit userland build (ARCH=arm) does not add these.
 if [ "${ARCH}" = "aarch64" ]; then
-  LIBRETRO_CORES+=" duckstation-lr flycast2021-lr ppsspp-lr"
+  LIBRETRO_CORES+=" ppsspp-lr"
   PKG_EMUS+=" box64 portmaster"
 fi
 
-### H700 shaders, uae4arm, and the 32-bit cores when ENABLE_32BIT=true.
-# pcsx_rearmed stays on the 64-bit core in LIBRETRO_CORES. gpsp and
-# desmume are still built as 32-bit and copied into the aarch64 image.
-[ "${ENABLE_32BIT}" == "true" ] && EMUS_32BIT="box86 desmume-lr gpsp-lr"
+# box86 is the 32-bit userspace helper. gpsp and desmume are not built:
+# GBA is mgba, and Nintendo DS is the standalone DSperate emulator.
+[ "${ENABLE_32BIT}" == "true" ] && EMUS_32BIT="box86"
 PKG_DEPENDS_TARGET+=" common-shaders glsl-shaders"
-LIBRETRO_CORES+=" uae4arm-lr"
 
 # Split building emulators into 2 stages, needed to fit the jobs into the 6 hour GH runner time limit.
 case "${TARGET_TYPE}" in
@@ -111,30 +109,20 @@ makeinstall_target() {
   add_es_system 3do
 
   ### Commodore Amiga
-  add_emu_core amiga retroarch puae2021 true
-  add_emu_core amiga retroarch puae false
-  add_emu_core amiga retroarch uae4arm false
+  add_emu_core amiga retroarch puae true
   add_es_system amiga
 
   ### Commodore Amiga CD32
-  add_emu_core amigacd32 retroarch puae2021 true
-  add_emu_core amigacd32 retroarch puae false
-  add_emu_core amigacd32 retroarch uae4arm false
+  add_emu_core amigacd32 retroarch puae true
   add_es_system amigacd32
 
   ### Amstrad CPC
-  add_emu_core amstradcpc retroarch crocods true
-  add_emu_core amstradcpc retroarch cap32 false
+  add_emu_core amstradcpc retroarch cap32 true
   add_es_system amstradcpc
 
   ### Arcade
-  add_emu_core arcade retroarch mame2003_plus true
-  add_emu_core arcade retroarch mame2010 false
-  add_emu_core arcade retroarch mame2015 false
-  add_emu_core arcade retroarch fbneo false
-  add_emu_core arcade retroarch fbalpha2012 false
-  add_emu_core arcade retroarch fbalpha2019 false
-  add_emu_core arcade retroarch mame false
+  add_emu_core arcade retroarch fbneo true
+  add_emu_core arcade retroarch mame2003_plus false
   add_es_system arcade
 
   ### Arduboy
@@ -146,8 +134,7 @@ makeinstall_target() {
   add_es_system atari2600
 
   ### Atari 5200 Libretro
-  add_emu_core atari5200 retroarch a5200 true
-  add_emu_core atari5200 retroarch atari800 false
+  add_emu_core atari5200 retroarch atari800 true
   add_es_system atari5200
 
   ### Atari 7800
@@ -163,8 +150,7 @@ makeinstall_target() {
   add_es_system atarist
 
   ## Sammy Atomiswave
-  add_emu_core atomiswave retroarch flycast2021 true
-  add_emu_core atomiswave retroarch flycast false
+  add_emu_core atomiswave retroarch flycast true
   add_es_system atomiswave
 
   ### Fairchild Channel F
@@ -173,8 +159,6 @@ makeinstall_target() {
 
   ### ColecoVision
   add_emu_core colecovision retroarch gearcoleco true
-  add_emu_core colecovision retroarch bluemsx false
-  add_emu_core colecovision retroarch smsplus false
   add_es_system colecovision
 
   ### Commodore 128
@@ -200,22 +184,16 @@ makeinstall_target() {
   ### Capcom Playsystem 1
   add_emu_core cps1 retroarch fbneo true
   add_emu_core cps1 retroarch mame2003_plus false
-  add_emu_core cps1 retroarch mame2010 false
-  add_emu_core cps1 retroarch fbalpha2012 false
   add_es_system cps1
 
   ### Capcom Playsystem 2
   add_emu_core cps2 retroarch fbneo true
   add_emu_core cps2 retroarch mame2003_plus false
-  add_emu_core cps2 retroarch mame2010 false
-  add_emu_core cps2 retroarch fbalpha2012 false
   add_es_system cps2
 
   ### Capcom Playsystem 3
   add_emu_core cps3 retroarch fbneo true
   add_emu_core cps3 retroarch mame2003_plus false
-  add_emu_core cps3 retroarch mame2010 false
-  add_emu_core cps3 retroarch fbalpha2012 false
   add_es_system cps3
 
   ### Daphne
@@ -223,8 +201,7 @@ makeinstall_target() {
   add_es_system daphne
 
   ### Sega Dreamcast
-  add_emu_core dreamcast retroarch flycast2021 true
-  add_emu_core dreamcast retroarch flycast false
+  add_emu_core dreamcast retroarch flycast true
   add_es_system dreamcast
 
   ### EasyRPG
@@ -237,26 +214,15 @@ makeinstall_target() {
 
   ### Nintendo Famicom
   add_emu_core famicom retroarch nestopia true
-  add_emu_core famicom retroarch fceumm false
-  add_emu_core famicom retroarch quicknes false
-  add_emu_core famicom retroarch mesen false
   add_es_system famicom
 
   ### Nintendo Famicom Disk System
   add_emu_core fds retroarch nestopia true
-  add_emu_core fds retroarch fceumm false
-  add_emu_core fds retroarch quicknes false
-  add_emu_core fds retroarch mesen false
   add_es_system fds
 
   ### Final Burn Neo
   add_emu_core fbn retroarch fbneo true
   add_emu_core fbn retroarch mame2003_plus false
-  add_emu_core fbn retroarch mame2010 false
-  add_emu_core fbn retroarch mame2015 false
-  add_emu_core fbn retroarch mame false
-  add_emu_core fbn retroarch fbalpha2012 false
-  add_emu_core fbn retroarch fbalpha2019 false
   add_es_system fbn
 
   ### iD Software game engines
@@ -270,98 +236,42 @@ makeinstall_target() {
 
   ### Nintendo Game and Watch
   add_emu_core gameandwatch retroarch gw true
-  add_emu_core gameandwatch retroarch mame false
   add_es_system gameandwatch
 
   ### Nintendo GameBoy
   add_emu_core gb retroarch gambatte true
-  add_emu_core gb retroarch sameboy false
-  add_emu_core gb retroarch gearboy false
-  add_emu_core gb retroarch tgbdual false
-  add_emu_core gb retroarch mgba false
-  add_emu_core gb retroarch vbam false
-  add_emu_core gb retroarch DoubleCherryGB false
-  add_emu_core gb retroarch skyemu false
-  add_emu_core gb retroarch mesen-s false
-  add_emu_core gb retroarch supersnes9x false
   add_es_system gb
 
   ### Nintendo GameBoy Hacks
   add_emu_core gbh retroarch gambatte true
-  add_emu_core gbh retroarch sameboy false
-  add_emu_core gbh retroarch gearboy false
-  add_emu_core gbh retroarch tgbdual false
-  add_emu_core gbh retroarch mgba false
-  add_emu_core gbh retroarch vbam false
-  add_emu_core gbh retroarch DoubleCherryGB false
-  add_emu_core gbh retroarch skyemu false
-  add_emu_core gbh retroarch mesen-s false
-  add_emu_core gbh retroarch supersnes9x false
   add_es_system gbh
 
   ### Nintendo GameBoy Advance
   add_emu_core gba retroarch mgba true
-  add_emu_core gba retroarch vbam false
-  add_emu_core gba retroarch vba_next false
-  add_emu_core gba retroarch beetle_gba false
-  add_emu_core gba retroarch skyemu false
-  add_emu_core gba retroarch gpsp false
   add_es_system gba
 
   ### Nintendo GameBoy Advance Hacks
   add_emu_core gbah retroarch mgba true
-  add_emu_core gbah retroarch vbam false
-  add_emu_core gbah retroarch vba_next false
-  add_emu_core gbah retroarch beetle_gba false
-  add_emu_core gbah retroarch skyemu false
-  add_emu_core gbah retroarch gpsp false
   add_es_system gbah
 
   ### Nintendo GameBoy Advance Video
   add_emu_core gbav retroarch mgba true
-  add_emu_core gbav retroarch vbam false
-  add_emu_core gbav retroarch vba_next false
-  add_emu_core gbav retroarch beetle_gba false
-  add_emu_core gbav retroarch skyemu false
-  add_emu_core gbav retroarch gpsp false
   add_es_system gbav
 
   ### Nintendo GameBoy Color
   add_emu_core gbc retroarch gambatte true
-  add_emu_core gbc retroarch sameboy false
-  add_emu_core gbc retroarch gearboy false
-  add_emu_core gbc retroarch tgbdual false
-  add_emu_core gbc retroarch mgba false
-  add_emu_core gbc retroarch vbam false
-  add_emu_core gbc retroarch DoubleCherryGB false
-  add_emu_core gbc retroarch skyemu false
-  add_emu_core gbc retroarch mesen-s false
   add_es_system gbc
 
   ### Nintendo GameBoy Color Hacks
   add_emu_core gbch retroarch gambatte true
-  add_emu_core gbch retroarch sameboy false
-  add_emu_core gbch retroarch gearboy false
-  add_emu_core gbch retroarch tgbdual false
-  add_emu_core gbch retroarch mgba false
-  add_emu_core gbch retroarch vbam false
-  add_emu_core gbch retroarch DoubleCherryGB false
-  add_emu_core gbch retroarch skyemu false
-  add_emu_core gbch retroarch mesen-s false
   add_es_system gbch
 
   ### Sega GameGear
-  add_emu_core gamegear retroarch gearsystem true
-  add_emu_core gamegear retroarch genesis_plus_gx false
-  add_emu_core gamegear retroarch picodrive false
-  add_emu_core gamegear retroarch smsplus false
+  add_emu_core gamegear retroarch genesis_plus_gx true
   add_es_system gamegear
 
   ### Sega GameGear Hacks
-  add_emu_core ggh retroarch gearsystem true
-  add_emu_core ggh retroarch genesis_plus_gx false
-  add_emu_core ggh retroarch picodrive false
-  add_emu_core ggh retroarch smsplus false
+  add_emu_core ggh retroarch genesis_plus_gx true
   add_es_system ggh
 
   ### Intellivision
@@ -377,9 +287,7 @@ makeinstall_target() {
   add_es_system atarijaguar
 
   ### Atari Lynx
-  add_emu_core atarilynx retroarch handy true
-  add_emu_core atarilynx retroarch beetle_lynx false
-  add_emu_core atarilynx retroarch gearlynx false
+  add_emu_core atarilynx retroarch gearlynx true
   add_es_system atarilynx
 
   ### Infocom Z-Machine
@@ -387,63 +295,42 @@ makeinstall_target() {
   add_es_system zmachine
 
   ### Arcade (MAME)
-  add_emu_core mame retroarch mame2003_plus true
-  add_emu_core mame retroarch mame2010 false
-  add_emu_core mame retroarch mame2015 false
-  add_emu_core mame retroarch mame false
-  add_emu_core mame retroarch fbneo false
-  add_emu_core mame retroarch fbalpha2012 false
-  add_emu_core mame retroarch fbalpha2019 false
+  add_emu_core mame retroarch fbneo true
+  add_emu_core mame retroarch mame2003_plus false
   add_es_system mame
 
   ### Sega MegaDrive
   add_emu_core megadrive-japan retroarch genesis_plus_gx true
-  add_emu_core megadrive-japan retroarch genesis_plus_gx_wide false
-  add_emu_core megadrive-japan retroarch picodrive false
   add_es_system megadrive-japan
 
   ### Microsoft MS-DOS
   add_emu_core pc retroarch dosbox_pure true
-  add_emu_core pc retroarch dosbox_core false
   add_es_system pc
 
   ### Nintendo MSU-1
   add_emu_core snesmsu1 retroarch snes9x true
-  add_emu_core snesmsu1 retroarch supersnes9x false
-  add_emu_core snesmsu1 retroarch beetle_supafaust false
   add_es_system snesmsu1
 
   ### Microsoft MSX
   add_emu_core msx retroarch bluemsx true
-  add_emu_core msx retroarch fmsx false
   add_es_system msx
 
   ### Microsoft MSX 2
   add_emu_core msx2 retroarch bluemsx true
-  add_emu_core msx2 retroarch fmsx false
   add_es_system msx2
 
   ### Sega Naomi
-  add_emu_core naomi retroarch flycast2021 true
-  add_emu_core naomi retroarch flycast false
+  add_emu_core naomi retroarch flycast true
   add_es_system naomi
 
   ### SNK NeoGeo
   add_emu_core neogeo retroarch fbneo true
   add_emu_core neogeo retroarch mame2003_plus false
-  add_emu_core neogeo retroarch fbalpha2012 false
-  add_emu_core neogeo retroarch fbalpha2019 false
-  add_emu_core neogeo retroarch mame2010 false
-  add_emu_core neogeo retroarch mame2015 false
-  add_emu_core neogeo retroarch mame false
-  add_emu_core neogeo retroarch geolith false
 
   add_es_system neogeo
 
   ### SNK NeoCD
   add_emu_core neocd retroarch neocd true
-  add_emu_core neocd retroarch fbneo false
-  add_emu_core neocd retroarch geolith false
   add_es_system neocd
 
   ### SNK NeoGeo Pocket
@@ -458,41 +345,28 @@ makeinstall_target() {
 
   ### Nintendo 64
   add_emu_core n64 retroarch mupen64plus_next true
-  if [ "${PREFER_GLES}" = "yes" ]; then
-    # This core only has gles renderer
-    add_emu_core n64 retroarch mupen64plus false
-  fi
-  add_emu_core n64 retroarch parallel_n64 false
   add_es_system n64
 
   ### Nintendo 64 Disk Drive
   add_emu_core n64dd retroarch mupen64plus_next true
-  add_emu_core n64dd retroarch parallel_n64 false
   add_es_system n64dd
 
   ### Nintendo DS
-  add_emu_core nds retroarch melonds true
-  add_emu_core nds retroarch melondsds false
-  add_emu_core nds retroarch desmume false
-  add_emu_core nds retroarch skyemu false
+  # Standalone DSperate, not a libretro core. The H700 DSperate config
+  # already uses /storage/roms/ndsiware as its DSiWare shortcut folder.
+  add_emu_core nds dsperate-sa dsperate true
   add_es_system nds
 
   ### Nintendo DSiWare
-  add_emu_core ndsiware retroarch melondsds true
+  add_emu_core ndsiware dsperate-sa dsperate true
   add_es_system ndsiware
 
   ### Nintendo NES
   add_emu_core nes retroarch nestopia true
-  add_emu_core nes retroarch fceumm false
-  add_emu_core nes retroarch quicknes false
-  add_emu_core nes retroarch mesen false
   add_es_system nes
 
   ### Nintendo NES Hacks
   add_emu_core nesh retroarch nestopia true
-  add_emu_core nesh retroarch fceumm false
-  add_emu_core nesh retroarch quicknes false
-  add_emu_core nesh retroarch mesen false
   add_es_system nesh
 
   ### Magnavox Odyssey
@@ -510,17 +384,11 @@ makeinstall_target() {
   add_es_system pc-9800
 
   ### NEC PC Engine
-  add_emu_core pcengine retroarch beetle_pce_fast true
-  add_emu_core pcengine retroarch beetle_pce false
-  add_emu_core pcengine retroarch beetle_supergrafx false
-  add_emu_core pcengine retroarch geargrafx false
+  add_emu_core pcengine retroarch geargrafx true
   add_es_system pcengine
 
   ### NEC PC Engine CD
-  add_emu_core pcenginecd retroarch beetle_pce_fast true
-  add_emu_core pcenginecd retroarch beetle_pce false
-  add_emu_core pcenginecd retroarch beetle_supergrafx false
-  add_emu_core pcenginecd retroarch geargrafx false
+  add_emu_core pcenginecd retroarch geargrafx true
   add_es_system pcenginecd
 
   ### NEC PC-FX
@@ -536,8 +404,6 @@ makeinstall_target() {
   # 64-bit core. The aarch64 image installs this .so; it does not
   # install a separate 32-bit PlayStation core.
   add_emu_core psx retroarch pcsx_rearmed true
-  add_emu_core psx retroarch duckstation false
-  add_emu_core psx retroarch swanstation false
   add_es_system psx
 
   ### Sony Playstation Portable
@@ -570,43 +436,30 @@ makeinstall_target() {
 
   ### Sega CD
   add_emu_core segacd retroarch genesis_plus_gx true
-  add_emu_core segacd retroarch picodrive false
   add_es_system segacd
 
   ### Sega Mega-CD
   add_emu_core megacd retroarch genesis_plus_gx true
-  add_emu_core megacd retroarch picodrive false
   add_es_system megacd
 
   ### Sega Genesis
   add_emu_core genesis retroarch genesis_plus_gx true
-  add_emu_core genesis retroarch genesis_plus_gx_wide false
-  add_emu_core genesis retroarch picodrive false
   add_es_system genesis
 
   ### Sega Genesis Hacks
   add_emu_core genh retroarch genesis_plus_gx true
-  add_emu_core genh retroarch genesis_plus_gx_wide false
-  add_emu_core genh retroarch picodrive false
   add_es_system genh
 
   ### Sega MasterSystem
-  add_emu_core mastersystem retroarch gearsystem true
-  add_emu_core mastersystem retroarch genesis_plus_gx false
-  add_emu_core mastersystem retroarch picodrive false
-  add_emu_core mastersystem retroarch smsplus false
+  add_emu_core mastersystem retroarch genesis_plus_gx true
   add_es_system mastersystem
 
   ### Sega MegaDrive
   add_emu_core megadrive retroarch genesis_plus_gx true
-  add_emu_core megadrive retroarch genesis_plus_gx_wide false
-  add_emu_core megadrive retroarch picodrive false
   add_es_system megadrive
 
   ### Sega MegaDrive Hacks
   add_emu_core megadriveh retroarch genesis_plus_gx true
-  add_emu_core megadriveh retroarch genesis_plus_gx_wide false
-  add_emu_core megadriveh retroarch picodrive false
   add_es_system megadriveh
 
   ### Welback Holdings Mega Duck
@@ -620,9 +473,7 @@ makeinstall_target() {
   ### Sega ST-V
 
   ### Sega SG-1000
-  add_emu_core sg-1000 retroarch gearsystem true
-  add_emu_core sg-1000 retroarch genesis_plus_gx false
-  add_emu_core sg-1000 retroarch picodrive false
+  add_emu_core sg-1000 retroarch genesis_plus_gx true
   add_es_system sg-1000
 
   ### Sharp X1
@@ -638,71 +489,27 @@ makeinstall_target() {
   add_es_system zx81
 
   ### NEC Super Grafx
-  add_emu_core supergrafx retroarch beetle_supergrafx true
-  add_emu_core supergrafx retroarch beetle_pce false
-  add_emu_core supergrafx retroarch geargrafx false
+  add_emu_core supergrafx retroarch geargrafx true
   add_es_system supergrafx
 
   ### Nintendo SNES
   add_emu_core snes retroarch snes9x true
-  add_emu_core snes retroarch snes9x2010 false
-  add_emu_core snes retroarch snes9x2002 false
-  add_emu_core snes retroarch snes9x2005_plus false
-  add_emu_core snes retroarch supersnes9x false
-  add_emu_core snes retroarch beetle_supafaust false
-  add_emu_core snes retroarch bsnes_mercury_accuracy false
-  add_emu_core snes retroarch bsnes_mercury_balanced false
-  add_emu_core snes retroarch bsnes_mercury_performance false
-  add_emu_core snes retroarch bsnes2014_accuracy false
-  add_emu_core snes retroarch bsnes2014_balanced false
-  add_emu_core snes retroarch bsnes2014_performance false
-  add_emu_core snes retroarch mesen-s false
   add_es_system snes
 
   ### Nintendo SNES Hacks
   add_emu_core snesh retroarch snes9x true
-  add_emu_core snesh retroarch snes9x2010 false
-  add_emu_core snesh retroarch snes9x2002 false
-  add_emu_core snesh retroarch snes9x2005_plus false
-  add_emu_core snesh retroarch supersnes9x false
-  add_emu_core snesh retroarch beetle_supafaust false
-  add_emu_core snesh retroarch bsnes_mercury_accuracy false
-  add_emu_core snesh retroarch bsnes_mercury_balanced false
-  add_emu_core snesh retroarch bsnes_mercury_performance false
-  add_emu_core snesh retroarch bsnes2014_accuracy false
-  add_emu_core snesh retroarch bsnes2014_balanced false
-  add_emu_core snesh retroarch bsnes2014_performance false
-  add_emu_core snesh retroarch mesen-s false
   add_es_system snesh
 
   ### Nintendo Super Famicom
   add_emu_core sfc retroarch snes9x true
-  add_emu_core sfc retroarch snes9x2010 false
-  add_emu_core sfc retroarch snes9x2002 false
-  add_emu_core sfc retroarch snes9x2005_plus false
-  add_emu_core sfc retroarch supersnes9x false
-  add_emu_core sfc retroarch beetle_supafaust false
-  add_emu_core sfc retroarch bsnes_mercury_accuracy false
-  add_emu_core sfc retroarch bsnes_mercury_balanced false
-  add_emu_core sfc retroarch bsnes_mercury_performance false
-  add_emu_core sfc retroarch bsnes2014_accuracy false
-  add_emu_core sfc retroarch bsnes2014_balanced false
-  add_emu_core sfc retroarch bsnes2014_performance false
-  add_emu_core sfc retroarch mesen-s false
   add_es_system sfc
 
   ### Nintendo Stellaview
   add_emu_core satellaview retroarch snes9x true
-  add_emu_core satellaview retroarch snes9x2010 false
-  add_emu_core satellaview retroarch snes9x2002 false
-  add_emu_core satellaview retroarch snes9x2005_plus false
-  add_emu_core satellaview retroarch supersnes9x false
-  add_emu_core satellaview retroarch mesen-s false
   add_es_system satellaview
 
   ### Bandai SuFami Turbo
   add_emu_core sufami retroarch snes9x true
-  add_emu_core sufami retroarch supersnes9x false
   add_es_system sufami
 
   ### Watara Supervision
@@ -718,17 +525,11 @@ makeinstall_target() {
   add_es_system wasm4
 
   ### NEC TurboGrafx 16
-  add_emu_core tg16 retroarch beetle_pce_fast true
-  add_emu_core tg16 retroarch beetle_pce false
-  add_emu_core tg16 retroarch beetle_supergrafx false
-  add_emu_core tg16 retroarch geargrafx false
+  add_emu_core tg16 retroarch geargrafx true
   add_es_system tg16
 
   ### NEC TurboGrafx CD
-  add_emu_core tg16cd retroarch beetle_pce_fast true
-  add_emu_core tg16cd retroarch beetle_pce false
-  add_emu_core tg16cd retroarch beetle_supergrafx false
-  add_emu_core tg16cd retroarch geargrafx false
+  add_emu_core tg16cd retroarch geargrafx true
   add_es_system tg16cd
 
   ### Belogic Uzebox
