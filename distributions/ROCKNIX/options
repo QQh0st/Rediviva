@@ -8,28 +8,25 @@
   HARDENING_SUPPORT="no"
 
 # The name of the parent organization for updates
-  GIT_ORGANIZATION="ROCKNIX"
+  GIT_ORGANIZATION="QQh0st"
 
 # The name of the github project for updates
-  GIT_REPO="distribution"
+  GIT_REPO="Rediviva"
 
 # Name of the Distro to build (full name, without special characters)
-  DISTRONAME="ROCKNIX"
+  DISTRONAME="Rediviva"
 
 # Name of the OS to build (full name, lower case, without special characters)
-  OSNAME="rocknix"
+  OSNAME="rediviva"
 
 # short project description
   DESCRIPTION="An Open Source firmware."
 
 # Distribution Home URL
-  HOME_URL="https://rocknix.org"
-
-# Documentation URL
-  WIKI_URL="https://rocknix.org"
+  HOME_URL="https://github.com/QQh0st/Rediviva"
 
 # Where to report bugs
-  BUG_REPORT_URL="https://rocknix.org"
+  BUG_REPORT_URL="https://github.com/QQh0st/Rediviva/issues"
 
 # Root password to integrate in the target system
   ROOT_PASSWORD="Rediviva"
@@ -199,14 +196,11 @@
   GET_HANDLER_SUPPORT="${GET_HANDLER_SUPPORT:-archive git file}"
 
 # Partition labels for USB/SD installation media
-  DISTRO_BOOTLABEL="ROCKNIX"
+  DISTRO_BOOTLABEL="REDIVIVA"
   DISTRO_DISKLABEL="STORAGE"
 
 # Settings package name - blank if not required
   DISTRO_PKG_SETTINGS=""
-
-# Enable Updates
-  ENABLE_UPDATES="yes"
 
 # defines the born on date of a build
   BUILD_DATE=$(date)
