@@ -23,6 +23,17 @@ cp -f $SYSTEM_ROOT/usr/share/bootloader/device_trees/* $BOOT_ROOT/device_trees
 mkdir -p $BOOT_ROOT/overlays
 cp -f $SYSTEM_ROOT/usr/share/bootloader/overlays/* $BOOT_ROOT/overlays
 
+# The Windows flasher reads these from the FAT volume and does not open
+# SYSTEM. check_update replaces KERNEL and SYSTEM only, so refresh the
+# two SPL files from the new squashfs. Leave any other file in bootloader/.
+echo "Updating FAT bootloaders..."
+mkdir -p "$BOOT_ROOT/bootloader"
+for bin in H700_DDR3_u-boot-sunxi-with-spl.bin H700_DDR4_u-boot-sunxi-with-spl.bin; do
+  if [ -f "$SYSTEM_ROOT/usr/share/bootloader/$bin" ]; then
+    cp -f "$SYSTEM_ROOT/usr/share/bootloader/$bin" "$BOOT_ROOT/bootloader/$bin"
+  fi
+done
+
 DT_ID=$(cat /proc/device-tree/rocknix-dt-id)
 
 UPDATE_DTB_SOURCE="$BOOT_ROOT/device_trees/$DT_ID.dtb"

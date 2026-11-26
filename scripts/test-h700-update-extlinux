@@ -1,6 +1,7 @@
 #!/bin/bash
 # Host check: an H700 update keeps extlinux.conf's DDR3 overlay line
-# matched to the SPL that update.sh just wrote.
+# matched to the SPL that update.sh just wrote, and refreshes the FAT
+# copies at bootloader/ without removing other files there.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -67,6 +68,18 @@ EOF
   esac
   cp "${work}/flash/extlinux/extlinux.conf" "${work}/before"
 
+  # fat-refresh: an old SPL and an unrelated file are already on the FAT volume.
+  # missing-ddr3-keeps-fat: the new SYSTEM has no DDR3 binary, so the FAT copy stays.
+  if [ "${name}" = "fat-refresh" ]; then
+    mkdir -p "${work}/flash/bootloader"
+    printf 'old-ddr3' > "${work}/flash/bootloader/H700_DDR3_u-boot-sunxi-with-spl.bin"
+    printf 'keep' > "${work}/flash/bootloader/keep.txt"
+  fi
+  if [ "${name}" = "missing-ddr3-keeps-fat" ]; then
+    mkdir -p "${work}/flash/bootloader"
+    printf 'old-ddr3' > "${work}/flash/bootloader/H700_DDR3_u-boot-sunxi-with-spl.bin"
+  fi
+
   unshare --user --mount --map-root-user bash -c "
     mount -t tmpfs tmpfs /sys
     mkdir -p /sys/class/regulator
@@ -123,11 +136,11 @@ EOF
       [ "${spl}" = "ddr4-spl" ] || fail "${name}: SPL at 8 KiB is '${spl}'"
       grep -q "Removing DDR3 FDTOVERLAYS" "${work}/stdout" || fail "${name}: no remove message"
       ;;
-    ddr4-already-plain)
+    ddr4-already-plain|fat-refresh)
       cmp -s "${work}/before" "${work}/flash/extlinux/extlinux.conf" || fail "${name}: extlinux.conf changed"
       [ "${spl}" = "ddr4-spl" ] || fail "${name}: SPL at 8 KiB is '${spl}'"
       ;;
-    unknown-voltage|no-regulator|missing-ddr3-bin)
+    unknown-voltage|no-regulator|missing-ddr3-bin|missing-ddr3-keeps-fat)
       cmp -s "${work}/before" "${work}/flash/extlinux/extlinux.conf" || fail "${name}: extlinux.conf changed"
       [ ! -s "${work}/disk" ] || fail "${name}: bootloader was written"
       grep -q "Updating u-boot" "${work}/stdout" && fail "${name}: wrote a bootloader"
@@ -143,6 +156,25 @@ EOF
   grep -q 'FDT /dtb.img' "${work}/flash/extlinux/extlinux.conf" || fail "${name}: lost FDT"
   grep -q 'APPEND boot=LABEL=ROCKNIX' "${work}/flash/extlinux/extlinux.conf" || fail "${name}: lost APPEND"
 
+  # FAT copies the flasher reads. A missing source file is left as it was.
+  local ddr3_fat ddr4_fat
+  ddr3_fat="${work}/flash/bootloader/H700_DDR3_u-boot-sunxi-with-spl.bin"
+  ddr4_fat="${work}/flash/bootloader/H700_DDR4_u-boot-sunxi-with-spl.bin"
+  if [ "${bins}" = "both" ]; then
+    [ "$(cat "${ddr3_fat}")" = "ddr3-spl" ] || fail "${name}: FAT DDR3 copy was not refreshed"
+    [ "$(cat "${ddr4_fat}")" = "ddr4-spl" ] || fail "${name}: FAT DDR4 copy was not refreshed"
+  else
+    [ "$(cat "${ddr4_fat}")" = "ddr4-spl" ] || fail "${name}: FAT DDR4 copy was not refreshed"
+    if [ "${name}" = "missing-ddr3-keeps-fat" ]; then
+      [ "$(cat "${ddr3_fat}")" = "old-ddr3" ] || fail "${name}: dropped the existing FAT DDR3 copy"
+    else
+      [ ! -e "${ddr3_fat}" ] || fail "${name}: wrote a DDR3 FAT copy with no source"
+    fi
+  fi
+  if [ "${name}" = "fat-refresh" ]; then
+    [ "$(cat "${work}/flash/bootloader/keep.txt")" = "keep" ] || fail "${name}: removed an extra bootloader/ file"
+  fi
+
   rm -rf "${work}"
   echo "ok ${name}"
 }
@@ -153,8 +185,10 @@ run_case ddr3-keeps-odd-indent 1200000 indented-overlay both
 run_case ddr4-removes 1100000 overlay both
 run_case ddr4-removes-middle 1100000 overlay-middle both
 run_case ddr4-already-plain 1100000 plain both
+run_case fat-refresh 1100000 plain both
 run_case unknown-voltage 999999 overlay both
 run_case no-regulator none plain both
 run_case missing-ddr3-bin 1200000 plain noddr3
+run_case missing-ddr3-keeps-fat 1200000 plain noddr3
 
 echo "h700 update extlinux checks passed"

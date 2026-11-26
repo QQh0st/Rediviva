@@ -1,5 +1,5 @@
 <rocknix>
-  <!-- One image. DDR3 boards use this same DDR4 disk. The flasher writes the DDR3 SPL at 8 KiB and adds the ddr3 FDTOVERLAYS line. -->
+  <!-- One image. DDR3 boards use this same DDR4 disk. The FAT partition carries both SPL binaries in bootloader/. The flasher writes the DDR3 SPL at 8 KiB and adds the ddr3 FDTOVERLAYS line. -->
   <H700 dtb_prefix="allwinner">
     <DDR4 mkimage_options="dtb,extlinux,uboot" fdt="dtb.img" fdt_type="fdt">
         <file>sun50i-h700-anbernic-rg35xx-plus</file>

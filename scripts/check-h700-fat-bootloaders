@@ -1,0 +1,255 @@
+#!/bin/bash
+# Host check: the H700 image copies both SPL binaries to /bootloader on
+# the FAT boot partition, and the raw DDR4 write at 8 KiB stays.
+# A full image build is not required. When mtools is installed, this also
+# formats a sparse 2048 MiB FAT volume and checks the allocated size.
+
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+MKIMAGE="${ROOT}/projects/ROCKNIX/bootloader/mkimage"
+UPDATE="${ROOT}/projects/ROCKNIX/devices/H700/bootloader/update.sh"
+OPTIONS="${ROOT}/distributions/ROCKNIX/options"
+INIT="${ROOT}/projects/ROCKNIX/packages/sysutils/busybox/scripts/init"
+XML="${ROOT}/projects/ROCKNIX/config.xml"
+
+bash -n "${MKIMAGE}"
+bash -n "${UPDATE}"
+
+fail() {
+  echo "FAIL: $*" >&2
+  exit 1
+}
+
+# On-device size of each H700 SPL (RG35XX Pro, current build).
+SPL_BYTES=666105
+# mformat cluster size on a 2048 MiB FAT32 volume (mtools 4.0.43): 8 sectors.
+CLUSTER=4096
+
+system_size="$(sed -n 's/^[[:space:]]*SYSTEM_SIZE=//p' "${OPTIONS}" | head -1)"
+flash_free_min="$(sed -n 's/^FLASH_FREE_MIN="\([0-9][0-9]*\)".*/\1/p' "${INIT}" | head -1)"
+[ -n "${system_size}" ] || fail "SYSTEM_SIZE is missing from distributions/ROCKNIX/options"
+[ -n "${flash_free_min}" ] || fail "FLASH_FREE_MIN is missing from the H700 init script"
+
+payload=$((SPL_BYTES * 2))
+per_file=$(((SPL_BYTES + CLUSTER - 1) / CLUSTER * CLUSTER))
+# One cluster for the bootloader directory, then both files.
+allocated=$((per_file * 2 + CLUSTER))
+part_bytes=$((system_size * 1024 * 1024))
+# FAT metadata on this geometry is about 4 MiB. Allow 8 MiB so a small
+# change in reserved sectors still leaves the updater's free-space floor.
+usable=$((part_bytes - 8 * 1024 * 1024))
+remain=$((usable - allocated))
+need=$((flash_free_min * 1024 * 1024))
+
+[ "${payload}" -eq 1332210 ] || fail "SPL payload math drifted (${payload})"
+[ "${allocated}" -eq 1339392 ] || fail "SPL allocation math drifted (${allocated})"
+# The updater's own text asks for a FAT partition of at least 512 MB.
+[ "${system_size}" -ge 512 ] || fail "SYSTEM_SIZE ${system_size} MiB is below 512"
+[ "${remain}" -gt "${need}" ] || fail "FAT volume has ${remain} bytes left after the SPL copies, below the ${flash_free_min} MiB update floor"
+
+echo "FAT partition ${system_size} MiB, SPL payload ${payload} bytes, allocated ${allocated} bytes, ${remain} bytes left on an empty volume"
+
+# check_update replaces KERNEL and SYSTEM, then runs update.sh. It must
+# not delete the FAT bootloader directory on its own.
+if grep -E -q 'rm .*/flash/bootloader|rm .*BOOT_ROOT/bootloader' "${INIT}" "${UPDATE}"; then
+  fail "updater removes the FAT bootloader directory"
+fi
+grep -q 'H700_DDR3_u-boot-sunxi-with-spl.bin' "${UPDATE}" \
+  || fail "update.sh does not refresh the DDR3 FAT copy"
+grep -q 'H700_DDR4_u-boot-sunxi-with-spl.bin' "${UPDATE}" \
+  || fail "update.sh does not refresh the DDR4 FAT copy"
+grep -q '"\$BOOT_ROOT/bootloader"' "${UPDATE}" \
+  || fail "update.sh does not write the FAT bootloader directory"
+grep -q 'mkimage_options="dtb,extlinux,uboot"' "${XML}" \
+  || fail "H700 image no longer runs the dtb step that copies /bootloader"
+
+extract() {
+  awk -v fn="$1" '
+    $0 ~ "^" fn "\\(\\)" { p = 1; depth = 0 }
+    p {
+      print
+      line = $0
+      n = split(line, chars, "")
+      for (i = 1; i <= n; i++) {
+        if (chars[i] == "{") depth++
+        if (chars[i] == "}") depth--
+      }
+      if (depth <= 0 && line ~ /}/) exit
+    }
+  ' "${MKIMAGE}"
+}
+
+h700_body="$(extract mkimage_h700_fat_bootloaders)"
+dtb_body="$(extract mkimage_dtb)"
+uboot_body="$(extract mkimage_uboot)"
+[ -n "${h700_body}" ] || fail "mkimage_h700_fat_bootloaders is missing"
+printf '%s\n' "${dtb_body}" | grep -q 'mkimage_h700_fat_bootloaders' \
+  || fail "mkimage_dtb no longer copies the H700 SPL files"
+printf '%s\n' "${uboot_body}" | grep -q 'bs=1K seek=8' \
+  || fail "raw SPL write is no longer at 8 KiB"
+printf '%s\n' "${uboot_body}" | grep -q 'H700_${SUBDEVICE}_u-boot-sunxi-with-spl.bin' \
+  || fail "raw SPL write no longer uses the DDR subdevice binary"
+
+# Run the image functions with mcopy recorded, so a rewrite that stops
+# copying fails even when the function names stay.
+COPY_LOG="$(mktemp)"
+DD_LOG="$(mktemp)"
+FAT_ROOT="$(mktemp -d)"
+trap 'rm -rf "${COPY_LOG}" "${DD_LOG}" "${FAT_ROOT}"' EXIT
+
+mcopy() {
+  printf '%s\n' "$*" >>"${COPY_LOG}"
+  local src="" dest="" arg
+  for arg in "$@"; do
+    case "${arg}" in
+      -*) ;;
+      *)
+        if [ -z "${src}" ]; then
+          src="${arg}"
+        else
+          dest="${arg}"
+        fi
+        ;;
+    esac
+  done
+  if [ -d "${src}" ]; then
+    mkdir -p "${FAT_ROOT}"
+    cp -a "${src}" "${FAT_ROOT}/"
+  elif [ -f "${src}" ]; then
+    local rel="${dest#::}"
+    rel="${rel#/}"
+    if [ -z "${rel}" ]; then
+      rel="$(basename "${src}")"
+    elif [ -d "${FAT_ROOT}/${rel}" ]; then
+      rel="${rel}/$(basename "${src}")"
+    fi
+    mkdir -p "${FAT_ROOT}/$(dirname "${rel}")"
+    cp -a "${src}" "${FAT_ROOT}/${rel}"
+  fi
+}
+
+show_error() {
+  echo "show_error" >&2
+  if [ -n "${SAVE_ERROR:-}" ] && [ -s "${SAVE_ERROR}" ]; then
+    cat "${SAVE_ERROR}" >&2
+  fi
+  exit 1
+}
+
+dd() {
+  printf '%s\n' "$*" >"${DD_LOG}"
+}
+
+eval "${h700_body}"
+eval "${dtb_body}"
+eval "${uboot_body}"
+
+release="$(mktemp -d)"
+img_tmp="$(mktemp -d)"
+mkdir -p "${release}/3rdparty/bootloader/device_trees" "${release}/3rdparty/bootloader/overlays"
+printf 'ddr3-spl-bytes' >"${release}/3rdparty/bootloader/H700_DDR3_u-boot-sunxi-with-spl.bin"
+printf 'ddr4-spl-bytes' >"${release}/3rdparty/bootloader/H700_DDR4_u-boot-sunxi-with-spl.bin"
+printf 'board' >"${release}/3rdparty/bootloader/device_trees/board.dtb"
+printf 'overlay' >"${release}/3rdparty/bootloader/overlays/board.dtbo"
+
+RELEASE_DIR="${release}"
+IMG_TMP="${img_tmp}"
+SAVE_ERROR="${img_tmp}/save_error"
+DEVICE=H700
+DISK="${img_tmp}/disk"
+SUBDEVICE=DDR4
+: >"${COPY_LOG}"
+rm -rf "${FAT_ROOT}"
+mkdir -p "${FAT_ROOT}"
+
+mkimage_dtb >/dev/null
+
+ddr3_fat="${FAT_ROOT}/bootloader/H700_DDR3_u-boot-sunxi-with-spl.bin"
+ddr4_fat="${FAT_ROOT}/bootloader/H700_DDR4_u-boot-sunxi-with-spl.bin"
+[ -f "${ddr3_fat}" ] || fail "image copy did not land DDR3 at /bootloader"
+[ -f "${ddr4_fat}" ] || fail "image copy did not land DDR4 at /bootloader"
+cmp -s "${release}/3rdparty/bootloader/H700_DDR3_u-boot-sunxi-with-spl.bin" "${ddr3_fat}" \
+  || fail "FAT DDR3 bytes do not match the image source"
+cmp -s "${release}/3rdparty/bootloader/H700_DDR4_u-boot-sunxi-with-spl.bin" "${ddr4_fat}" \
+  || fail "FAT DDR4 bytes do not match the image source"
+# device_trees still lands at the FAT root, not inside bootloader/.
+[ -f "${FAT_ROOT}/device_trees/board.dtb" ] || fail "device_trees copy moved"
+[ -f "${FAT_ROOT}/overlays/board.dtbo" ] || fail "overlays copy moved"
+
+# The raw write is the DDR4 subdevice file at 8 KiB, and it does not
+# also mcopy a bootloader. Restore dd afterwards; the live FAT probe
+# below needs the real one.
+: >"${COPY_LOG}"
+: >"${DD_LOG}"
+mkimage_uboot >/dev/null
+grep -q 'bs=1K' "${DD_LOG}" || fail "raw write dropped bs=1K"
+grep -q 'seek=8' "${DD_LOG}" || fail "raw write dropped seek=8"
+grep -q 'H700_DDR4_u-boot-sunxi-with-spl.bin' "${DD_LOG}" || fail "raw write is not the DDR4 SPL"
+[ ! -s "${COPY_LOG}" ] || fail "raw write started copying files onto the FAT volume"
+unset -f dd
+
+# Another device must not require these H700 filenames.
+rm -rf "${FAT_ROOT}"
+mkdir -p "${FAT_ROOT}"
+: >"${COPY_LOG}"
+DEVICE=S922X
+mkimage_dtb >/dev/null || fail "non-H700 dtb step failed"
+[ ! -e "${FAT_ROOT}/bootloader" ] || fail "non-H700 image grew a /bootloader directory"
+
+# A missing SPL must fail the image, not ship a one-file bootloader/.
+# show_error exits, so this runs in a subshell.
+rm -f "${release}/3rdparty/bootloader/H700_DDR3_u-boot-sunxi-with-spl.bin"
+DEVICE=H700
+if ( mkimage_h700_fat_bootloaders >/dev/null 2>&1 ); then
+  fail "image build continued without the DDR3 SPL"
+fi
+grep -q 'missing' "${SAVE_ERROR}" || fail "missing SPL did not name the file"
+grep -q 'H700_DDR3_u-boot-sunxi-with-spl.bin' "${SAVE_ERROR}" || fail "missing SPL path was not reported"
+
+rm -rf "${release}" "${img_tmp}"
+
+# Real FAT directory, same mformat flags as scripts/mkimage, when mtools
+# is on PATH. Skipped otherwise; the stub above still guards the copy.
+if command -v mformat >/dev/null && command -v mdir >/dev/null && command -v mtype >/dev/null; then
+  fat_work="$(mktemp -d)"
+  sectors=$((system_size * 1024 * 1024 / 512))
+  dd if=/dev/zero of="${fat_work}/part1.fat" bs=512 count=0 seek="${sectors}" status=none
+  mformat -i "${fat_work}/part1.fat" -v REDIVIVA -N 26110536 ::
+  free_bytes() {
+    mdir -i "${fat_work}/part1.fat" :: | sed -n 's/^[[:space:]]*\([0-9 ][0-9 ]*\) bytes free/\1/p' | tr -d ' ' | head -1
+  }
+  before="$(free_bytes)"
+  [ -n "${before}" ] || fail "mdir did not report free space"
+  (
+    unset -f mcopy dd
+    shopt -s expand_aliases
+    alias mcopy="mcopy -i \"${fat_work}/part1.fat\" -o"
+    eval "${h700_body}"
+    show_error() {
+      echo "live show_error" >&2
+      exit 1
+    }
+    RELEASE_DIR="${fat_work}/release"
+    IMG_TMP="${fat_work}/img"
+    SAVE_ERROR="${IMG_TMP}/save_error"
+    mkdir -p "${RELEASE_DIR}/3rdparty/bootloader" "${IMG_TMP}"
+    command dd if=/dev/zero of="${RELEASE_DIR}/3rdparty/bootloader/H700_DDR3_u-boot-sunxi-with-spl.bin" bs="${SPL_BYTES}" count=1 status=none
+    command dd if=/dev/zero of="${RELEASE_DIR}/3rdparty/bootloader/H700_DDR4_u-boot-sunxi-with-spl.bin" bs="${SPL_BYTES}" count=1 status=none
+    mkimage_h700_fat_bootloaders
+  ) >/dev/null
+  ddr3_size="$(mtype -i "${fat_work}/part1.fat" ::/bootloader/H700_DDR3_u-boot-sunxi-with-spl.bin | wc -c)"
+  ddr4_size="$(mtype -i "${fat_work}/part1.fat" ::/bootloader/H700_DDR4_u-boot-sunxi-with-spl.bin | wc -c)"
+  [ "${ddr3_size}" -eq "${SPL_BYTES}" ] || fail "FAT path bootloader/H700_DDR3_u-boot-sunxi-with-spl.bin is ${ddr3_size} bytes"
+  [ "${ddr4_size}" -eq "${SPL_BYTES}" ] || fail "FAT path bootloader/H700_DDR4_u-boot-sunxi-with-spl.bin is ${ddr4_size} bytes"
+  after="$(free_bytes)"
+  drop=$((before - after))
+  [ "${drop}" -eq "${allocated}" ] || fail "FAT allocation for /bootloader is ${drop} bytes, expected ${allocated}"
+  [ "${after}" -gt "${need}" ] || fail "FAT free space ${after} is below the ${flash_free_min} MiB update floor"
+  echo "live FAT copy: /bootloader holds both SPLs, ${drop} bytes allocated, ${after} bytes free"
+  rm -rf "${fat_work}"
+else
+  echo "mtools not installed; skipped the live FAT copy"
+fi
+
+echo "h700 FAT bootloader checks passed"

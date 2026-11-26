@@ -70,6 +70,34 @@ mkimage_bootscr() {
   fi
 }
 
+# Both SPL binaries on the FAT boot partition, at /bootloader/.
+# The Windows flasher reads these and writes one of them at 8 KiB. It does
+# not open the SYSTEM squashfs. mkimage_uboot still writes the DDR4 binary
+# raw at 8 KiB; this copy does not replace that write.
+# Each file is 666105 bytes (1332210 together). mformat on the 2048 MiB FAT
+# volume uses 4 KiB clusters, so the directory plus both files allocate
+# 1339392 bytes. scripts/check-h700-fat-bootloaders checks that headroom.
+mkimage_h700_fat_bootloaders() {
+  local stage bin src
+  if [ -z "${IMG_TMP}" ] || [ ! -d "${IMG_TMP}" ]; then
+    echo "image: IMG_TMP is not a directory" >"${SAVE_ERROR}"
+    show_error
+  fi
+  stage="${IMG_TMP}/h700-fat-bootloader/bootloader"
+  rm -rf "${IMG_TMP}/h700-fat-bootloader"
+  mkdir -p "${stage}"
+  for bin in H700_DDR3_u-boot-sunxi-with-spl.bin H700_DDR4_u-boot-sunxi-with-spl.bin; do
+    src="${RELEASE_DIR}/3rdparty/bootloader/${bin}"
+    if [ ! -f "${src}" ]; then
+      echo "image: missing ${src}" >"${SAVE_ERROR}"
+      show_error
+    fi
+    cp -f "${src}" "${stage}/${bin}"
+  done
+  echo "image: copying H700 SPL binaries to /bootloader..."
+  mcopy -s "${stage}" :: >"${SAVE_ERROR}" 2>&1 || show_error
+}
+
 mkimage_dtb() {
   echo "image: copying device trees..."
   case "$DEVICE" in
@@ -92,6 +120,12 @@ mkimage_dtb() {
   if [ -d "${RELEASE_DIR}/3rdparty/bootloader/overlays" ]; then
     echo "image: copying device tree overlays..."
     mcopy -s "${RELEASE_DIR}/3rdparty/bootloader/overlays" ::
+  fi
+
+  # Same FAT pass as device_trees/ and overlays/. H700 only: the flasher
+  # needs both SPL files, and other devices do not ship those filenames.
+  if [ "${DEVICE}" = "H700" ]; then
+    mkimage_h700_fat_bootloaders
   fi
 }
 
