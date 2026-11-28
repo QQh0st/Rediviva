@@ -6,7 +6,7 @@ License: CC BY 4.0. Daniel chose it for these pictures. The legal text is CC-BY-
 
 ## Files
 - systems/*.png: 54 files, 120x130 RGBA (53 new + approved gb.png, byte-identical).
-- home/ic-{game,recent,favorite,setting}-{n,f}.png: 156x278 RGBA, matching CyberOnion canvas convention (normal = glyph only; focused -f = 156x164 orchid tile at top, rest transparent).
+- home/ic-{game,recent,favorite,setting}-{n,f}.png: 156x278 RGBA. This review draft's focused picture was a 156x164 orchid tile. The shipped files are the later code-drawn set. See "Home icons v5" below.
 - large/: high-resolution extracted originals.
 - contact/: actual-size contact sheets (charcoal), orchid overview, home sheet, 640x480 preview.
 - build.py, contact.py, validate.py: deterministic processing scripts. sheets/ raw generations kept on box only.
@@ -121,3 +121,15 @@ Reference: the Saturn photo above. An earlier accepted version left the side fac
 References: the PSP photo above, plus the approved Game Boy drawing as a style reference for a face-on handheld.
 
 > Flat vector illustration of exactly the handheld game console shown in the reference photo, drawn straight face-on from the front: a wide horizontal body with rounded pill-shaped ends, a large wide rectangular screen in the center, a cross-shaped directional pad on the left with a small round analog nub below it, four round face buttons in a diamond on the right, a row of small oval buttons along the bottom edge under the screen, and two shoulder buttons along the top edge. Recolor it in a minimal flat style with only four flat colors: ivory cream (#F4EBDD) body, champagne gold (#D8BC7E) thin outlines, bezel trim and small buttons, charcoal (#2B2A28) screen bezel, d-pad and face buttons, and a flat orchid pink (#E8A0CC) screen. No gradients, no texture, no shading, no shadows. One handheld centered with lots of empty space on a perfectly flat solid chroma green (#1AAE1A) background. No logos, no text, no letters, no button symbols.
+
+## Home icons v5
+
+The eight shipped home icons replaced the review-draft home pictures. Each file is 156x278 RGBA. Recents and Settings are the v4 drawings, copied byte for byte from the approved package and not redrawn. Favorites and Games are code-drawn original art from `scripts/home-v5/build.py`. They are not AI-generated. The `-f` file adds the orchid corner brackets (3 px stroke, 16 px arms) and changes nothing else.
+
+`large/home-recent.png`, `home-favorite.png`, `home-game.png`, and `home-setting.png` are the 960x1024 masters, art only. The earlier `home-*-n.png` and `home-*-f.png` extracts are gone. `validation.json` still describes the review draft, including the old home icons. The v5 measurements are `scripts/home-v5/validation.json`.
+
+The Games cartridge used a public Game Boy cartridge photo as a visual reference only. No pixels were copied, and the drawing has no logos or text:
+
+https://www.deviantart.com/blueamnesiac/art/Nintendo-Game-Boy-Cartridge-Silver-457938898
+
+Same CC BY 4.0 attribution as the rest of this pack. The license does not cover hardware trademarks. The installed scope note is `sources/themes/default/LICENSE-SYSTEM-ART.txt`.

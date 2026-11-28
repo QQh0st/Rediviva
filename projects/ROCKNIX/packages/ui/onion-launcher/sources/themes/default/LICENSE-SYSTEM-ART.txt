@@ -29,11 +29,14 @@ dreamcast.png, n64.png, psp.png, and saturn.png:
   ic-favorite-f.png, ic-favorite-n.png, ic-game-f.png, ic-game-n.png,
   ic-recent-f.png, ic-recent-n.png, ic-setting-f.png, ic-setting-n.png
 
-High-resolution extracts of the same pictures, not installed, in
-packs/Rediviva-system-art/large/ (65 files). gb.png has no separate
-extract; the runtime file is the approved picture. The other large files
-are the sources those runtime PNGs were cropped and resized from.
-dreamcast.png, n64.png, psp.png, and saturn.png each have an extract.
+High-resolution extracts, not installed, in
+packs/Rediviva-system-art/large/ (61 files). gb.png has no separate
+extract; the runtime file is the approved picture. The other system
+extracts are the sources those runtime PNGs were cropped and resized
+from. dreamcast.png, n64.png, psp.png, and saturn.png each have an
+extract. The four home masters are home-recent.png, home-favorite.png,
+home-game.png, and home-setting.png. They are the art only, without the
+corner brackets.
 
 Not covered
 
@@ -47,10 +50,32 @@ sources/branding/. It is not one of these system or home pictures.
 
 How the pictures were made
 
-They are AI-generated. They were not drawn by hand. Runtime files are
-crops and resizes of the high-resolution extracts. The review draft says
-a few generated marks on the atari and ody pictures were painted over.
-No reference photo is in this repository. CC BY 4.0 does not license
-names, logos, or trade dress of the hardware in the pictures, and it does
-not mean those third-party rights were cleared. Section 2(b) of the legal
-text says patent and trademark rights are not licensed.
+The 58 system pictures are AI-generated. They were not drawn by hand.
+Runtime system files are crops and resizes of the high-resolution
+extracts. The review draft says a few generated marks on the atari and
+ody pictures were painted over. No reference photo is in this repository.
+
+The 8 home-screen pictures are code-drawn original art. They are not
+AI-generated. They replace the earlier AI home icons. Recents is an open
+book and Settings is a gear. Those two drawings were carried forward
+from the approved package and were not redrawn for this replacement.
+Favorites is an 8-bit pixel heart. Games is a front-facing cartridge. The Games
+cartridge was drawn with a public Game Boy cartridge photo as a visual
+reference only:
+https://www.deviantart.com/blueamnesiac/art/Nintendo-Game-Boy-Cartridge-Silver-457938898
+No pixels were copied from that photo. The photo is not in this
+repository. The drawing has no logos and no text. The source page
+displayed a CC BY-NC-SA 3.0 badge. This drawing is an original
+interpretation, not a copy of that file.
+
+Each home file is 156x278 RGBA. The -f file is the same picture as -n
+with the orchid corner brackets baked in (3 px stroke, 16 px arms). The
+eight runtime files were copied byte for byte into icons/. They were not
+resized or recompressed here. The drawing source is
+packs/Rediviva-system-art/scripts/home-v5/. That directory is not
+installed.
+
+CC BY 4.0 does not license names, logos, or trade dress of the hardware
+in the pictures, and it does not mean those third-party rights were
+cleared. Section 2(b) of the legal text says patent and trademark rights
+are not licensed.

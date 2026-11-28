@@ -312,6 +312,16 @@ static SDL_Color focus_mark(const App *app)
     return ink_on_fill(page, mark, idle);
 }
 
+/* Home and the console grid share this. The focused caption is the theme
+   highlight. focus_mark() falls back when that highlight would vanish into
+   the page. An idle caption stays the grid color. */
+static SDL_Color caption_ink(const App *app, int selected)
+{
+    if (selected)
+        return focus_mark(app);
+    return label_ink(app, 0, 0);
+}
+
 static SDL_Color icon_ink(const App *app)
 {
     SDL_Color background = color_of(app->theme.background, 0x2B, 0x2A, 0x28);
@@ -2300,6 +2310,7 @@ static void draw_rating_badge(App *app, const Item *item, SDL_Rect art)
    icons/sel set, and gridSelected is charcoal on the charcoal page, so a
    label recolor through label_ink() draws the same ivory as the idle label.
    Corner brackets and a highlight-colored caption mark the focus instead.
+   The caption calls caption_ink(), which the home screen calls too.
    A theme that does ship icons/sel/<stem>.png or <stem>-f.png still uses it. */
 static void draw_onion_systems(App *app)
 {
@@ -2372,7 +2383,7 @@ static void draw_onion_systems(App *app)
             int text_h = 0;
             int text_x = dest.x;
             TTF_Font *used = labels;
-            SDL_Color ink = selected ? focus_mark(app) : label_ink(app, 0, 0);
+            SDL_Color ink = caption_ink(app, selected);
             if (TTF_SizeUTF8(used, item->label, &text_w, &text_h) == 0 &&
                 text_w > col_w - 8 && app->font_grid3_small) {
                 used = app->font_grid3_small;
@@ -2404,7 +2415,8 @@ static void draw_onion_systems(App *app)
 
 /* Onion's main menu, from the theme preview that matches MainUI:
    the top decoration is centered on y=30, icons sit in four fixed slots,
-   and labels are drawn at y=268. Selection is the -f icon, not a filled bar. */
+   and labels are drawn at y=268. Selection is the -f icon, not a filled bar.
+   The selected caption uses caption_ink(), the same helper as the grid. */
 static void draw_onion_home(App *app)
 {
     static const int slot_x[4] = {10, 165, 320, 475};
@@ -2441,7 +2453,7 @@ static void draw_onion_home(App *app)
             int text_w = 0;
             int text_h = 0;
             int text_x = slot_x[i];
-            SDL_Color ink = label_ink(app, selected, 0);
+            SDL_Color ink = caption_ink(app, selected);
             if (TTF_SizeUTF8(labels, item->label, &text_w, &text_h) == 0)
                 text_x = slot_x[i] + (icon_w - text_w) / 2;
             draw_text(app, labels, item->label, text_x, 268, ink, 0);
@@ -5614,6 +5626,32 @@ static int color_near(SDL_Color got, SDL_Color want, int tol)
            abs((int)got.b - (int)want.b) <= tol;
 }
 
+static int count_near(const SDL_Surface *frame, int x0, int y0, int x1, int y1, SDL_Color want, int tol)
+{
+    int x;
+    int y;
+    int hits = 0;
+    if (!frame)
+        return 0;
+    if (x0 < 0)
+        x0 = 0;
+    if (y0 < 0)
+        y0 = 0;
+    if (x1 > frame->w)
+        x1 = frame->w;
+    if (y1 > frame->h)
+        y1 = frame->h;
+    for (y = y0; y < y1; y++) {
+        for (x = x0; x < x1; x++) {
+            SDL_Color px;
+            frame_pixel(frame, x, y, &px);
+            if (color_near(px, want, tol))
+                hits++;
+        }
+    }
+    return hits;
+}
+
 /* The system pictures are 120x130. The top-left bracket is the 3px stroke
    just outside that rectangle, so (art_x - 2, art_y - 2) is on the stroke. */
 static void system_bracket_point(int slot, int *x, int *y)
@@ -5773,8 +5811,14 @@ int ui_dump_navigation(const char *dir)
         if (draw_save(&app, dir, "home-favorites.ppm", &frame) != 0)
             rc = 1;
         if (recents && frame) {
-            for (iy = 100; iy < 160; iy++) {
-                for (ix = 20; ix < 120; ix++) {
+            /* Home icons are 156x278, blitted at x {10, 165, 320, 475} and
+               y = 230 - 278/2 = 91. The -f file differs from -n only in the
+               baked brackets. Their box is local (9, 9)-(147, 155), which is
+               screen y 100..245 and the full slot: x 10..165 and 165..320.
+               The old window (y 100..159, x 20..119 and 175..274) sat on the
+               glyph and missed those corners. */
+            for (iy = 100; iy < 246; iy++) {
+                for (ix = 10; ix < 166; ix++) {
                     SDL_Color a;
                     SDL_Color b;
                     frame_pixel(recents, ix, iy, &a);
@@ -5782,7 +5826,7 @@ int ui_dump_navigation(const char *dir)
                     if (!color_near(a, b, 8))
                         changed_recent++;
                 }
-                for (ix = 175; ix < 275; ix++) {
+                for (ix = 165; ix < 321; ix++) {
                     SDL_Color a;
                     SDL_Color b;
                     frame_pixel(recents, ix, iy, &a);
@@ -5791,6 +5835,19 @@ int ui_dump_navigation(const char *dir)
                         changed_favorite++;
                 }
             }
+        }
+        /* Captions are drawn at y=268, under the art (empty below local
+           y 155, screen y 246). The selected word is caption_ink(). */
+        if (count_near(recents, 10, 268, 166, 298, mark, 24) < 8 ||
+            count_near(recents, 165, 268, 321, 298, mark, 24) != 0 ||
+            count_near(frame, 165, 268, 321, 298, mark, 24) < 8 ||
+            count_near(frame, 10, 268, 166, 298, mark, 24) != 0) {
+            fprintf(stderr, "home selected caption is not the focus color (%d/%d recents, %d/%d favorites)\n",
+                    count_near(recents, 10, 268, 166, 298, mark, 24),
+                    count_near(recents, 165, 268, 321, 298, mark, 24),
+                    count_near(frame, 165, 268, 321, 298, mark, 24),
+                    count_near(frame, 10, 268, 166, 298, mark, 24));
+            rc = 1;
         }
         SDL_FreeSurface(recents);
         if (changed_recent < 200 || changed_favorite < 200) {
@@ -5819,6 +5876,14 @@ int ui_dump_navigation(const char *dir)
         rc = 1;
     if (expect_mark(frame, 0, 1, mark, page) != 0 || expect_mark(frame, 1, 0, mark, page) != 0)
         rc = 1;
+    /* 120x130 art at y=52. The caption is art bottom + 2, so y=184. */
+    if (count_near(frame, 4, 184, 156, 206, mark, 24) < 8 ||
+        count_near(frame, 164, 184, 316, 206, mark, 24) != 0) {
+        fprintf(stderr, "grid selected caption is not the focus color (%d first, %d second)\n",
+                count_near(frame, 4, 184, 156, 206, mark, 24),
+                count_near(frame, 164, 184, 316, 206, mark, 24));
+        rc = 1;
+    }
     if (expect_phrase(frame, app.font_small, "A Select", hint, 1) != 0 ||
         expect_phrase(frame, app.font_small, "B Back", hint, 1) != 0 ||
         expect_phrase(frame, app.font_small, "Y Favorite", hint, 0) != 0)
@@ -5838,6 +5903,19 @@ int ui_dump_navigation(const char *dir)
             rc = 1;
         if (expect_mark(frame, dest, 1, mark, page) != 0 || expect_mark(frame, 0, 0, mark, page) != 0)
             rc = 1;
+        {
+            int col = dest % 4;
+            int row = dest / 4;
+            int x0 = col * 160 + 4;
+            int y0 = (row == 0 ? 52 : 224) + 130 + 2;
+            if (count_near(frame, x0, y0, x0 + 152, y0 + 22, mark, 24) < 8 ||
+                count_near(frame, 4, 184, 156, 206, mark, 24) != 0) {
+                fprintf(stderr, "grid caption did not follow the selection (%d selected, %d first)\n",
+                        count_near(frame, x0, y0, x0 + 152, y0 + 22, mark, 24),
+                        count_near(frame, 4, 184, 156, 206, mark, 24));
+                rc = 1;
+            }
+        }
     }
     {
         SDL_Color mid;
