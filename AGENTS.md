@@ -16,7 +16,7 @@ Base branch is `cursor/onion-launcher-4e60`. One PR per task. Never merge.
 - H700 device: `projects/ROCKNIX/devices/H700/` (only device directory). Board list: `projects/ROCKNIX/config.xml`. Image helper: `projects/ROCKNIX/bootloader/mkimage`. On-device bootloader update: `projects/ROCKNIX/devices/H700/bootloader/update.sh` (`vdd-dram` 1200000 selects the DDR3 SPL, 1100000 selects the DDR4 SPL).
 - Boot-time update: `check_update` in `projects/ROCKNIX/packages/sysutils/busybox/scripts/init`, called from the boot loop. `config/functions` `get_pkg_directory` prefers `projects/ROCKNIX/packages/` over `packages/`, so that init is the one that ships. `packages/sysutils/busybox/scripts/init` is the other copy.
 - Distro options: `distributions/ROCKNIX/options` (`GIT_ORGANIZATION=ROCKNIX`, `GIT_REPO=distribution`; leave those). Image assembly: `scripts/image`. Disk image: `scripts/mkimage`.
-- Host checks, from the repo root: `bash scripts/test-h700-support`. Launcher ratings, no SDL: `python3 projects/ROCKNIX/packages/ui/onion-launcher/sources/tests/check_ratings.py`. From `projects/ROCKNIX/packages/ui/onion-launcher/sources`, `make check` and `make check-nav` need `pkg-config` for `sdl2`, `SDL2_image`, and `SDL2_ttf` (`sources/Makefile`).
+- Host checks, from the repo root: `bash scripts/test-h700-support`, `bash scripts/check-h700-fat-bootloaders`, and `bash scripts/test-h700-update-extlinux`. Launcher ratings, no SDL: `python3 projects/ROCKNIX/packages/ui/onion-launcher/sources/tests/check_ratings.py`. From `projects/ROCKNIX/packages/ui/onion-launcher/sources`, `make check` and `make check-nav` need `pkg-config` for `sdl2`, `SDL2_image`, and `SDL2_ttf` (`sources/Makefile`).
 
 ## Skip
 
