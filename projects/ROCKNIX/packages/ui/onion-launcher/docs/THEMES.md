@@ -184,8 +184,12 @@ The same `icons/` directory also has the approved system illustrations
 (`gb.png` and the other console stems) and the four home pairs
 (`ic-game`, `ic-recent`, `ic-favorite`, `ic-setting`, each `-n` and `-f`).
 `gb.png` turns on the console icon grid. It does not add a background image.
-There is still no `backgrounds/` directory. The home `-f` picture is the
-orchid tile; the screen does not paint a second selection fill behind it.
+There is still no `backgrounds/` directory. On Default, each home `-f`
+picture is the same drawing as `-n` with orchid corner brackets baked in.
+The screen does not paint a second selection fill behind it. A custom
+theme still supplies its own `-n` and `-f` files, and those files are
+left alone. The selected home caption uses the theme highlight, the same
+ink as a selected console caption.
 System captions are drawn under the picture.
 
 The same `icons/` directory also has four playability badges
@@ -195,8 +199,9 @@ The same `icons/` directory also has four playability badges
 under Playability badges above. Their emoji notice is `LICENSE-EMOJI.txt`.
 Themes can replace the badge pictures. They cannot change the ratings.
 
-That system and home artwork is AI-generated, then cropped and resized.
-It was not drawn by hand. Daniel licensed it under CC BY 4.0:
+The system pictures are AI-generated, then cropped and resized. They were
+not drawn by hand. The eight home pictures are code-drawn original art.
+They are not AI-generated. Daniel licensed both under CC BY 4.0:
 Rediviva system and home-screen artwork — Rediviva project (https://github.com/QQh0st/Rediviva), CC BY 4.0.
 The legal text installed with Default is `CC-BY-4.0.txt`. The file list is
 `LICENSE-SYSTEM-ART.txt`. That license does not cover the settings icons,

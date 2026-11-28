@@ -1,0 +1,107 @@
+{
+ "recent": {
+  "size": [
+   156,
+   278
+  ],
+  "mode": "RGBA",
+  "opaque_px": 11289,
+  "opaque_on_palette_pct_informational": 40.01,
+  "master_opaque_on_palette_pct": 100.0,
+  "master_partial_alpha_px": 0,
+  "partial_alpha_px": 1324,
+  "orchid_accent_px": 90,
+  "f_differs_only_in_bracket_cells": true,
+  "bracket_px_orchid": true,
+  "art_bbox": [
+   18,
+   19,
+   137,
+   144
+  ],
+  "art_inside_bracket_box": true,
+  "empty_below_y155": true,
+  "identical_to_v4": true,
+  "ok": true
+ },
+ "favorite": {
+  "size": [
+   156,
+   278
+  ],
+  "mode": "RGBA",
+  "opaque_px": 8000,
+  "opaque_on_palette_pct_informational": 100.0,
+  "master_opaque_on_palette_pct": 100.0,
+  "master_partial_alpha_px": 0,
+  "partial_alpha_px": 0,
+  "orchid_accent_px": 5120,
+  "f_differs_only_in_bracket_cells": true,
+  "bracket_px_orchid": true,
+  "art_bbox": [
+   26,
+   26,
+   129,
+   137
+  ],
+  "art_inside_bracket_box": true,
+  "empty_below_y155": true,
+  "identical_to_v4": false,
+  "heart_symmetry": true,
+  "heart_dip_depth": 3,
+  "hard_edges_no_partial_alpha": true,
+  "hard_8px_cells": true,
+  "margin_in_art_box": true,
+  "ok": true
+ },
+ "game": {
+  "size": [
+   156,
+   278
+  ],
+  "mode": "RGBA",
+  "opaque_px": 10972,
+  "opaque_on_palette_pct_informational": 43.08,
+  "master_opaque_on_palette_pct": 100.0,
+  "master_partial_alpha_px": 0,
+  "partial_alpha_px": 1411,
+  "orchid_accent_px": 2116,
+  "f_differs_only_in_bracket_cells": true,
+  "bracket_px_orchid": true,
+  "art_bbox": [
+   24,
+   21,
+   131,
+   143
+  ],
+  "art_inside_bracket_box": true,
+  "empty_below_y155": true,
+  "identical_to_v4": false,
+  "ok": true
+ },
+ "setting": {
+  "size": [
+   156,
+   278
+  ],
+  "mode": "RGBA",
+  "opaque_px": 7552,
+  "opaque_on_palette_pct_informational": 48.81,
+  "master_opaque_on_palette_pct": 100.0,
+  "master_partial_alpha_px": 0,
+  "partial_alpha_px": 1384,
+  "orchid_accent_px": 104,
+  "f_differs_only_in_bracket_cells": true,
+  "bracket_px_orchid": true,
+  "art_bbox": [
+   19,
+   23,
+   136,
+   140
+  ],
+  "art_inside_bracket_box": true,
+  "empty_below_y155": true,
+  "identical_to_v4": true,
+  "ok": true
+ }
+}

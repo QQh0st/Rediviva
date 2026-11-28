@@ -27,11 +27,12 @@ License
   file installed with Default. The installed scope note is
   sources/themes/default/LICENSE-SYSTEM-ART.txt.
   Covered here: the 58 runtime system PNGs including megaduck.png and the
-  four later tiles, the 8 home PNGs, and the 65 high-resolution extracts
+  four later tiles, the 8 home PNGs, and the 61 high-resolution files
   in large/. gb.png has no separate extract. The four later tiles do.
-  The pictures are AI-generated, then cropped and resized for the runtime
-  files. They were not drawn by hand. A few generated marks on the atari
-  and ody pictures were painted over. Reference photos are not included.
+  The 57 system extracts are AI-generated, then cropped and resized for
+  the runtime files. They were not drawn by hand. A few generated marks
+  on the atari and ody pictures were painted over. Reference photos are
+  not included. The home pictures are the later code-drawn set below.
   The license does not cover hardware trademarks and does not mean
   third-party rights were cleared.
   CC0 1.0 still covers only the original settings icon set. Roboto, Exo 2,
@@ -69,3 +70,42 @@ v2 tiles (n64, dreamcast, saturn, psp)
   (https://github.com/QQh0st/Rediviva), CC BY 4.0.
   The license does not cover hardware trademarks and does not mean
   third-party rights were cleared.
+
+Home icons v5
+  The eight runtime home PNGs in sources/themes/default/icons/ were
+  replaced with approved 156x278 RGBA files. The bytes were copied as
+  supplied. They were not resized or recompressed. Custom theme folders
+  are not touched.
+  Recents (open book) and Settings (gear) are the v4 drawings, copied
+  byte for byte from the approved package and not redrawn. They replace
+  the earlier AI home icons. Favorites is a new 8-bit pixel
+  heart. Games is a new front-facing cartridge. Favorites and Games were
+  drawn with Python and Pillow by scripts/home-v5/build.py. They are
+  code-drawn original art. They are not AI-generated. No photograph was
+  traced or embedded.
+  The Games cartridge used this image as a visual reference only, to
+  study the silhouette (top-right step, raised top band, ridge lines,
+  recessed label, downward arrow, lower side channels):
+  https://www.deviantart.com/blueamnesiac/art/Nintendo-Game-Boy-Cartridge-Silver-457938898
+  by BLUEamnesiac, 2014. No pixels were copied. The reference is not in
+  this pack. No logos or text were reproduced. The source page displayed
+  a CC BY-NC-SA 3.0 badge. This drawing is an original interpretation,
+  not a copy of that file.
+  The -f file is the -n picture plus the orchid corner brackets from
+  draw_focus_brackets in sources/src/ui.c (3 px stroke, 16 px arms).
+  scripts/home-v5/ holds build.py, mockup.py, validate.py, and the
+  validation record. The image build does not run those scripts.
+  Mockups and the reference folder from the review zip are not in this
+  repository. large/home-recent.png, home-favorite.png, home-game.png,
+  and home-setting.png are the 960x1024 masters (art only, no brackets).
+  The earlier home-*-n.png and home-*-f.png extracts described the
+  previous home set. validation.json still records that earlier review,
+  including the old home icons.
+  Same CC BY 4.0 attribution:
+  Rediviva system and home-screen artwork, Rediviva project
+  (https://github.com/QQh0st/Rediviva), CC BY 4.0.
+  The license does not cover hardware trademarks. The Games cartridge
+  is a generic silhouette only. Extra colors, used only where the four
+  theme colors could not carry the drawing: Favorites shade #944078,
+  and Games greys #E0DAD0, #D0C8BC, #A8A298, #858179 mixed from ivory
+  and charcoal.

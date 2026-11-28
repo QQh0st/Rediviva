@@ -925,6 +925,8 @@ static void test_rediviva_pack(void)
     expect(text && strstr(text, "Rediviva system and home-screen artwork — Rediviva project (https://github.com/QQh0st/Rediviva), CC BY 4.0.") != NULL, "system art attribution");
     expect(text && strstr(text, "megaduck.png") != NULL, "CC BY scope includes megaduck");
     expect(text && strstr(text, "ic-game-n.png") != NULL && strstr(text, "ic-setting-f.png") != NULL, "CC BY scope includes the eight home icons");
+    expect(text && strstr(text, "The 8 home-screen pictures are code-drawn original art.") != NULL, "home icons are code-drawn");
+    expect(text && strstr(text, "No pixels were copied from that photo.") != NULL, "cartridge reference was not copied");
     expect(text && strstr(text, "stay under CC0 1.0") != NULL, "settings icons stay CC0");
     expect(text && strstr(text, "not chosen") == NULL, "no pending-license wording on the system art");
     expect(text && strstr(text, "n64.png") != NULL && strstr(text, "saturn.png") != NULL, "CC BY scope includes the v2 tiles");
