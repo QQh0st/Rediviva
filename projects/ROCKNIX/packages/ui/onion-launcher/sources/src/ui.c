@@ -653,6 +653,9 @@ static int page_size(const App *app)
 {
     if (app->view == VIEW_HOME)
         return 4;
+    /* Two tiles, one row. Up and down move a page and stay in the column. */
+    if (app->view == VIEW_RECENTS)
+        return 2;
     if (app->view == VIEW_SYSTEMS && theme_has_system_icons(app))
         return 8;
     if (use_onion_text_list(app))
@@ -666,6 +669,8 @@ static int step_row(const App *app, int sign)
 {
     if (app->view == VIEW_HOME)
         return sign;
+    if (app->view == VIEW_RECENTS)
+        return sign * page_size(app);
     if (layout_grid(app))
         return sign * GRID_COLS;
     return sign;
@@ -673,7 +678,7 @@ static int step_row(const App *app, int sign)
 
 static int step_col(const App *app, int sign)
 {
-    if (app->view == VIEW_HOME || layout_grid(app))
+    if (app->view == VIEW_HOME || app->view == VIEW_RECENTS || layout_grid(app))
         return sign;
     return sign * page_size(app);
 }
@@ -683,6 +688,15 @@ static void ensure_visible(App *app)
     int page = page_size(app);
     if (page < 1)
         page = 1;
+    /* Recents turns a whole page of two, the same way the console list turns eight. */
+    if (app->view == VIEW_RECENTS) {
+        if (app->selected < 0)
+            app->selected = 0;
+        if (app->item_count > 0 && app->selected >= app->item_count)
+            app->selected = app->item_count - 1;
+        recents_page(app->item_count, app->selected, &app->scroll, NULL, NULL);
+        return;
+    }
     /* Onion's console list turns a full page of eight, rather than sliding one row. */
     if (app->view == VIEW_SYSTEMS && theme_has_system_icons(app)) {
         if (app->selected < 0)
@@ -858,6 +872,20 @@ static void open_directory(App *app, const System *system, const char *directory
     fill_from_games(app);
 }
 
+/* /storage/roms/savestates/<system>, or the same path under ONION_ROM_PREFIX. */
+static void recent_state_dir(const App *app, const char *system, char *dst, size_t dst_len)
+{
+    if (!dst || dst_len == 0)
+        return;
+    dst[0] = '\0';
+    if (!app || !system || !system[0])
+        return;
+    if (app->rom_prefix[0])
+        snprintf(dst, dst_len, "%s/savestates/%s", app->rom_prefix, system);
+    else
+        snprintf(dst, dst_len, "/storage/roms/savestates/%s", system);
+}
+
 static void open_saved_list(App *app, View view, const GameList *list, const char *title)
 {
     int i;
@@ -878,14 +906,22 @@ static void open_saved_list(App *app, View view, const GameList *list, const cha
         item->system_index = -1;
         item->theme_index = -1;
         catalog_display_name(list->entries[i].label, item->label, sizeof(item->label));
-        /* This entry's imgpath. A missing file is resolved from this rom's
-           own directory, not from the console list that was open last. */
-        str_copy(item->image, sizeof(item->image), list->entries[i].imgpath);
-        if (!item->image[0] || !file_exists(item->image))
-            catalog_find_image(list->entries[i].rompath, item->image, sizeof(item->image));
+        if (view == VIEW_RECENTS) {
+            char state_dir[512];
+            recent_state_dir(app, list->entries[i].system, state_dir, sizeof(state_dir));
+            catalog_recent_picture(state_dir, list->entries[i].rompath, list->entries[i].imgpath,
+                                   item->image, sizeof(item->image));
+        } else {
+            /* This entry's imgpath. A missing file is resolved from this rom's
+               own directory, not from the console list that was open last. */
+            str_copy(item->image, sizeof(item->image), list->entries[i].imgpath);
+            if (!item->image[0] || !file_exists(item->image))
+                catalog_find_image(list->entries[i].rompath, item->image, sizeof(item->image));
+        }
     }
-    if (app->item_count == 0)
-        add_item(app, KIND_INFO, view == VIEW_FAVORITES ? "No Favorites Yet." : "No Recent Games Yet.", -1, NULL);
+    /* Recents draws its own empty line. A KIND_INFO row would become a tile. */
+    if (app->item_count == 0 && view == VIEW_FAVORITES)
+        add_item(app, KIND_INFO, "No Favorites Yet.", -1, NULL);
     reset_selection(app);
 }
 
@@ -2212,7 +2248,7 @@ static int use_onion_text_list(const App *app)
 {
     if (!theme_has_onion_list(app))
         return 0;
-    if (app->view == VIEW_HOME || app->view == VIEW_KEYPAD)
+    if (app->view == VIEW_HOME || app->view == VIEW_KEYPAD || app->view == VIEW_RECENTS)
         return 0;
     if (layout_grid(app))
         return 0;
@@ -2234,6 +2270,11 @@ static void draw_onion_title(App *app)
     text_y = 30 - text_h / 2;
     if (text_y < 2)
         text_y = 2;
+    /* Recents is the one left-aligned title. Other screens stay centered. */
+    if (app->view == VIEW_RECENTS) {
+        draw_text(app, font, app->title, 16, text_y, color_of(app->theme.title_color, 255, 255, 255), 460);
+        return;
+    }
     if (text_w > 460) {
         text_x = 16;
         draw_text(app, font, app->title, text_x, text_y, color_of(app->theme.title_color, 255, 255, 255), 460);
@@ -2508,7 +2549,7 @@ static void log_art_load_failure(const char *path)
 
 static int list_shows_art(const App *app)
 {
-    return app->view == VIEW_GAMES || app->view == VIEW_RECENTS || app->view == VIEW_FAVORITES;
+    return app->view == VIEW_GAMES || app->view == VIEW_FAVORITES;
 }
 
 /* Fit the selected row's art into the shared box and pin it to the right
@@ -2672,9 +2713,10 @@ static void draw_edit_fields(App *app, TTF_Font *font, const char *value, int fi
     }
 }
 
-/* Recents, Favorites, Settings, and console lists share MainUI's text list:
+/* Favorites, Settings, and console lists share MainUI's text list:
    centered title, battery widget, list-row under the selection, and the
-   hint-font footer. Box art is the same rectangle on every console. */
+   hint-font footer. Box art is the same rectangle on every console.
+   Recents is a two-tile page and does not use this drawer. */
 static void draw_onion_text_list(App *app)
 {
     int page = page_size(app);
@@ -2801,7 +2843,9 @@ static const char *list_hints(const App *app)
         return "A Select  |  B Back  |  Left/Right Page Up/Down  |  Up/Down +1/-1";
     if (app->view == VIEW_HOME)
         return "A Select";
-    if (app->view == VIEW_GAMES || app->view == VIEW_RECENTS || app->view == VIEW_FAVORITES)
+    if (app->view == VIEW_RECENTS)
+        return "A Select  |  B Back  |  Y Favorite  |  Left/Right Page";
+    if (app->view == VIEW_GAMES || app->view == VIEW_FAVORITES)
         return "A Select  |  B Back  |  Y Favorite";
     if (app->view == VIEW_NETINFO)
         return "B Back";
@@ -2823,6 +2867,153 @@ static void draw_page_counter(App *app, const char *page_text, int y, SDL_Color 
         return;
     /* A fixed 56 px slot clips "131/408". Measure and pin the right edge. */
     draw_text(app, app->font_small, page_text, SCREEN_W - text_w - 16, y, color, text_w + 4);
+}
+
+/* Chop a caption to max_w and add an ellipsis. Names that already fit are copied. */
+static void ellipsize_text(TTF_Font *font, const char *text, int max_w, char *dst, size_t dst_len)
+{
+    int width = 0;
+    int height = 0;
+    size_t len;
+    if (!dst || dst_len == 0)
+        return;
+    dst[0] = '\0';
+    if (!text)
+        return;
+    str_copy(dst, dst_len, text);
+    if (!font || max_w <= 0)
+        return;
+    if (TTF_SizeUTF8(font, dst, &width, &height) != 0 || width <= max_w)
+        return;
+    len = strlen(dst);
+    while (len > 0) {
+        len--;
+        while (len > 0 && ((unsigned char)dst[len] & 0xC0) == 0x80)
+            len--;
+        if (len + 4 >= dst_len)
+            continue;
+        memcpy(dst + len, "...", 4);
+        if (TTF_SizeUTF8(font, dst, &width, &height) != 0)
+            return;
+        if (width <= max_w)
+            return;
+    }
+    str_copy(dst, dst_len, "...");
+}
+
+static int path_is_state_shot(const char *path)
+{
+    return path && (str_ends_with_ci(path, ".state.auto.png") || str_ends_with_ci(path, ".state.png"));
+}
+
+/* One Recents tile. The well is the placeholder when the picture is missing
+   or did not load. The picture is letterboxed into the square. Brackets sit
+   on the square, not on the caption. */
+static void draw_recent_tile(App *app, const Item *item, SDL_Rect box, int selected)
+{
+    SDL_Color well = sdl_rgb(0x1C, 0x1B, 0x1A);
+    SDL_Color edge = sdl_rgb(0x3A, 0x36, 0x32);
+    TTF_Font *font = app->font_grid ? app->font_grid : app->font;
+    char caption[192];
+    int text_w = 0;
+    int text_h = 0;
+    int text_x;
+    SDL_Texture *art = NULL;
+    const int caption_w = 270;
+
+    fill_box(app->renderer, box.x, box.y, box.w, box.h, well);
+    SDL_SetRenderDrawColor(app->renderer, edge.r, edge.g, edge.b, 255);
+    SDL_RenderDrawRect(app->renderer, &box);
+
+    if (item->image[0] && file_exists(item->image)) {
+        art = cached_texture(app, item->image);
+        if (!art)
+            log_art_load_failure(item->image);
+    }
+    if (art) {
+        SDL_Rect dest;
+        int aw = 0;
+        int ah = 0;
+        if (path_is_state_shot(item->image))
+            SDL_SetTextureScaleMode(art, SDL_ScaleModeNearest);
+        SDL_QueryTexture(art, NULL, NULL, &aw, &ah);
+        fit_inside(aw, ah, box.x, box.y, box.w, box.h, &dest);
+        SDL_RenderCopy(app->renderer, art, NULL, &dest);
+    }
+    if (selected)
+        draw_focus_brackets(app->renderer, box, focus_mark(app));
+    if (!font || !item->label[0])
+        return;
+    ellipsize_text(font, item->label, caption_w, caption, sizeof(caption));
+    if (TTF_SizeUTF8(font, caption, &text_w, &text_h) != 0)
+        return;
+    if (text_w > caption_w)
+        text_x = box.x + 4;
+    else
+        text_x = box.x + (box.w - text_w) / 2;
+    draw_text(app, font, caption, text_x, 356, caption_ink(app, selected), 0);
+}
+
+/* Two pictures per page. Boxes are 278x278 at (28, 70) and (334, 70).
+   An empty slot draws nothing. No games draws one centered line and no page number. */
+static void draw_onion_recents(App *app)
+{
+    static const int box_x[2] = {28, 334};
+    int scroll = 0;
+    int page = 0;
+    int pages = 0;
+    int slot;
+    char page_text[32];
+    SDL_Color hint = color_of(app->theme.hint_color, 0xD8, 0xBC, 0x7E);
+    SDL_Color page_color = color_of(app->theme.page_color, 0xD8, 0xBC, 0x7E);
+    TTF_Font *legend_font = app->font_small ? app->font_small : app->font;
+    const char *legend = list_hints(app);
+
+    draw_background(app);
+    draw_onion_title(app);
+    draw_battery_widget(app);
+
+    recents_page(app->item_count, app->selected, &scroll, &page, &pages);
+    if (pages <= 0) {
+        TTF_Font *font = app->font ? app->font : app->font_small;
+        const char *message = "No recent games";
+        int text_w = 0;
+        int text_h = 0;
+        SDL_Color ivory = color_of(app->theme.list_color, 0xF4, 0xEB, 0xDD);
+        if (font && TTF_SizeUTF8(font, message, &text_w, &text_h) == 0) {
+            int y = (ONION_LIST_TOP + ONION_LIST_LIMIT) / 2 - text_h / 2;
+            draw_text(app, font, message, (SCREEN_W - text_w) / 2, y, ivory, 0);
+        }
+    } else {
+        for (slot = 0; slot < 2; slot++) {
+            int index = scroll + slot;
+            SDL_Rect box;
+            if (index < 0 || index >= app->item_count)
+                continue;
+            if (app->items[index].kind != KIND_GAME)
+                continue;
+            box.x = box_x[slot];
+            box.y = 70;
+            box.w = 278;
+            box.h = 278;
+            draw_recent_tile(app, &app->items[index], box, index == app->selected);
+        }
+    }
+
+    if (app->theme.hide_hints || !legend_font)
+        return;
+    {
+        int text_w = 0;
+        int text_h = 0;
+        if (legend && TTF_SizeUTF8(legend_font, legend, &text_w, &text_h) == 0)
+            draw_text(app, legend_font, legend, 16, 450 - text_h / 2, hint, 0);
+        if (pages > 0) {
+            snprintf(page_text, sizeof(page_text), "%d/%d", page, pages);
+            if (TTF_SizeUTF8(legend_font, page_text, &text_w, &text_h) == 0)
+                draw_text(app, legend_font, page_text, SCREEN_W - text_w - 16, 450 - text_h / 2,
+                          page_color, 0);
+        }
+    }
 }
 
 /* True when the highlighted Wi-Fi row is a saved or connected network. */
@@ -2851,6 +3042,10 @@ static void draw_list(App *app)
     }
     if (app->view == VIEW_KEYPAD) {
         draw_keypad(app);
+        return;
+    }
+    if (app->view == VIEW_RECENTS) {
+        draw_onion_recents(app);
         return;
     }
     if (use_onion_text_list(app)) {
@@ -3213,6 +3408,9 @@ static void launch_command(App *app, const char *command, const ListEntry *entry
         gamelist_push_front(&app->recents, entry);
         gamelist_save(&app->recents);
     }
+    /* The screenshot just written should be the one on the tile. */
+    if (app->view == VIEW_RECENTS)
+        open_saved_list(app, VIEW_RECENTS, &app->recents, "Recents");
 }
 
 static const char *keypad_row(int row)
@@ -4560,7 +4758,7 @@ static void list_page(App *app, int direction)
 {
     if (!app || direction == 0)
         return;
-    if (app->view == VIEW_HOME || layout_grid(app))
+    if (app->view == VIEW_HOME || app->view == VIEW_RECENTS || layout_grid(app))
         return;
     list_page_move(&app->selected, &app->scroll, app->item_count, page_size(app),
                    direction > 0 ? 1 : -1, item_skippable_cb, app);
@@ -4570,7 +4768,7 @@ static void page_action(App *app, int direction)
 {
     if (!app || direction == 0 || app->clock_edit)
         return;
-    if (app->view == VIEW_HOME || layout_grid(app))
+    if (app->view == VIEW_HOME || app->view == VIEW_RECENTS || layout_grid(app))
         move_selection(app, direction > 0 ? page_size(app) : -page_size(app));
     else
         list_page(app, direction);
@@ -5234,7 +5432,7 @@ static void side_action(App *app, int sign)
     }
     if (row_is_adjuster(app))
         nudge_adjust(app, sign);
-    else if (app->view == VIEW_HOME || layout_grid(app))
+    else if (app->view == VIEW_HOME || app->view == VIEW_RECENTS || layout_grid(app))
         move_selection(app, step_col(app, sign));
     else
         list_page(app, sign);
@@ -5867,6 +6065,318 @@ static int check_list_art(App *app, const char *dir, SDL_Surface **frame)
     return rc;
 }
 
+/* Tighter than art_pixel. The well and some theme backgrounds are only
+   about 12 levels apart, which that helper treats as the same color. */
+static int tight_pixel(const SDL_Surface *frame, int x, int y, SDL_Color want)
+{
+    SDL_Color px;
+    frame_pixel(frame, x, y, &px);
+    if (color_near(px, want, 4))
+        return 0;
+    fprintf(stderr, "recents pixel %d,%d is #%02x%02x%02x, wanted #%02x%02x%02x\n",
+            x, y, px.r, px.g, px.b, want.r, want.g, want.b);
+    return -1;
+}
+
+/* Page numbers sit on the right. The footer search used elsewhere stops at x=460. */
+static int expect_page_mark(const SDL_Surface *frame, TTF_Font *font, const char *text, SDL_Color color, int present)
+{
+    int found = frame_shows_text_span(frame, font, text, color, frame ? frame->w : SCREEN_W);
+    if (found == present)
+        return 0;
+    fprintf(stderr, "page mark %s \"%s\"\n", present ? "missing" : "unexpected", text);
+    return -1;
+}
+
+static int set_mtime(const char *path, time_t when)
+{
+    struct timespec times[2];
+    times[0].tv_sec = when;
+    times[0].tv_nsec = 0;
+    times[1].tv_sec = when;
+    times[1].tv_nsec = 0;
+    return utimensat(AT_FDCWD, path, times, 0);
+}
+
+static int push_recent(App *app, const char *label, const char *rom, const char *system, const char *image)
+{
+    ListEntry entry;
+    memset(&entry, 0, sizeof(entry));
+    str_copy(entry.label, sizeof(entry.label), label);
+    str_copy(entry.rompath, sizeof(entry.rompath), rom);
+    str_copy(entry.system, sizeof(entry.system), system);
+    if (image)
+        str_copy(entry.imgpath, sizeof(entry.imgpath), image);
+    return gamelist_push_front(&app->recents, &entry);
+}
+
+static void show_recent_count(App *app, int count, int selected)
+{
+    app->item_count = count;
+    app->selected = selected;
+    ensure_visible(app);
+}
+
+/* Empty, one tile, one full page, the short second page, and a five-game 1/3 page.
+   The left picture is a 160x144 save state. The right picture is tall box art. */
+static int check_recents(App *app, const char *dir, SDL_Surface **frame)
+{
+    char state_gb[512];
+    char state_gg[512];
+    char river_rom[512];
+    char lumen_rom[512];
+    char pocket_rom[512];
+    char north_rom[512];
+    char glass_rom[512];
+    char ignored[512];
+    char older[512];
+    char auto_png[512];
+    char newest[512];
+    char lumen_ignored[512];
+    char box[512];
+    char broken[512];
+    const char *river = "River Trail (USA)";
+    SDL_Color page = color_of(app->theme.background, 0x2B, 0x2A, 0x28);
+    SDL_Color ivory = color_of(app->theme.list_color, 0xF4, 0xEB, 0xDD);
+    SDL_Color hint = color_of(app->theme.hint_color, 0xD8, 0xBC, 0x7E);
+    SDL_Color mark = focus_mark(app);
+    SDL_Color well = sdl_rgb(0x1C, 0x1B, 0x1A);
+    SDL_Color red = sdl_rgb(220, 30, 40);
+    SDL_Color blue = sdl_rgb(30, 70, 220);
+    SDL_Color green = sdl_rgb(34, 204, 68);
+    int rc = 0;
+    FILE *bad;
+    if (!app->rom_prefix[0]) {
+        fprintf(stderr, "recents test needs ONION_ROM_PREFIX\n");
+        return -1;
+    }
+    snprintf(state_gb, sizeof(state_gb), "%s/savestates/gb", app->rom_prefix);
+    snprintf(state_gg, sizeof(state_gg), "%s/savestates/gg", app->rom_prefix);
+    mkdir_p(state_gb);
+    mkdir_p(state_gg);
+    snprintf(river_rom, sizeof(river_rom), "%s/gb/%s.gb", app->rom_prefix, river);
+    snprintf(lumen_rom, sizeof(lumen_rom), "%s/gg/Lumen Vale (USA).gg", app->rom_prefix);
+    snprintf(pocket_rom, sizeof(pocket_rom), "%s/gb/Pocket Quest.gb", app->rom_prefix);
+    snprintf(north_rom, sizeof(north_rom), "%s/gg/North Wind.gg", app->rom_prefix);
+    snprintf(glass_rom, sizeof(glass_rom), "%s/gb/Glass Harbor.gb", app->rom_prefix);
+    snprintf(ignored, sizeof(ignored), "%s/%s.0.png", state_gb, river);
+    snprintf(older, sizeof(older), "%s/%s.0.state.png", state_gb, river);
+    snprintf(auto_png, sizeof(auto_png), "%s/%s.state.auto.png", state_gb, river);
+    snprintf(newest, sizeof(newest), "%s/%s.1.state.png", state_gb, river);
+    snprintf(lumen_ignored, sizeof(lumen_ignored), "%s/Lumen Vale (USA).0.png", state_gg);
+    snprintf(box, sizeof(box), "%s/lumen-box.png", dir);
+    snprintf(broken, sizeof(broken), "%s/Pocket Quest.state.png", state_gb);
+    if (write_solid_png(ignored, 32, 32, green.r, green.g, green.b) != 0 ||
+        write_solid_png(older, 160, 144, blue.r, blue.g, blue.b) != 0 ||
+        write_solid_png(auto_png, 160, 144, blue.r, blue.g, blue.b) != 0 ||
+        write_solid_png(newest, 160, 144, red.r, red.g, red.b) != 0 ||
+        write_solid_png(lumen_ignored, 32, 32, green.r, green.g, green.b) != 0 ||
+        write_solid_png(box, 250, 343, blue.r, blue.g, blue.b) != 0) {
+        fprintf(stderr, "recents placeholder did not write\n");
+        return -1;
+    }
+    bad = fopen(broken, "w");
+    if (!bad)
+        return -1;
+    fputs("not a png", bad);
+    fclose(bad);
+    if (set_mtime(older, 1000) != 0 || set_mtime(auto_png, 2000) != 0 ||
+        set_mtime(newest, 3000) != 0 || set_mtime(ignored, 5000) != 0 ||
+        set_mtime(lumen_ignored, 9000) != 0) {
+        fprintf(stderr, "recents mtime was not set\n");
+        return -1;
+    }
+    if (push_recent(app, "Glass Harbor", glass_rom, "gb", NULL) != 0 ||
+        push_recent(app, "North Wind", north_rom, "gg", NULL) != 0 ||
+        push_recent(app, "Pocket Quest", pocket_rom, "gb", NULL) != 0 ||
+        push_recent(app, "Lumen Vale: The Lantern Festival", lumen_rom, "gg", box) != 0 ||
+        push_recent(app, "River Trail", river_rom, "gb", NULL) != 0) {
+        fprintf(stderr, "recents list did not take the fixtures\n");
+        return -1;
+    }
+    open_saved_list(app, VIEW_RECENTS, &app->recents, "Recents");
+    if (app->item_count != 5 ||
+        !strstr(app->items[0].image, "River Trail (USA).1.state.png") ||
+        strcmp(app->items[1].image, box) != 0 ||
+        !strstr(app->items[2].image, "Pocket Quest.state.png")) {
+        fprintf(stderr, "recents pictures: [%s] [%s] [%s]\n",
+                app->items[0].image, app->items[1].image, app->items[2].image);
+        return -1;
+    }
+
+    show_recent_count(app, 0, 0);
+    if (draw_save(app, dir, "recents-empty.ppm", frame) != 0)
+        return -1;
+    if (tight_pixel(*frame, 26, 68, page) != 0 ||
+        tight_pixel(*frame, 100, 160, page) != 0 ||
+        tight_pixel(*frame, 420, 160, page) != 0)
+        rc = -1;
+    if (count_near(*frame, 160, 210, 480, 270, ivory, 24) < 20) {
+        fprintf(stderr, "empty recents message is missing\n");
+        rc = -1;
+    }
+    if (count_near(*frame, 16, 12, 130, 48, ivory, 18) < 8 ||
+        count_near(*frame, 220, 12, 420, 48, ivory, 18) != 0) {
+        fprintf(stderr, "Recents title is not at the left (left %d, center %d)\n",
+                count_near(*frame, 16, 12, 130, 48, ivory, 18),
+                count_near(*frame, 220, 12, 420, 48, ivory, 18));
+        rc = -1;
+    }
+    if (expect_phrase(*frame, app->font_small, "Left/Right Page", hint, 1) != 0 ||
+        expect_phrase(*frame, app->font_small, "Y Favorite", hint, 1) != 0)
+        rc = -1;
+    /* The page number's corner. A short string such as "1/1" false-matches
+       other footer glyphs, so an empty list is checked by the pixels instead. */
+    if (count_near(*frame, 588, 436, 628, 464, page, 4) < 40 * 28) {
+        fprintf(stderr, "empty recents drew a page number\n");
+        rc = -1;
+    }
+
+    show_recent_count(app, 1, 0);
+    if (draw_save(app, dir, "recents-one.ppm", frame) != 0)
+        return -1;
+    /* 160x144 letterboxes to 278x250 at y=84, so y=78 is the well and y=160 is the shot. */
+    if (art_pixel(*frame, 26, 68, mark, 1) != 0 ||
+        tight_pixel(*frame, 332, 68, page) != 0 ||
+        tight_pixel(*frame, 40, 78, well) != 0 ||
+        art_pixel(*frame, 100, 160, red, 1) != 0 ||
+        tight_pixel(*frame, 40, 340, well) != 0 ||
+        art_pixel(*frame, 100, 160, green, 0) != 0 ||
+        tight_pixel(*frame, 420, 160, page) != 0)
+        rc = -1;
+    if (count_near(*frame, 40, 356, 300, 388, mark, 28) < 8) {
+        fprintf(stderr, "selected recents caption is not orchid\n");
+        rc = -1;
+    }
+    if (expect_page_mark(*frame, app->font_small, "1/1", hint, 1) != 0)
+        rc = -1;
+    move_selection(app, 1);
+    if (app->selected != 0 || app->scroll != 0) {
+        fprintf(stderr, "right from the only tile landed on %d scroll %d\n", app->selected, app->scroll);
+        rc = -1;
+    }
+    move_selection(app, -1);
+    if (app->selected != 0 || app->scroll != 0) {
+        fprintf(stderr, "left from the first tile landed on %d scroll %d\n", app->selected, app->scroll);
+        rc = -1;
+    }
+
+    show_recent_count(app, 2, 0);
+    if (draw_save(app, dir, "recents-two-left.ppm", frame) != 0)
+        return -1;
+    if (art_pixel(*frame, 26, 68, mark, 1) != 0 ||
+        tight_pixel(*frame, 332, 68, page) != 0 ||
+        art_pixel(*frame, 100, 160, red, 1) != 0 ||
+        tight_pixel(*frame, 350, 160, well) != 0 ||
+        art_pixel(*frame, 420, 160, blue, 1) != 0 ||
+        tight_pixel(*frame, 600, 160, well) != 0 ||
+        tight_pixel(*frame, 167, 410, page) != 0)
+        rc = -1;
+    if (count_near(*frame, 40, 356, 300, 388, mark, 28) < 8 ||
+        count_near(*frame, 340, 356, 608, 388, ivory, 24) < 8 ||
+        count_near(*frame, 616, 356, 639, 388, page, 8) < 400) {
+        fprintf(stderr, "two-tile captions (selected %d, idle %d, overflow clear %d)\n",
+                count_near(*frame, 40, 356, 300, 388, mark, 28),
+                count_near(*frame, 340, 356, 608, 388, ivory, 24),
+                count_near(*frame, 616, 356, 639, 388, page, 8));
+        rc = -1;
+    }
+    if (expect_page_mark(*frame, app->font_small, "1/1", hint, 1) != 0)
+        rc = -1;
+    move_selection(app, 1);
+    if (app->selected != 1 || app->scroll != 0) {
+        fprintf(stderr, "right onto the second tile landed on %d scroll %d\n", app->selected, app->scroll);
+        rc = -1;
+    }
+    if (draw_save(app, dir, "recents-two-right.ppm", frame) != 0)
+        return -1;
+    if (art_pixel(*frame, 26, 68, page, 1) != 0 ||
+        art_pixel(*frame, 332, 68, mark, 1) != 0 ||
+        art_pixel(*frame, 100, 160, red, 1) != 0 ||
+        art_pixel(*frame, 420, 160, blue, 1) != 0)
+        rc = -1;
+    if (count_near(*frame, 40, 356, 300, 388, mark, 28) != 0 ||
+        count_near(*frame, 340, 356, 608, 388, mark, 28) < 8) {
+        fprintf(stderr, "right-tile caption did not take the orchid\n");
+        rc = -1;
+    }
+    move_selection(app, 1);
+    if (app->selected != 1 || app->scroll != 0) {
+        fprintf(stderr, "right from the last tile of a full page landed on %d scroll %d\n",
+                app->selected, app->scroll);
+        rc = -1;
+    }
+    move_selection(app, -1);
+    if (app->selected != 0 || app->scroll != 0) {
+        fprintf(stderr, "left back to the first tile landed on %d scroll %d\n", app->selected, app->scroll);
+        rc = -1;
+    }
+
+    show_recent_count(app, 3, 1);
+    move_selection(app, 1);
+    if (app->selected != 2 || app->scroll != 2) {
+        fprintf(stderr, "right from the right tile landed on %d scroll %d\n", app->selected, app->scroll);
+        rc = -1;
+    }
+    if (draw_save(app, dir, "recents-page2.ppm", frame) != 0)
+        return -1;
+    if (art_pixel(*frame, 26, 68, mark, 1) != 0 ||
+        tight_pixel(*frame, 100, 160, well) != 0 ||
+        art_pixel(*frame, 100, 160, red, 0) != 0 ||
+        tight_pixel(*frame, 420, 160, page) != 0)
+        rc = -1;
+    if (expect_page_mark(*frame, app->font_small, "2/2", hint, 1) != 0)
+        rc = -1;
+    move_selection(app, 1);
+    if (app->selected != 2) {
+        fprintf(stderr, "right from the short page wrapped to %d\n", app->selected);
+        rc = -1;
+    }
+    move_selection(app, -1);
+    if (app->selected != 1 || app->scroll != 0) {
+        fprintf(stderr, "left from the short page landed on %d scroll %d\n", app->selected, app->scroll);
+        rc = -1;
+    }
+    show_recent_count(app, 3, 0);
+    move_selection(app, step_row(app, 1));
+    if (app->selected != 2 || app->scroll != 2) {
+        fprintf(stderr, "down a page landed on %d scroll %d\n", app->selected, app->scroll);
+        rc = -1;
+    }
+    move_selection(app, step_row(app, -1));
+    if (app->selected != 0 || app->scroll != 0) {
+        fprintf(stderr, "up a page landed on %d scroll %d\n", app->selected, app->scroll);
+        rc = -1;
+    }
+    show_recent_count(app, 3, 1);
+    move_selection(app, step_row(app, 1));
+    if (app->selected != 2) {
+        fprintf(stderr, "down from the right tile landed on %d\n", app->selected);
+        rc = -1;
+    }
+
+    show_recent_count(app, 5, 0);
+    if (draw_save(app, dir, "recents-five-left.ppm", frame) != 0)
+        return -1;
+    if (art_pixel(*frame, 100, 160, red, 1) != 0 ||
+        art_pixel(*frame, 420, 160, blue, 1) != 0 ||
+        tight_pixel(*frame, 167, 410, page) != 0)
+        rc = -1;
+    if (expect_page_mark(*frame, app->font_small, "1/3", hint, 1) != 0)
+        rc = -1;
+    move_selection(app, 1);
+    if (app->selected != 1 || app->scroll != 0) {
+        fprintf(stderr, "five-game right step landed on %d scroll %d\n", app->selected, app->scroll);
+        rc = -1;
+    }
+    if (draw_save(app, dir, "recents-five-right.ppm", frame) != 0)
+        return -1;
+    if (art_pixel(*frame, 332, 68, mark, 1) != 0 ||
+        expect_page_mark(*frame, app->font_small, "1/3", hint, 1) != 0)
+        rc = -1;
+    return rc;
+}
+
 int ui_dump_navigation(const char *dir)
 {
     App app;
@@ -5987,6 +6497,16 @@ int ui_dump_navigation(const char *dir)
         expect_phrase(frame, app.font_small, "B Back", hint, 1) != 0 ||
         expect_phrase(frame, app.font_small, "Y Favorite", hint, 0) != 0)
         rc = 1;
+    {
+        SDL_Color ivory = sdl_rgb(0xF4, 0xEB, 0xDD);
+        int left = count_near(frame, 16, 12, 100, 48, ivory, 18);
+        int mid = count_near(frame, 220, 12, 460, 48, ivory, 18);
+        /* "Games" stays centered. Recents is the title that sits at x=16. */
+        if (left > 8 || mid < 8) {
+            fprintf(stderr, "system title moved (left %d, center %d)\n", left, mid);
+            rc = 1;
+        }
+    }
     {
         SDL_Color mid;
         frame_pixel(frame, 80, 117, &mid);
@@ -6218,6 +6738,8 @@ int ui_dump_navigation(const char *dir)
     }
 
     if (check_list_art(&app, dir, &frame) != 0)
+        rc = 1;
+    if (check_recents(&app, dir, &frame) != 0)
         rc = 1;
 
 done:

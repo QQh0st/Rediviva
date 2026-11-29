@@ -29,6 +29,30 @@ int grid_page_scroll(int selected, int scroll, int page, int cols)
     return scroll;
 }
 
+void recents_page(int count, int selected, int *scroll, int *page, int *pages)
+{
+    int pages_n = 0;
+    int page_n = 0;
+    int scroll_n = 0;
+    if (count < 0)
+        count = 0;
+    if (count > 0) {
+        if (selected < 0)
+            selected = 0;
+        if (selected >= count)
+            selected = count - 1;
+        pages_n = (count + 1) / 2;
+        scroll_n = (selected / 2) * 2;
+        page_n = scroll_n / 2 + 1;
+    }
+    if (scroll)
+        *scroll = scroll_n;
+    if (page)
+        *page = page_n;
+    if (pages)
+        *pages = pages_n;
+}
+
 static int page_settle(int selected, int count, int direction,
                        int (*skippable)(int index, void *user), void *user)
 {

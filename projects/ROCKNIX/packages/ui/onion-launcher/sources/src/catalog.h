@@ -73,6 +73,18 @@ void catalog_display_name(const char *name, char *dst, size_t dst_len);
    that directory. Nothing after that: no other system, no scraper. */
 void catalog_find_image(const char *rompath, char *dst, size_t dst_len);
 
+/* Newest save-state screenshot in dir for this rom.
+   The rom stem is the basename without its extension. A match is exactly
+   <stem>.state.auto.png, <stem>.state.png, or <stem>.<digits>.state.png.
+   <stem>.<digits>.png is not a screenshot. Returns 1 when dst is set. */
+int catalog_find_savestate(const char *dir, const char *rompath, char *dst, size_t dst_len);
+
+/* Picture for a Recents tile. Save-state screenshot, then imgpath when that
+   file exists, then catalog_find_image. dst is empty when nothing is on
+   disk; the caller draws a placeholder. */
+void catalog_recent_picture(const char *state_dir, const char *rompath, const char *imgpath,
+                            char *dst, size_t dst_len);
+
 int catalog_extension_matches(const char *extensions, const char *filename);
 
 #endif
