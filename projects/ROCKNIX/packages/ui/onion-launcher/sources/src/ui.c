@@ -132,7 +132,6 @@ typedef struct App {
     View view;
     View back_view;
     int home_index;
-    int grid;
     Item items[UI_MAX_ITEMS];
     int item_count;
     int selected;
@@ -617,8 +616,7 @@ static void reset_selection(App *app)
 
 static int layout_grid(const App *app)
 {
-    /* The console picker stays a grid. Game lists stay text: Select used to
-       flip them into an icon grid the Onion list font is not drawn for. */
+    /* The console list is a grid. Every other list is text. */
     return app->view == VIEW_SYSTEMS;
 }
 
@@ -636,6 +634,7 @@ static void refresh_clock_rows(App *app);
 static int wifi_row_forgettable(const App *app);
 static const char *list_hints(const App *app);
 static void draw_page_counter(App *app, const char *page_text, int y, SDL_Color color);
+static void ellipsize_text(TTF_Font *font, const char *text, int max_w, char *dst, size_t dst_len);
 static void open_clock(App *app);
 static void open_timezones(App *app);
 static void list_page(App *app, int direction);
@@ -890,7 +889,6 @@ static void open_saved_list(App *app, View view, const GameList *list, const cha
 {
     int i;
     app->view = view;
-    app->grid = 0;
     app->open_system = NULL;
     app->open_dir[0] = '\0';
     app->item_count = 0;
@@ -944,7 +942,10 @@ static void open_themes(App *app)
     char user_themes[576];
     const char *roots[10];
     int i;
+    View from = app->view;
     app->view = VIEW_THEMES;
+    /* Settings is the normal path. Home can open this menu too. */
+    app->back_view = from == VIEW_HOME ? VIEW_HOME : VIEW_SETTINGS;
     app->open_system = NULL;
     app->open_dir[0] = '\0';
     str_copy(app->title, sizeof(app->title), "Themes");
@@ -1470,7 +1471,6 @@ static int app_init(App *app, int dump_mode)
     load_ratings(app);
     load_saved_theme(app);
     load_prefs(app);
-    app->grid = 1;
     rebuild_home(app);
     return 0;
 }
@@ -2116,6 +2116,33 @@ static void fill_box(SDL_Renderer *renderer, int x, int y, int w, int h, SDL_Col
     SDL_RenderFillRect(renderer, &r);
 }
 
+/* Clock and percent. The battery widget and the title clip share this string. */
+static void format_status_text(const App *app, char *text, size_t text_len)
+{
+    char clock[16];
+    int battery;
+    time_t now;
+    struct tm *local;
+
+    if (!text || text_len == 0)
+        return;
+    text[0] = '\0';
+    clock[0] = '\0';
+    if (!app)
+        return;
+    battery = battery_percent();
+    now = time(NULL);
+    local = localtime(&now);
+    if (local && app->clock_24)
+        strftime(clock, sizeof(clock), "%H:%M", local);
+    else if (local && strftime(clock, sizeof(clock), "%I:%M %p", local) > 0 && clock[0] == '0')
+        memmove(clock, clock + 1, strlen(clock));
+    if (battery >= 0 && app->theme.battery_visible)
+        snprintf(text, text_len, "%s  %d%%", clock, battery);
+    else
+        snprintf(text, text_len, "%s", clock);
+}
+
 /* Clock, percent, and a battery drawn in code, right-aligned in the top bar.
    The battery is a 28x14 body with a 3x6 tip; the fill steps in fifths. */
 static void draw_battery_widget(App *app)
@@ -2132,9 +2159,6 @@ static void draw_battery_widget(App *app)
     int text_w = 0;
     int text_h = 0;
     char text[32];
-    char clock[16] = "";
-    time_t now = time(NULL);
-    struct tm *local = localtime(&now);
 
     if (battery >= 0)
     {
@@ -2165,15 +2189,8 @@ static void draw_battery_widget(App *app)
 
     if (!font)
         return;
-    if (local && app->clock_24)
-        strftime(clock, sizeof(clock), "%H:%M", local);
-    else if (local && strftime(clock, sizeof(clock), "%I:%M %p", local) > 0 && clock[0] == '0')
-        memmove(clock, clock + 1, strlen(clock));
-    if (battery >= 0 && app->theme.battery_visible)
-        snprintf(text, sizeof(text), "%s  %d%%", clock, battery);
-    else
-        snprintf(text, sizeof(text), "%s", clock);
-    if (TTF_SizeUTF8(font, text, &text_w, &text_h) != 0)
+    format_status_text(app, text, sizeof(text));
+    if (!text[0] || TTF_SizeUTF8(font, text, &text_w, &text_h) != 0)
         return;
     {
         char path[576];
@@ -2194,41 +2211,75 @@ static void draw_battery_widget(App *app)
     draw_text(app, font, text, x - 6 - text_w, 30 - text_h / 2, ink, text_w + 4);
 }
 
-static void draw_onion_footer(App *app, const char *page_text)
+/* Home and the console grid keep the short select/back line. The password
+   keypad has its own words. Every other screen uses list_hints(). */
+static const char *footer_legend(const App *app)
 {
-    int a_w = 0;
-    int a_h = 0;
-    int b_w = 0;
-    int b_h = 0;
+    if (!app)
+        return "A Select  |  B Back";
+    if (app->view == VIEW_KEYPAD)
+        return "A Type    B Back";
+    if (app->view == VIEW_HOME || app->view == VIEW_SYSTEMS)
+        return "A Select  |  B Back";
+    return list_hints(app);
+}
+
+/* One footer. Hint face, hint color, x=16, and the same top for the legend
+   and the page counter. The legend stops short of the counter. */
+static void draw_onion_footer(App *app, const char *legend, const char *page_text)
+{
+    SDL_Color hint = color_of(app->theme.hint_color, 0xD8, 0xBC, 0x7E);
+    SDL_Color page = color_of(app->theme.page_color, 0xD8, 0xBC, 0x7E);
+    int y = onion_footer_top(SCREEN_H);
+    int page_w = 0;
+    int page_h = 0;
+    int room = SCREEN_W - 32;
+
+    blit_asset(app, app->theme.asset_footer, 0, 420, NULL, NULL);
+    if (page_text && page_text[0] && app->font_small &&
+        TTF_SizeUTF8(app->font_small, page_text, &page_w, &page_h) == 0 && page_w > 0) {
+        room = SCREEN_W - 16 - page_w - 16 - 24;
+        if (room < 160)
+            room = 160;
+    }
+    if (!app->theme.hide_hints && legend && legend[0] && app->font_small) {
+        int legend_w = 0;
+        int legend_h = 0;
+        int clip = 0;
+        if (TTF_SizeUTF8(app->font_small, legend, &legend_w, &legend_h) == 0 && legend_w > room)
+            clip = room;
+        draw_text(app, app->font_small, legend, 16, y, hint, clip);
+    }
+    draw_page_counter(app, page_text, y, page);
+}
+
+/* Width of the title before it meets the clock. 460 is the old overflow clip.
+   A wider clock, or the wifi glyph, shrinks it. */
+static int title_clip_width(const App *app)
+{
+    char status[32];
     int text_w = 0;
     int text_h = 0;
-    int named = app->view == VIEW_HOME || app->view == VIEW_SYSTEMS;
-    SDL_Color hint = color_of(app->theme.hint_color, 220, 224, 230);
-    if (app->theme.hide_hints)
-        return;
-    blit_asset(app, app->theme.asset_footer, 0, 420, NULL, NULL);
-    if (named)
-    {
-        draw_text(app, app->font_small, "A Select  |  B Back", 16, SCREEN_H - 26, hint, 460);
-    }
-    else
-    {
-        if (asset_size(app, "icon-A-54.png", &a_w, &a_h))
-            blit_asset(app, "icon-A-54.png", 20, 450 - a_h / 2, NULL, NULL);
-        if (asset_size(app, "icon-B-54.png", &b_w, &b_h))
-            blit_asset(app, "icon-B-54.png", 158 + a_w, 450 - b_h / 2, NULL, NULL);
-        if (app->font_small && TTF_SizeUTF8(app->font_small, "SELECT", &text_w, &text_h) == 0)
-        {
-            draw_text(app, app->font_small, "SELECT", 26 + a_w, 450 - text_h / 2, hint, 140);
-            draw_text(app, app->font_small, "BACK", 164 + a_w + b_w, 450 - text_h / 2, hint, 120);
-        }
-    }
-    if (page_text && page_text[0] && app->font_small &&
-        TTF_SizeUTF8(app->font_small, page_text, &text_w, &text_h) == 0)
-    {
-        draw_text(app, app->font_small, page_text, SCREEN_W - text_w - 16, 450 - text_h / 2,
-                  color_of(app->theme.page_color, 255, 255, 255), text_w + 4);
-    }
+    int battery_x = SCREEN_W - 16 - 31;
+    int left = battery_x;
+    int max_w;
+    int title_x = onion_title_rect(0, 0, 0).x;
+
+    if (!app)
+        return 460;
+    format_status_text(app, status, sizeof(status));
+    if (app->font_small && status[0] &&
+        TTF_SizeUTF8(app->font_small, status, &text_w, &text_h) == 0)
+        left = battery_x - 6 - text_w;
+    if (app->wifi_link_up)
+        left -= 28;
+    left -= 12;
+    max_w = left - title_x;
+    if (max_w > 460)
+        max_w = 460;
+    if (max_w < 80)
+        max_w = 80;
+    return max_w;
 }
 
 static int theme_has_system_icons(const App *app)
@@ -2255,33 +2306,25 @@ static int use_onion_text_list(const App *app)
     return 1;
 }
 
-/* Title sits on the same line as the battery icon, in the title face. */
+/* Every titled screen uses this. Title face and title color, placed by
+   onion_title_rect(). A long name is ellipsized so it stays clear of the clock. */
 static void draw_onion_title(App *app)
 {
     TTF_Font *font = app->font_title ? app->font_title : app->font;
+    OnionRect place;
+    SDL_Color ink = color_of(app->theme.title_color, 0xF4, 0xEB, 0xDD);
+    char shown[192];
     int text_w = 0;
     int text_h = 0;
-    int text_x;
-    int text_y;
+    int max_w;
     if (!font || !app->title[0])
         return;
     if (TTF_SizeUTF8(font, app->title, &text_w, &text_h) != 0)
         return;
-    text_y = 30 - text_h / 2;
-    if (text_y < 2)
-        text_y = 2;
-    /* Recents is the one left-aligned title. Other screens stay centered. */
-    if (app->view == VIEW_RECENTS) {
-        draw_text(app, font, app->title, 16, text_y, color_of(app->theme.title_color, 255, 255, 255), 460);
-        return;
-    }
-    if (text_w > 460) {
-        text_x = 16;
-        draw_text(app, font, app->title, text_x, text_y, color_of(app->theme.title_color, 255, 255, 255), 460);
-        return;
-    }
-    text_x = (SCREEN_W - text_w) / 2;
-    draw_text(app, font, app->title, text_x, text_y, color_of(app->theme.title_color, 255, 255, 255), 0);
+    max_w = title_clip_width(app);
+    place = onion_title_rect(text_w, text_h, max_w);
+    ellipsize_text(font, app->title, max_w, shown, sizeof(shown));
+    draw_text(app, font, shown, place.x, place.y, ink, max_w);
 }
 
 /* Load the four badge pictures once for this theme. A missing file stays
@@ -2457,7 +2500,7 @@ static void draw_onion_systems(App *app)
     } else {
         snprintf(page_text, sizeof(page_text), "0/0");
     }
-    draw_onion_footer(app, page_text);
+    draw_onion_footer(app, footer_legend(app), page_text);
 }
 
 /* Onion's main menu, from the theme preview that matches MainUI:
@@ -2507,8 +2550,9 @@ static void draw_onion_home(App *app)
         }
     }
 
+    draw_onion_title(app);
     draw_battery_widget(app);
-    draw_onion_footer(app, NULL);
+    draw_onion_footer(app, footer_legend(app), NULL);
 }
 
 static void fit_inside(int src_w, int src_h, int box_x, int box_y, int box_w, int box_h, SDL_Rect *dest)
@@ -2713,9 +2757,9 @@ static void draw_edit_fields(App *app, TTF_Font *font, const char *value, int fi
     }
 }
 
-/* Favorites, Settings, and console lists share MainUI's text list:
-   centered title, battery widget, list-row under the selection, and the
-   hint-font footer. Box art is the same rectangle on every console.
+/* Favorites, Settings, and game lists share the text list: the shared title,
+   the battery widget, a list row under the selection, and the shared footer.
+   Box art is the same rectangle on every console.
    Recents is a two-tile page and does not use this drawer. */
 static void draw_onion_text_list(App *app)
 {
@@ -2814,15 +2858,7 @@ static void draw_onion_text_list(App *app)
         snprintf(page_text, sizeof(page_text), "%d/%d", app->selected + 1, app->item_count);
     else
         snprintf(page_text, sizeof(page_text), "0/0");
-    if (app->view == VIEW_CLOCK || app->view == VIEW_TZ) {
-        SDL_Color hint = color_of(app->theme.hint_color, 220, 224, 230);
-        if (!app->theme.hide_hints)
-            /* 520 leaves the right-aligned counter clear. 460 clips the zone footer. */
-            draw_text(app, app->font_small, list_hints(app), 16, SCREEN_H - 26, hint, 520);
-        draw_page_counter(app, page_text, SCREEN_H - 26, color_of(app->theme.page_color, 255, 255, 255));
-    } else {
-        draw_onion_footer(app, page_text);
-    }
+    draw_onion_footer(app, footer_legend(app), page_text);
 }
 
 /* Text-only submenus get thin dividers; the main Settings list keeps its icons. */
@@ -2964,10 +3000,6 @@ static void draw_onion_recents(App *app)
     int pages = 0;
     int slot;
     char page_text[32];
-    SDL_Color hint = color_of(app->theme.hint_color, 0xD8, 0xBC, 0x7E);
-    SDL_Color page_color = color_of(app->theme.page_color, 0xD8, 0xBC, 0x7E);
-    TTF_Font *legend_font = app->font_small ? app->font_small : app->font;
-    const char *legend = list_hints(app);
 
     draw_background(app);
     draw_onion_title(app);
@@ -3000,20 +3032,10 @@ static void draw_onion_recents(App *app)
         }
     }
 
-    if (app->theme.hide_hints || !legend_font)
-        return;
-    {
-        int text_w = 0;
-        int text_h = 0;
-        if (legend && TTF_SizeUTF8(legend_font, legend, &text_w, &text_h) == 0)
-            draw_text(app, legend_font, legend, 16, 450 - text_h / 2, hint, 0);
-        if (pages > 0) {
-            snprintf(page_text, sizeof(page_text), "%d/%d", page, pages);
-            if (TTF_SizeUTF8(legend_font, page_text, &text_w, &text_h) == 0)
-                draw_text(app, legend_font, page_text, SCREEN_W - text_w - 16, 450 - text_h / 2,
-                          page_color, 0);
-        }
-    }
+    page_text[0] = '\0';
+    if (pages > 0)
+        snprintf(page_text, sizeof(page_text), "%d/%d", page, pages);
+    draw_onion_footer(app, footer_legend(app), page_text[0] ? page_text : NULL);
 }
 
 /* True when the highlighted Wi-Fi row is a saved or connected network. */
@@ -3055,9 +3077,7 @@ static void draw_list(App *app)
     page = page_size(app);
     int i;
     SDL_Color text = color_of(app->theme.list_color, 255, 255, 255);
-    SDL_Color title = color_of(app->theme.title_color, 255, 255, 255);
     SDL_Color hint = color_of(app->theme.hint_color, 220, 224, 230);
-    SDL_Color page_color = color_of(app->theme.page_color, 255, 255, 255);
     char page_text[32];
     const Item *selected_item = (app->item_count > 0 && app->selected >= 0 && app->selected < app->item_count)
                                     ? &app->items[app->selected]
@@ -3065,7 +3085,7 @@ static void draw_list(App *app)
 
     draw_background(app);
 
-    draw_text(app, app->font, app->title, 18, 10, title, 360);
+    draw_onion_title(app);
     draw_battery_widget(app);
 
     if (app->view == VIEW_HOME) {
@@ -3248,13 +3268,11 @@ static void draw_list(App *app)
         draw_list_art(app, selected_item);
     }
 
-    if (!app->theme.hide_hints)
-        draw_text(app, app->font_small, list_hints(app), 16, SCREEN_H - 26, hint, 520);
     if (app->item_count > 0)
         snprintf(page_text, sizeof(page_text), "%d/%d", app->selected + 1, app->item_count);
     else
         snprintf(page_text, sizeof(page_text), "0/0");
-    draw_page_counter(app, page_text, SCREEN_H - 26, page_color);
+    draw_onion_footer(app, footer_legend(app), page_text);
 }
 
 static const GameList *active_saved_list(const App *app)
@@ -3444,7 +3462,6 @@ static void draw_keypad(App *app)
     int row;
     SDL_Color ink = color_of(app->theme.list_color, 255, 255, 255);
     SDL_Color title = color_of(app->theme.title_color, 255, 255, 255);
-    SDL_Color hint = color_of(app->theme.hint_color, 220, 224, 230);
     const char *actions[] = {"Delete", "Space", "Connect"};
     draw_background(app);
     draw_text(app, app->font, app->pending_id, 16, 12, title, 400);
@@ -3480,7 +3497,7 @@ static void draw_keypad(App *app)
         draw_text(app, app->font_small ? app->font_small : app->font, actions[row], cell.x + 12, cell.y + 6,
                   picked ? selected_ink(app) : ink, 160);
     }
-    draw_text(app, app->font_small, "A Type    B Back", 16, SCREEN_H - 26, hint, 460);
+    draw_onion_footer(app, footer_legend(app), NULL);
 }
 
 static int run_wait(char *const argv[])
@@ -4226,13 +4243,12 @@ static void wait_dismiss(App *app, const char *title, const char *body, int ok)
     SDL_Color title_ink = ok ? semantic_on(page, sdl_rgb(46, 184, 92), sdl_rgb(0x0A, 0x4F, 0x22))
                              : semantic_on(page, sdl_rgb(255, 107, 107), sdl_rgb(0x7A, 0x1C, 0x28));
     SDL_Color ink = color_of(app->theme.list_color, 255, 255, 255);
-    SDL_Color hint = color_of(app->theme.hint_color, 220, 224, 230);
     for (;;) {
         SDL_Event event;
         draw_background(app);
         draw_text(app, app->font, title, 24, 36, title_ink, 580);
         draw_lines(app, body, 24, 88, ink, 14);
-        draw_text(app, app->font_small, "A Continue  |  B Back", 16, SCREEN_H - 26, hint, 460);
+        draw_onion_footer(app, "A Continue  |  B Back", NULL);
         SDL_RenderPresent(app->renderer);
         while (SDL_PollEvent(&event)) {
             if (event.type == SDL_KEYDOWN) {
@@ -4864,7 +4880,13 @@ static void activate(App *app)
         return;
     }
     if (app->view == VIEW_THEMES && item->theme_index >= 0) {
+        View back = app->back_view;
         apply_theme_index(app, item->theme_index);
+        if (back == VIEW_HOME) {
+            reload_systems(app);
+            rebuild_home(app);
+            return;
+        }
         open_settings(app);
         select_kind(app, KIND_THEMES);
         return;
@@ -4873,7 +4895,6 @@ static void activate(App *app)
         const System *system = &app->catalog.systems[item->system_index];
         char title[128];
         app->back_view = VIEW_SYSTEMS;
-        app->grid = 0;
         system_menu_title(system, title, sizeof(title));
         open_directory(app, system, system->path, title[0] ? title : system->fullname);
         return;
@@ -4935,6 +4956,16 @@ static void go_back(App *app)
     if (app->view == VIEW_SERVICES) {
         open_settings(app);
         select_kind(app, KIND_SERVICES);
+        return;
+    }
+    if (app->view == VIEW_THEMES) {
+        if (app->back_view == VIEW_HOME) {
+            reload_systems(app);
+            rebuild_home(app);
+            return;
+        }
+        open_settings(app);
+        select_kind(app, KIND_THEMES);
         return;
     }
     if (app->view == VIEW_GAMES && app->open_system && strcmp(app->open_dir, app->open_system->path) != 0) {
@@ -5732,7 +5763,6 @@ int ui_dump(const char *home_ppm, const char *systems_ppm, const char *roms_ppm)
             break;
         }
     }
-    app.grid = 0;
     ensure_visible(&app);
     for (i = 0; i < app.item_count; i++) {
         if (app.items[i].image[0]) {
@@ -6008,7 +6038,6 @@ static int check_list_art(App *app, const char *dir, SDL_Surface **frame)
     fclose(bad);
 
     app->view = VIEW_GAMES;
-    app->grid = 0;
     app->clock_edit = 0;
     str_copy(app->title, sizeof(app->title), "Game Gear");
     app->item_count = 3;
@@ -6377,6 +6406,300 @@ static int check_recents(App *app, const char *dir, SDL_Surface **frame)
     return rc;
 }
 
+static int ink_box(const SDL_Surface *frame, int x0, int y0, int x1, int y1,
+                   SDL_Color want, int tol, SDL_Rect *box)
+{
+    int x;
+    int y;
+    int hits = 0;
+    int min_x;
+    int min_y;
+    int max_x;
+    int max_y;
+    if (!frame || !box)
+        return -1;
+    if (x0 < 0)
+        x0 = 0;
+    if (y0 < 0)
+        y0 = 0;
+    if (x1 > frame->w)
+        x1 = frame->w;
+    if (y1 > frame->h)
+        y1 = frame->h;
+    min_x = x1;
+    min_y = y1;
+    max_x = x0 - 1;
+    max_y = y0 - 1;
+    for (y = y0; y < y1; y++) {
+        for (x = x0; x < x1; x++) {
+            SDL_Color px;
+            frame_pixel(frame, x, y, &px);
+            if (!color_near(px, want, tol))
+                continue;
+            hits++;
+            if (x < min_x)
+                min_x = x;
+            if (y < min_y)
+                min_y = y;
+            if (x > max_x)
+                max_x = x;
+            if (y > max_y)
+                max_y = y;
+        }
+    }
+    if (hits < 8)
+        return -1;
+    box->x = min_x;
+    box->y = min_y;
+    box->w = max_x - min_x + 1;
+    box->h = max_y - min_y + 1;
+    return hits;
+}
+
+/* First footer row with hint-colored ink. The legend and the page counter
+   are the same color, so the x range picks one of them. */
+static int hint_row(const SDL_Surface *frame, int x0, int x1, SDL_Color hint)
+{
+    int y;
+    int x;
+    if (!frame)
+        return -1;
+    if (x1 > frame->w)
+        x1 = frame->w;
+    for (y = 420; y < frame->h; y++) {
+        int hits = 0;
+        for (x = x0; x < x1; x++) {
+            SDL_Color px;
+            frame_pixel(frame, x, y, &px);
+            if (color_near(px, hint, 20))
+                hits++;
+        }
+        /* "1" is only a couple of pixels wide at the hint size. */
+        if (hits >= 2)
+            return y;
+    }
+    return -1;
+}
+
+static int same_title(const SDL_Surface *frame, const SDL_Rect *ref, SDL_Color ivory, const char *name)
+{
+    SDL_Rect box;
+    if (ink_box(frame, 0, 0, 460, 46, ivory, 16, &box) < 0) {
+        fprintf(stderr, "%s title ink was not found\n", name);
+        return -1;
+    }
+    if (box.x != ref->x || box.y != ref->y || box.w != ref->w || box.h != ref->h) {
+        fprintf(stderr, "%s title box %d,%d %dx%d, wanted %d,%d %dx%d\n",
+                name, box.x, box.y, box.w, box.h, ref->x, ref->y, ref->w, ref->h);
+        return -1;
+    }
+    return 0;
+}
+
+static int same_footer(const SDL_Surface *frame, int legend_y, SDL_Color hint, const char *name, int want_page)
+{
+    int legend = hint_row(frame, 12, 80, hint);
+    int page = hint_row(frame, 560, 636, hint);
+    if (legend < 0 || legend != legend_y) {
+        fprintf(stderr, "%s footer legend y %d, wanted %d\n", name, legend, legend_y);
+        return -1;
+    }
+    /* Digits and the legend's capital sit on one row. Their ink tops can
+       differ by a pixel. */
+    if (want_page && (page < 0 || page < legend - 2 || page > legend + 2)) {
+        fprintf(stderr, "%s page y %d, legend y %d\n", name, page, legend);
+        return -1;
+    }
+    return 0;
+}
+
+/* The same title string on every titled screen, and the footer on one row. */
+static int check_shared_chrome(App *app, const char *dir, SDL_Surface **frame)
+{
+    SDL_Color ivory = color_of(app->theme.title_color, 0xF4, 0xEB, 0xDD);
+    SDL_Color hint = color_of(app->theme.hint_color, 0xD8, 0xBC, 0x7E);
+    SDL_Color clock = color_of(app->theme.battery_color, 0xD8, 0xBC, 0x7E);
+    SDL_Rect ref;
+    SDL_Rect title;
+    SDL_Rect status;
+    int legend_y;
+    int rc = 0;
+    const char *same = "Night Market";
+    const char *long_title = "Night Market Lanterns Over the Old Harbor Road Tonight";
+
+    open_systems(app);
+    str_copy(app->title, sizeof(app->title), same);
+    if (draw_save(app, dir, "chrome-systems.ppm", frame) != 0)
+        return -1;
+    if (ink_box(*frame, 0, 0, 460, 46, ivory, 16, &ref) < 0) {
+        fprintf(stderr, "systems title ink was not found\n");
+        return -1;
+    }
+    legend_y = hint_row(*frame, 12, 80, hint);
+    if (same_footer(*frame, legend_y, hint, "systems", 1) != 0)
+        rc = -1;
+
+    if (app->item_count > 0 && app->items[0].kind == KIND_SYSTEM) {
+        app->selected = 0;
+        activate(app);
+        str_copy(app->title, sizeof(app->title), same);
+        if (draw_save(app, dir, "chrome-games.ppm", frame) != 0)
+            return -1;
+        if (same_title(*frame, &ref, ivory, "games") != 0 ||
+            same_footer(*frame, legend_y, hint, "games", 1) != 0)
+            rc = -1;
+    } else {
+        fprintf(stderr, "shared chrome could not open a game list\n");
+        rc = -1;
+    }
+
+    open_saved_list(app, VIEW_RECENTS, &app->recents, same);
+    if (draw_save(app, dir, "chrome-recents.ppm", frame) != 0)
+        return -1;
+    if (same_title(*frame, &ref, ivory, "recents") != 0 ||
+        same_footer(*frame, legend_y, hint, "recents", app->item_count > 0) != 0)
+        rc = -1;
+
+    open_saved_list(app, VIEW_FAVORITES, &app->favorites, same);
+    if (draw_save(app, dir, "chrome-favorites.ppm", frame) != 0)
+        return -1;
+    if (same_title(*frame, &ref, ivory, "favorites") != 0 ||
+        same_footer(*frame, legend_y, hint, "favorites", 1) != 0)
+        rc = -1;
+
+    open_settings(app);
+    str_copy(app->title, sizeof(app->title), same);
+    if (draw_save(app, dir, "chrome-settings.ppm", frame) != 0)
+        return -1;
+    if (same_title(*frame, &ref, ivory, "settings") != 0 ||
+        same_footer(*frame, legend_y, hint, "settings", 1) != 0)
+        rc = -1;
+
+    open_themes(app);
+    str_copy(app->title, sizeof(app->title), same);
+    if (draw_save(app, dir, "chrome-themes.ppm", frame) != 0)
+        return -1;
+    if (same_title(*frame, &ref, ivory, "themes") != 0 ||
+        same_footer(*frame, legend_y, hint, "themes", 1) != 0)
+        rc = -1;
+
+    open_clock(app);
+    str_copy(app->title, sizeof(app->title), same);
+    if (draw_save(app, dir, "chrome-clock.ppm", frame) != 0)
+        return -1;
+    if (same_title(*frame, &ref, ivory, "clock") != 0 ||
+        same_footer(*frame, legend_y, hint, "clock", 1) != 0)
+        rc = -1;
+
+    app->view = VIEW_WIFI;
+    app->item_count = 0;
+    app->selected = 0;
+    app->scroll = 0;
+    str_copy(app->title, sizeof(app->title), same);
+    if (draw_save(app, dir, "chrome-wifi.ppm", frame) != 0)
+        return -1;
+    if (same_title(*frame, &ref, ivory, "wifi") != 0 ||
+        same_footer(*frame, legend_y, hint, "wifi", 1) != 0)
+        rc = -1;
+
+    rebuild_home(app);
+    str_copy(app->title, sizeof(app->title), same);
+    if (draw_save(app, dir, "chrome-home.ppm", frame) != 0)
+        return -1;
+    if (same_title(*frame, &ref, ivory, "home") != 0 ||
+        same_footer(*frame, legend_y, hint, "home", 0) != 0)
+        rc = -1;
+
+    open_settings(app);
+    str_copy(app->title, sizeof(app->title), long_title);
+    if (draw_save(app, dir, "chrome-long.ppm", frame) != 0)
+        return -1;
+    if (ink_box(*frame, 0, 0, SCREEN_W, 46, ivory, 16, &title) < 0 ||
+        ink_box(*frame, 200, 0, SCREEN_W, 46, clock, 16, &status) < 0) {
+        fprintf(stderr, "long title or clock ink was not found\n");
+        return -1;
+    }
+    if (title.x != ref.x || title.y != ref.y) {
+        fprintf(stderr, "long title origin %d,%d, short title %d,%d\n",
+                title.x, title.y, ref.x, ref.y);
+        rc = -1;
+    }
+    if (title.x + title.w + 8 > status.x) {
+        fprintf(stderr, "long title ends at %d, clock starts at %d\n",
+                title.x + title.w, status.x);
+        rc = -1;
+    }
+    return rc;
+}
+
+/* B in Themes returns to the screen that opened it. Applying one does too. */
+static int check_theme_back(App *app, const char *dir, SDL_Surface **frame)
+{
+    int i;
+    int themes_at = -1;
+
+    open_settings(app);
+    for (i = 0; i < app->item_count; i++) {
+        if (app->items[i].kind == KIND_THEMES)
+            themes_at = i;
+    }
+    if (themes_at < 0) {
+        fprintf(stderr, "Settings has no Themes row\n");
+        return -1;
+    }
+    app->selected = themes_at;
+    ensure_visible(app);
+    activate(app);
+    if (app->view != VIEW_THEMES || app->back_view != VIEW_SETTINGS) {
+        fprintf(stderr, "Themes opened from Settings as view %d back %d\n",
+                (int)app->view, (int)app->back_view);
+        return -1;
+    }
+    go_back(app);
+    if (app->view != VIEW_SETTINGS || app->selected < 0 || app->selected >= app->item_count ||
+        app->items[app->selected].kind != KIND_THEMES) {
+        fprintf(stderr, "B from Themes did not return to Settings\n");
+        return -1;
+    }
+    if (draw_save(app, dir, "themes-back.ppm", frame) != 0)
+        return -1;
+
+    activate(app);
+    if (app->view != VIEW_THEMES) {
+        fprintf(stderr, "Themes did not open the second time\n");
+        return -1;
+    }
+    if (app->theme_count < 1 || app->selected < 0 || app->selected >= app->item_count ||
+        app->items[app->selected].theme_index < 0) {
+        fprintf(stderr, "no theme to apply\n");
+        return -1;
+    }
+    activate(app);
+    if (app->view != VIEW_SETTINGS || app->items[app->selected].kind != KIND_THEMES) {
+        fprintf(stderr, "applying a theme did not return to Settings\n");
+        return -1;
+    }
+
+    app->view = VIEW_HOME;
+    open_themes(app);
+    if (app->view != VIEW_THEMES || app->back_view != VIEW_HOME) {
+        fprintf(stderr, "Themes opened from Home did not record Home\n");
+        return -1;
+    }
+    go_back(app);
+    if (app->view != VIEW_HOME) {
+        fprintf(stderr, "B from Themes opened at Home landed on view %d\n", (int)app->view);
+        return -1;
+    }
+    open_settings(app);
+    go_back(app);
+    if (app->view != VIEW_HOME) {
+        fprintf(stderr, "B from Settings did not return Home\n");
+        return -1;
+    }
+    return 0;
+}
+
 int ui_dump_navigation(const char *dir)
 {
     App app;
@@ -6499,11 +6822,11 @@ int ui_dump_navigation(const char *dir)
         rc = 1;
     {
         SDL_Color ivory = sdl_rgb(0xF4, 0xEB, 0xDD);
-        int left = count_near(frame, 16, 12, 100, 48, ivory, 18);
-        int mid = count_near(frame, 220, 12, 460, 48, ivory, 18);
-        /* "Games" stays centered. Recents is the title that sits at x=16. */
-        if (left > 8 || mid < 8) {
-            fprintf(stderr, "system title moved (left %d, center %d)\n", left, mid);
+        int left = count_near(frame, 16, 12, 180, 48, ivory, 18);
+        int mid = count_near(frame, 240, 12, 460, 48, ivory, 18);
+        /* "Games" uses the shared left title, the same placement as Recents. */
+        if (left < 8 || mid != 0) {
+            fprintf(stderr, "system title is not at the left (left %d, center %d)\n", left, mid);
             rc = 1;
         }
     }
@@ -6740,6 +7063,10 @@ int ui_dump_navigation(const char *dir)
     if (check_list_art(&app, dir, &frame) != 0)
         rc = 1;
     if (check_recents(&app, dir, &frame) != 0)
+        rc = 1;
+    if (check_shared_chrome(&app, dir, &frame) != 0)
+        rc = 1;
+    if (check_theme_back(&app, dir, &frame) != 0)
         rc = 1;
 
 done:

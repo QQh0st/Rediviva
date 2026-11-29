@@ -1348,6 +1348,21 @@ static void test_recent_shots(const char *root)
     expect_recent_page(3, selected, 0, 1, 2, "up moves a page and keeps the left column");
 }
 
+static void test_shared_chrome(void)
+{
+    OnionRect games = onion_title_rect(90, 32, 460);
+    OnionRect recents = onion_title_rect(150, 32, 460);
+    OnionRect wide = onion_title_rect(900, 28, 460);
+    OnionRect tall = onion_title_rect(40, 80, 460);
+
+    expect(games.x == 16 && recents.x == 16 && games.x == recents.x, "title x is 16 on every screen");
+    expect(games.y == recents.y && games.y == 30 - 16, "title is centered on y=30");
+    expect(games.w == 90 && recents.w == 150 && games.h == 32, "a short title keeps its measured size");
+    expect(wide.x == games.x && wide.y == 30 - 14 && wide.w == 460, "a long title uses the shared clip");
+    expect(tall.y == 2 && tall.x == 16, "a tall title stays on screen");
+    expect(onion_footer_top(480) == 454, "footer legend and page share y = 480 - 26");
+}
+
 int main(void)
 {
     char root[] = "/tmp/onion-launcher-test-XXXXXX";
@@ -1369,6 +1384,7 @@ int main(void)
     test_branding_jpeg();
     test_clock_and_paging();
     test_rediviva_pack();
+    test_shared_chrome();
     if (failures) {
         fprintf(stderr, "%d failure(s)\n", failures);
         return 1;

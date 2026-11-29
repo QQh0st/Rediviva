@@ -8,6 +8,19 @@ void str_tolower_copy(char *dst, size_t dst_len, const char *src);
 int str_ends_with_ci(const char *text, const char *suffix);
 int grid_page_scroll(int selected, int scroll, int page, int cols);
 
+/* Title and footer placement for every screen. The title is left-aligned
+   and centered on the bar at y=30. A wide string is limited to max_w.
+   The footer legend and the page counter share one top. */
+typedef struct OnionRect {
+    int x;
+    int y;
+    int w;
+    int h;
+} OnionRect;
+
+OnionRect onion_title_rect(int text_w, int text_h, int max_w);
+int onion_footer_top(int screen_h);
+
 /* Recents shows two tiles. page is 1-based. count 0 leaves page, pages, and
    scroll at 0, and the screen draws no page number. scroll is the first
    index on the page that holds selected. The right slot is empty when
