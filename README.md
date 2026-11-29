@@ -3,7 +3,7 @@
 
 Rediviva Art Deco bitterroot — Rediviva project (https://github.com/QQh0st/Rediviva), CC BY 4.0. Generated with Grok Imagine as trained algorithmic media, not drawn by hand. Legal text and provenance: `projects/ROCKNIX/packages/ui/onion-launcher/sources/branding/CC-BY-4.0.txt` and `PROVENANCE.txt`.
 
-Rediviva is a custom Linux firmware for Allwinner H700 handhelds with a 4:3 640×480 display. Like ROCKNIX, it is a full system image. It can be used in the following Anbernic devices:
+Rediviva is a custom Linux firmware for Allwinner H700 handhelds with a 4:3 640×480 display. It is a full system image that can replace the Stock OS in whole. It can be used in the following Anbernic devices:
 * RG35XX SP
 * RG35XX Plus
 * RG35XX H
@@ -17,17 +17,18 @@ The tree is a fork of [ROCKNIX](https://github.com/ROCKNIX/distribution). The in
 
 ## Name
 
-Rediviva is named for *Lewisia rediviva*, the bitterroot. The plant has an edible root, it grows in rocky ground, and the species name means it comes back after drying out. The firmware starts from ROCKNIX and is aimed at that kind of handheld.
+Rediviva is named for *Lewisia rediviva*, the bitterroot. The plant has an edible root, it grows in rocky ground, and the species name means it comes back after drying out.
 
 ## Goal
 
 * A full firmware image for 4:3 640×480 Allwinner H700 handhelds, with ROCKNIX as the base.
 * An OnionOS-inspired launcher and game browser, laid out for 640×480.
 * H700-specific fixes kept in the system under that interface.
+* Performance optimizations and defaults that are made easier by targeting a single SoC.
 
 ## Default theme
 
-The built-in theme is **Default**. A fresh image installs it at `/usr/share/onion-launcher/themes/default/` and opens it when no theme has been saved. The palette, Roboto face names, and 42 settings icons are the Rediviva set Daniel checked on hardware. Home and console screens use the launcher's drawn glyphs. There is no background picture and no font file inside the theme. Colors:
+The built-in theme is **Default**. A fresh image installs it at `/usr/share/onion-launcher/themes/default/` and opens it when no theme has been saved. The palette, Roboto face names, and 42 settings icons are Rediviva's theme. There is no background picture and no font file inside the theme. Colors:
 
 | Role | sRGB | Use |
 | --- | --- | --- |
