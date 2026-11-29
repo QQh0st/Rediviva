@@ -29,6 +29,32 @@ int grid_page_scroll(int selected, int scroll, int page, int cols)
     return scroll;
 }
 
+OnionRect onion_title_rect(int text_w, int text_h, int max_w)
+{
+    OnionRect rect;
+    int y;
+
+    if (text_w < 0)
+        text_w = 0;
+    if (text_h < 0)
+        text_h = 0;
+    y = 30 - text_h / 2;
+    if (y < 2)
+        y = 2;
+    if (max_w > 0 && text_w > max_w)
+        text_w = max_w;
+    rect.x = 16;
+    rect.y = y;
+    rect.w = text_w;
+    rect.h = text_h;
+    return rect;
+}
+
+int onion_footer_top(int screen_h)
+{
+    return screen_h - 26;
+}
+
 void recents_page(int count, int selected, int *scroll, int *page, int *pages)
 {
     int pages_n = 0;
