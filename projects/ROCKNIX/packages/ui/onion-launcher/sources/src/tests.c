@@ -1055,6 +1055,146 @@ static void test_ratings(const char *root)
     catalog_free(&catalog);
 }
 
+/* Favourites keep an imgpath that contains spaces and parentheses, and a
+   missing imgpath is filled from that rom's own gamelist, not another
+   system's. */
+static void test_box_art_paths(const char *root)
+{
+    char gg[512];
+    char snes[512];
+    char box[512];
+    char imgs[512];
+    char snes_box[512];
+    char ax_rom[512];
+    char ax_png[512];
+    char other_rom[512];
+    char other_png[512];
+    char plain_rom[512];
+    char plain_png[512];
+    char thumb_rom[512];
+    char thumb_png[512];
+    char abs_rom[512];
+    char not_ax[512];
+    char gamelist[512];
+    char state[512];
+    char fav[512];
+    char image[512];
+    char xml[4096];
+    const char *ax = "Ax Battler - A Legend of Golden Axe (USA, Europe, Brazil) (En)";
+    GameList favorites;
+    FILE *file;
+    int i;
+
+    snprintf(gg, sizeof(gg), "%s/gamegear", root);
+    snprintf(snes, sizeof(snes), "%s/snes-art", root);
+    snprintf(box, sizeof(box), "%s/box", gg);
+    snprintf(imgs, sizeof(imgs), "%s/Imgs", gg);
+    snprintf(snes_box, sizeof(snes_box), "%s/box", snes);
+    mkdir(gg, 0755);
+    mkdir(snes, 0755);
+    mkdir(box, 0755);
+    mkdir(imgs, 0755);
+    mkdir(snes_box, 0755);
+
+    snprintf(ax_rom, sizeof(ax_rom), "%s/%s.gg", gg, ax);
+    snprintf(ax_png, sizeof(ax_png), "%s/%s.png", box, ax);
+    snprintf(not_ax, sizeof(not_ax), "%s/not-ax.png", box);
+    snprintf(other_rom, sizeof(other_rom), "%s/Other (USA).sfc", snes);
+    snprintf(other_png, sizeof(other_png), "%s/Other (USA).png", snes_box);
+    snprintf(plain_rom, sizeof(plain_rom), "%s/Plain (USA).gg", gg);
+    snprintf(plain_png, sizeof(plain_png), "%s/Plain (USA).png", imgs);
+    snprintf(thumb_rom, sizeof(thumb_rom), "%s/Thumb Only (USA).gg", gg);
+    snprintf(thumb_png, sizeof(thumb_png), "%s/Thumb Only (USA).png", box);
+    snprintf(abs_rom, sizeof(abs_rom), "%s/Abs (USA).gg", gg);
+    write_text(ax_rom, "gg");
+    write_text(ax_png, "png");
+    write_text(not_ax, "png");
+    write_text(other_rom, "sfc");
+    write_text(other_png, "png");
+    write_text(plain_rom, "gg");
+    write_text(plain_png, "png");
+    write_text(thumb_rom, "gg");
+    write_text(thumb_png, "png");
+    write_text(abs_rom, "gg");
+
+    snprintf(gamelist, sizeof(gamelist), "%s/gamelist.xml", gg);
+    snprintf(xml, sizeof(xml),
+             "<gameList>\n"
+             "<game><path>./%s.gg</path><name>Ax Battler</name>"
+             "<image>./box/%s.png</image>"
+             "<thumbnail>./box/not-ax.png</thumbnail></game>\n"
+             "<game><path>./Thumb Only (USA).gg</path><name>Thumb Only (USA)</name>"
+             "<thumbnail>./box/Thumb Only (USA).png</thumbnail></game>\n"
+             "<game><path>./Image Missing (USA).gg</path><name>Image Missing (USA)</name>"
+             "<image>./box/nope.png</image>"
+             "<thumbnail>./box/Thumb Only (USA).png</thumbnail></game>\n"
+             "<game><path>./Abs (USA).gg</path><name>Abs (USA)</name>"
+             "<image>%s</image></game>\n"
+             "</gameList>\n",
+             ax, ax, ax_png);
+    write_text(gamelist, xml);
+    snprintf(gamelist, sizeof(gamelist), "%s/gamelist.xml", snes);
+    write_text(gamelist,
+               "<gameList><game><path>./Other (USA).sfc</path><name>Other (USA)</name>"
+               "<image>./box/Other (USA).png</image></game></gameList>\n");
+
+    catalog_find_image(ax_rom, image, sizeof(image));
+    expect(strcmp(image, ax_png) == 0, "gamelist image wins over thumbnail for a name with spaces and parentheses");
+    catalog_find_image(thumb_rom, image, sizeof(image));
+    expect(strcmp(image, thumb_png) == 0, "thumbnail is used when image is absent");
+    snprintf(plain_rom, sizeof(plain_rom), "%s/Image Missing (USA).gg", gg);
+    write_text(plain_rom, "gg");
+    catalog_find_image(plain_rom, image, sizeof(image));
+    expect(strcmp(image, thumb_png) == 0, "a missing image file falls through to thumbnail");
+    catalog_find_image(abs_rom, image, sizeof(image));
+    expect(strcmp(image, ax_png) == 0, "an absolute gamelist image is kept");
+    snprintf(plain_rom, sizeof(plain_rom), "%s/Plain (USA).gg", gg);
+    catalog_find_image(plain_rom, image, sizeof(image));
+    expect(strcmp(image, plain_png) == 0, "Imgs fallback keeps spaces and parentheses");
+    catalog_find_image(other_rom, image, sizeof(image));
+    expect(strcmp(image, other_png) == 0, "art lookup uses that rom's folder, not another system");
+
+    snprintf(state, sizeof(state), "%s/art-state", root);
+    mkdir(state, 0755);
+    snprintf(fav, sizeof(fav), "%s/favourite.json", state);
+    file = fopen(fav, "w");
+    if (!file) {
+        perror(fav);
+        exit(1);
+    }
+    fprintf(file,
+            "{\"label\":\"%s\",\"launch\":\"/usr/bin/runemu.sh\",\"type\":5,"
+            "\"imgpath\":\"%s\",\"rompath\":\"%s\",\"system\":\"gamegear\",\"command\":\"\"}\n",
+            ax, ax_png, ax_rom);
+    fprintf(file,
+            "{\"label\":\"Thumb Only (USA)\",\"launch\":\"/usr/bin/runemu.sh\",\"type\":5,"
+            "\"imgpath\":\"\",\"rompath\":\"%s\",\"system\":\"gamegear\",\"command\":\"\"}\n",
+            thumb_rom);
+    fprintf(file,
+            "{\"label\":\"Other (USA)\",\"launch\":\"/usr/bin/runemu.sh\",\"type\":5,"
+            "\"imgpath\":\"%s/gone (USA).png\",\"rompath\":\"%s\",\"system\":\"snes\",\"command\":\"\"}\n",
+            snes, other_rom);
+    fclose(file);
+
+    gamelist_init(&favorites, fav);
+    expect(gamelist_load(&favorites) == 3, "favourite.json with parentheses loads");
+    expect(strcmp(favorites.entries[0].imgpath, ax_png) == 0, "imgpath keeps spaces and parentheses");
+    expect(strcmp(favorites.entries[0].rompath, ax_rom) == 0, "rompath keeps spaces and parentheses");
+    expect(strcmp(favorites.entries[0].system, "gamegear") == 0, "favorite keeps its own system");
+    for (i = 0; i < favorites.count; i++) {
+        const ListEntry *entry = &favorites.entries[i];
+        str_copy(image, sizeof(image), entry->imgpath);
+        if (!image[0] || !file_exists(image))
+            catalog_find_image(entry->rompath, image, sizeof(image));
+        if (i == 0)
+            expect(strcmp(image, ax_png) == 0, "favorite draws the stored imgpath");
+        else if (i == 1)
+            expect(strcmp(image, thumb_png) == 0, "empty imgpath uses that rom's gamelist");
+        else
+            expect(strcmp(image, other_png) == 0, "a missing imgpath does not borrow another system's art");
+    }
+}
+
 int main(void)
 {
     char root[] = "/tmp/onion-launcher-test-XXXXXX";
@@ -1067,6 +1207,7 @@ int main(void)
     test_json_and_theme(theme);
     test_theme_discover(root);
     test_catalog_and_lists(root);
+    test_box_art_paths(root);
     test_ratings(root);
     test_services();
     test_font_resolution(root);

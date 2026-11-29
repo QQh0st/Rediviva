@@ -640,6 +640,24 @@ typedef struct ArtName {
     char image[384];
 } ArtName;
 
+/* "./Imgs/a.png" and "Imgs/a.png" are rooted at the rom directory, which is
+   the system folder that holds gamelist.xml. An absolute path is kept. */
+static void resolve_media_path(char *dst, size_t dst_len, const char *directory, const char *raw)
+{
+    if (!dst || dst_len == 0)
+        return;
+    dst[0] = '\0';
+    if (!directory || !raw || !raw[0])
+        return;
+    if (raw[0] == '/') {
+        str_copy(dst, dst_len, raw);
+        return;
+    }
+    if (strncmp(raw, "./", 2) == 0)
+        raw += 2;
+    join_path(dst, dst_len, directory, raw);
+}
+
 static int load_gamelist(const char *directory, ArtName **out_items, int *out_count)
 {
     char gamelist_path[512];
@@ -668,7 +686,9 @@ static int load_gamelist(const char *directory, ArtName **out_items, int *out_co
         char rel_path[384];
         char name[192];
         char image[384];
-        char base[192];
+        char thumb[384];
+        char resolved[384];
+        char base[384];
         if (plain && (!attr || plain <= attr))
             cursor = plain;
         else
@@ -682,10 +702,11 @@ static int load_gamelist(const char *directory, ArtName **out_items, int *out_co
         end = strstr(cursor, "</game>");
         if (!end)
             break;
-        rel_path[0] = name[0] = image[0] = '\0';
+        rel_path[0] = name[0] = image[0] = thumb[0] = '\0';
         tag_text(cursor, end, "path", rel_path, sizeof(rel_path));
         tag_text(cursor, end, "name", name, sizeof(name));
         tag_text(cursor, end, "image", image, sizeof(image));
+        tag_text(cursor, end, "thumbnail", thumb, sizeof(thumb));
         if (rel_path[0]) {
             if (count == cap) {
                 cap = cap ? cap * 2 : 32;
@@ -698,14 +719,14 @@ static int load_gamelist(const char *directory, ArtName **out_items, int *out_co
             memset(&items[count], 0, sizeof(items[count]));
             str_copy(items[count].path, sizeof(items[count].path), base);
             str_copy(items[count].name, sizeof(items[count].name), name);
-            if (image[0]) {
-                if (image[0] == '/')
-                    str_copy(items[count].image, sizeof(items[count].image), image);
-                else if (strncmp(image, "./", 2) == 0)
-                    join_path(items[count].image, sizeof(items[count].image), directory, image + 2);
-                else
-                    join_path(items[count].image, sizeof(items[count].image), directory, image);
-            }
+            /* <image> wins when that file is there. A missing file falls
+               through to <thumbnail>. A path that is not on disk is left
+               empty so the caller can try images/ and Imgs/. */
+            resolve_media_path(resolved, sizeof(resolved), directory, image);
+            if (!resolved[0] || !file_exists(resolved))
+                resolve_media_path(resolved, sizeof(resolved), directory, thumb);
+            if (resolved[0] && file_exists(resolved))
+                str_copy(items[count].image, sizeof(items[count].image), resolved);
             count++;
         }
         cursor = end + 7;
@@ -719,6 +740,8 @@ static int load_gamelist(const char *directory, ArtName **out_items, int *out_co
 static const ArtName *find_art(const ArtName *items, int count, const char *filename)
 {
     int i;
+    if (!items || !filename)
+        return NULL;
     for (i = 0; i < count; i++) {
         if (strcasecmp(items[i].path, filename) == 0)
             return &items[i];
@@ -749,8 +772,11 @@ void catalog_display_name(const char *name, char *dst, size_t dst_len)
 void catalog_find_image(const char *rompath, char *dst, size_t dst_len)
 {
     char directory[512];
-    char filename[192];
+    char filename[384];
     const char *slash;
+    ArtName *arts = NULL;
+    int art_count = 0;
+    const ArtName *art;
     if (!dst || dst_len == 0)
         return;
     dst[0] = '\0';
@@ -764,13 +790,20 @@ void catalog_find_image(const char *rompath, char *dst, size_t dst_len)
     memcpy(directory, rompath, (size_t)(slash - rompath));
     directory[slash - rompath] = '\0';
     str_copy(filename, sizeof(filename), slash + 1);
-    guess_image(dst, dst_len, directory, filename);
+    /* The rom's own folder, not whichever console list was open last. */
+    load_gamelist(directory, &arts, &art_count);
+    art = find_art(arts, art_count, filename);
+    if (art && art->image[0] && file_exists(art->image))
+        str_copy(dst, dst_len, art->image);
+    else
+        guess_image(dst, dst_len, directory, filename);
+    free(arts);
 }
 
 static void guess_image(char *dst, size_t dst_len, const char *directory, const char *filename)
 {
-    char stem[192];
-    char candidate[512];
+    char stem[384];
+    char candidate[1024];
     const char *dot;
     static const char *folders[] = {"images", "Imgs", "media/box2d", "media/screenshot", "media/boxart", NULL};
     static const char *exts[] = {".png", ".jpg", ".jpeg", NULL};
