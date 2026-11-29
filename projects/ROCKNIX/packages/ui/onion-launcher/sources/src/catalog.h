@@ -68,7 +68,9 @@ void catalog_tool_icon(const char *label, char *dst, size_t dst_len);
 /* Onion's lists show the name without a trailing rom extension. */
 void catalog_display_name(const char *name, char *dst, size_t dst_len);
 
-/* Box art next to a rom: gamelist path first, then images/ and Imgs/. */
+/* Box art for this rom's own directory. gamelist.xml <image>, then
+   <thumbnail>, then images/ and Imgs/. A relative ./ path is rooted at
+   that directory. Nothing after that: no other system, no scraper. */
 void catalog_find_image(const char *rompath, char *dst, size_t dst_len);
 
 int catalog_extension_matches(const char *extensions, const char *filename);

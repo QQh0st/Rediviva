@@ -51,6 +51,10 @@ _Static_assert(RATING_EXPERIMENTAL == 4, "rating badge texture table");
 #define ONION_LIST_TOP 60
 #define ONION_LIST_ROW 56
 #define ONION_LIST_LIMIT 420
+/* One box for every console: 0.4 of the 640-wide screen, and the list band. */
+_Static_assert(SCREEN_W == 640, "list art is sized for the 640-wide screen");
+_Static_assert((SCREEN_W * 2) / 5 == 256, "list art max width is 0.4 of the screen");
+_Static_assert(ONION_LIST_LIMIT - ONION_LIST_TOP == 360, "list art max height is the list band");
 #define GRID_COLS 4
 #define GRID_ROWS 3
 /* The time zone picker is one row per zone. zone.tab is a bit over 400. */
@@ -874,6 +878,8 @@ static void open_saved_list(App *app, View view, const GameList *list, const cha
         item->system_index = -1;
         item->theme_index = -1;
         catalog_display_name(list->entries[i].label, item->label, sizeof(item->label));
+        /* This entry's imgpath. A missing file is resolved from this rom's
+           own directory, not from the console list that was open last. */
         str_copy(item->image, sizeof(item->image), list->entries[i].imgpath);
         if (!item->image[0] || !file_exists(item->image))
             catalog_find_image(list->entries[i].rompath, item->image, sizeof(item->image));
@@ -2487,6 +2493,50 @@ static void fit_inside(int src_w, int src_h, int box_x, int box_y, int box_w, in
     dest->y = box_y + (box_h - dest->h) / 2;
 }
 
+/* IMG_LoadTexture failures used to disappear. Log the path once per launch
+   so a bad PNG on Favorites is visible in the boot journal. */
+static void log_art_load_failure(const char *path)
+{
+    static char last[512];
+    const char *err;
+    if (!path || !path[0] || strcmp(last, path) == 0)
+        return;
+    str_copy(last, sizeof(last), path);
+    err = IMG_GetError();
+    fprintf(stderr, "onion-launcher: art did not load: %s (%s)\n", path, err ? err : "");
+}
+
+static int list_shows_art(const App *app)
+{
+    return app->view == VIEW_GAMES || app->view == VIEW_RECENTS || app->view == VIEW_FAVORITES;
+}
+
+/* Fit the selected row's art into the shared box and pin it to the right
+   edge. The picture keeps its own aspect. Labels are not moved aside:
+   the art may cover them. A missing file or a failed decode draws nothing. */
+static void draw_list_art(App *app, const Item *item)
+{
+    SDL_Texture *art;
+    SDL_Rect dest;
+    int aw = 0;
+    int ah = 0;
+    int box_w = (SCREEN_W * 2) / 5;
+    int box_h = ONION_LIST_LIMIT - ONION_LIST_TOP;
+    int box_x = SCREEN_W - box_w;
+    int box_y = ONION_LIST_TOP;
+    if (!list_shows_art(app) || !item || !item->image[0] || !file_exists(item->image))
+        return;
+    art = cached_texture(app, item->image);
+    if (!art) {
+        log_art_load_failure(item->image);
+        return;
+    }
+    SDL_QueryTexture(art, NULL, NULL, &aw, &ah);
+    fit_inside(aw, ah, box_x, box_y, box_w, box_h, &dest);
+    dest.x = box_x + box_w - dest.w;
+    SDL_RenderCopy(app->renderer, art, NULL, &dest);
+}
+
 static int adjuster_kind(ItemKind kind)
 {
     return kind == KIND_BRIGHTNESS || kind == KIND_MENUSOUND || kind == KIND_SLEEP ||
@@ -2623,26 +2673,17 @@ static void draw_edit_fields(App *app, TTF_Font *font, const char *value, int fi
 }
 
 /* Recents, Favorites, Settings, and console lists share MainUI's text list:
-   centered title, battery widget, list-row under the selection, preview frame
-   behind the cover, and the hint-font footer. */
+   centered title, battery widget, list-row under the selection, and the
+   hint-font footer. Box art is the same rectangle on every console. */
 static void draw_onion_text_list(App *app)
 {
     int page = page_size(app);
     int i;
-    int preview_w = 0;
-    int preview_h = 0;
-    int show_art = 0;
-    int art_x = 0;
-    int art_y = ONION_LIST_TOP;
     SDL_Color text = color_of(app->theme.list_color, 255, 255, 255);
     const Item *selected_item = (app->item_count > 0 && app->selected >= 0 && app->selected < app->item_count)
                                     ? &app->items[app->selected]
                                     : NULL;
     char page_text[32];
-
-    if (selected_item && selected_item->image[0] && file_exists(selected_item->image) &&
-        (app->view == VIEW_GAMES || app->view == VIEW_RECENTS || app->view == VIEW_FAVORITES))
-        show_art = asset_size(app, app->theme.asset_preview_frame, &preview_w, &preview_h);
 
     draw_background(app);
     draw_onion_title(app);
@@ -2685,9 +2726,8 @@ static void draw_onion_text_list(App *app)
         }
         if (app->view == VIEW_WIFI && strcmp(item->icon_stem, "ssid") == 0)
             text_x += 24;
+        /* Full width. Art may cover the tail. 28 + 596 + 16 = 640. */
         label_w = SCREEN_W - text_x - 16;
-        if (show_art && preview_w > 0 && text_x + 40 < SCREEN_W - preview_w)
-            label_w = SCREEN_W - preview_w - text_x - 12;
         if (item->badge[0]) {
             int badge_w = 0;
             int badge_h = 0;
@@ -2726,39 +2766,7 @@ static void draw_onion_text_list(App *app)
         draw_text(app, app->font, item->label, text_x, row_y + (ONION_LIST_ROW - text_h) / 2, ink, label_w);
     }
 
-    if (show_art && selected_item) {
-        SDL_Texture *art;
-        art_x = SCREEN_W - preview_w;
-        if (art_y + preview_h > ONION_LIST_LIMIT)
-            art_y = ONION_LIST_LIMIT - preview_h;
-        if (art_y < ONION_LIST_TOP)
-            art_y = ONION_LIST_TOP;
-        blit_asset(app, app->theme.asset_preview_frame, art_x, art_y, NULL, NULL);
-        art = cached_texture(app, selected_item->image);
-        if (art) {
-            SDL_Rect dest;
-            int aw = 0;
-            int ah = 0;
-            SDL_QueryTexture(art, NULL, NULL, &aw, &ah);
-            fit_inside(aw, ah, art_x + 12, art_y + 12, preview_w - 24, preview_h - 24, &dest);
-            SDL_RenderCopy(app->renderer, art, NULL, &dest);
-        }
-    } else if (selected_item && selected_item->image[0] && file_exists(selected_item->image) &&
-               (app->view == VIEW_GAMES || app->view == VIEW_RECENTS || app->view == VIEW_FAVORITES)) {
-        SDL_Texture *art = cached_texture(app, selected_item->image);
-        SDL_Rect frame;
-        frame.x = SCREEN_W - 180;
-        frame.y = ONION_LIST_TOP + 8;
-        frame.w = 164;
-        frame.h = 220;
-        if (art) {
-            int aw = 0;
-            int ah = 0;
-            SDL_QueryTexture(art, NULL, NULL, &aw, &ah);
-            fit_inside(aw, ah, frame.x, frame.y, frame.w, frame.h, &frame);
-            SDL_RenderCopy(app->renderer, art, NULL, &frame);
-        }
-    }
+    draw_list_art(app, selected_item);
 
     if (app->item_count > 0)
         snprintf(page_text, sizeof(page_text), "%d/%d", app->selected + 1, app->item_count);
@@ -2851,16 +2859,14 @@ static void draw_list(App *app)
     }
     page = page_size(app);
     int i;
-    int art_reserve = 0;
     SDL_Color text = color_of(app->theme.list_color, 255, 255, 255);
     SDL_Color title = color_of(app->theme.title_color, 255, 255, 255);
     SDL_Color hint = color_of(app->theme.hint_color, 220, 224, 230);
     SDL_Color page_color = color_of(app->theme.page_color, 255, 255, 255);
     char page_text[32];
-    const Item *selected_item = (app->item_count > 0) ? &app->items[app->selected] : NULL;
-
-    if (!layout_grid(app) && selected_item && selected_item->image[0] && app->view == VIEW_GAMES)
-        art_reserve = 190;
+    const Item *selected_item = (app->item_count > 0 && app->selected >= 0 && app->selected < app->item_count)
+                                    ? &app->items[app->selected]
+                                    : NULL;
 
     draw_background(app);
 
@@ -2950,7 +2956,7 @@ static void draw_list(App *app)
                           cell.w - 16);
         }
     } else {
-        int row_w = SCREEN_W - 24 - art_reserve;
+        int row_w = SCREEN_W - 24;
         for (i = 0; i < page; i++) {
             int index = app->scroll + i;
             SDL_Rect row;
@@ -3044,24 +3050,7 @@ static void draw_list(App *app)
                 draw_text(app, app->font, item->label, text_x, row.y + 12, ink, label_w);
             }
         }
-        if (art_reserve && selected_item) {
-            SDL_Texture *art = cached_texture(app, selected_item->image);
-            SDL_Rect frame;
-            frame.x = SCREEN_W - 180;
-            frame.y = TOP_H + 8;
-            frame.w = 164;
-            frame.h = 220;
-            SDL_SetRenderDrawColor(app->renderer, 10, 12, 18, 180);
-            SDL_RenderFillRect(app->renderer, &frame);
-            if (art) {
-                SDL_Rect dest = frame;
-                dest.x += 6;
-                dest.y += 6;
-                dest.w -= 12;
-                dest.h -= 12;
-                SDL_RenderCopy(app->renderer, art, NULL, &dest);
-            }
-        }
+        draw_list_art(app, selected_item);
     }
 
     if (!app->theme.hide_hints)
@@ -5768,6 +5757,116 @@ static int expect_phrase(const SDL_Surface *frame, TTF_Font *font, const char *t
     return -1;
 }
 
+static int write_solid_png(const char *path, int w, int h, Uint8 r, Uint8 g, Uint8 b)
+{
+    SDL_Surface *surface = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_RGBA32);
+    int rc;
+    if (!surface)
+        return -1;
+    SDL_FillRect(surface, NULL, SDL_MapRGBA(surface->format, r, g, b, 255));
+    rc = IMG_SavePNG(surface, path);
+    SDL_FreeSurface(surface);
+    return rc;
+}
+
+static int art_pixel(const SDL_Surface *frame, int x, int y, SDL_Color want, int yes)
+{
+    SDL_Color px;
+    frame_pixel(frame, x, y, &px);
+    if (color_near(px, want, 12) == yes)
+        return 0;
+    fprintf(stderr, "list art pixel %d,%d is #%02x%02x%02x, %s #%02x%02x%02x\n",
+            x, y, px.r, px.g, px.b, yes ? "wanted" : "did not want", want.r, want.g, want.b);
+    return -1;
+}
+
+/* 400x100 and 200x400 placeholders. The filenames contain spaces and
+   parentheses, which is the Favorites art that did not draw. */
+static int check_list_art(App *app, const char *dir, SDL_Surface **frame)
+{
+    char wide_path[512];
+    char tall_path[512];
+    char bad_path[512];
+    const char *ax = "Ax Battler - A Legend of Golden Axe (USA, Europe, Brazil) (En)";
+    SDL_Color red = sdl_rgb(220, 30, 40);
+    SDL_Color blue = sdl_rgb(30, 70, 220);
+    SDL_Color ink;
+    int hits;
+    int rc = 0;
+    int i;
+    FILE *bad;
+    snprintf(wide_path, sizeof(wide_path), "%s/Horizon (USA).png", dir);
+    snprintf(tall_path, sizeof(tall_path), "%s/%s.png", dir, ax);
+    snprintf(bad_path, sizeof(bad_path), "%s/Broken (USA).png", dir);
+    if (write_solid_png(wide_path, 400, 100, red.r, red.g, red.b) != 0 ||
+        write_solid_png(tall_path, 200, 400, blue.r, blue.g, blue.b) != 0) {
+        fprintf(stderr, "list art placeholder did not write\n");
+        return -1;
+    }
+    bad = fopen(bad_path, "w");
+    if (!bad)
+        return -1;
+    fputs("not a png", bad);
+    fclose(bad);
+
+    app->view = VIEW_GAMES;
+    app->grid = 0;
+    app->clock_edit = 0;
+    str_copy(app->title, sizeof(app->title), "Game Gear");
+    app->item_count = 3;
+    app->scroll = 0;
+    for (i = 0; i < 3; i++) {
+        memset(&app->items[i], 0, sizeof(app->items[i]));
+        app->items[i].kind = KIND_GAME;
+        app->items[i].game_index = -1;
+        snprintf(app->items[i].label, sizeof(app->items[i].label), "%s", ax);
+    }
+    str_copy(app->items[0].image, sizeof(app->items[0].image), wide_path);
+    str_copy(app->items[1].image, sizeof(app->items[1].image), tall_path);
+    str_copy(app->items[2].image, sizeof(app->items[2].image), bad_path);
+    app->selected = 0;
+    if (draw_save(app, dir, "list-art-wide.ppm", frame) != 0)
+        return -1;
+    /* 400x100 fits as 256x64, right edge on the screen, centered in y 60..420.
+       The old 164x220 box did not reach x=400, and it was much taller. */
+    if (art_pixel(*frame, 400, 240, red, 1) != 0 ||
+        art_pixel(*frame, 630, 240, red, 1) != 0 ||
+        art_pixel(*frame, 512, 100, red, 0) != 0 ||
+        art_pixel(*frame, 512, 300, red, 0) != 0)
+        rc = -1;
+    ink = color_of(app->theme.list_color, 0xF4, 0xEB, 0xDD);
+    /* Row 1 is idle and sits above the short bar. The old reserve stopped
+       the label near x=430. */
+    hits = count_near(*frame, 480, 112, 580, 136, ink, 48);
+    if (hits < 15) {
+        fprintf(stderr, "game list label was clipped before the art (%d ink pixels)\n", hits);
+        rc = -1;
+    }
+
+    app->view = VIEW_FAVORITES;
+    str_copy(app->title, sizeof(app->title), "Favorites");
+    app->selected = 1;
+    if (draw_save(app, dir, "list-art-tall.ppm", frame) != 0)
+        return -1;
+    /* 200x400 fits as 180x360 at x=460, y=60. The old box ended near y=270. */
+    if (art_pixel(*frame, 500, 80, blue, 1) != 0 ||
+        art_pixel(*frame, 630, 240, blue, 1) != 0 ||
+        art_pixel(*frame, 500, 400, blue, 1) != 0 ||
+        art_pixel(*frame, 620, 400, blue, 1) != 0 ||
+        art_pixel(*frame, 430, 240, blue, 0) != 0 ||
+        art_pixel(*frame, 200, 20, blue, 0) != 0 ||
+        art_pixel(*frame, 500, 430, blue, 0) != 0)
+        rc = -1;
+
+    app->selected = 2;
+    if (draw_save(app, dir, "list-art-missing.ppm", frame) != 0)
+        return -1;
+    if (art_pixel(*frame, 512, 240, red, 0) != 0 ||
+        art_pixel(*frame, 500, 200, blue, 0) != 0)
+        rc = -1;
+    return rc;
+}
+
 int ui_dump_navigation(const char *dir)
 {
     App app;
@@ -6117,6 +6216,9 @@ int ui_dump_navigation(const char *dir)
             rc = 1;
         }
     }
+
+    if (check_list_art(&app, dir, &frame) != 0)
+        rc = 1;
 
 done:
     SDL_FreeSurface(frame);
