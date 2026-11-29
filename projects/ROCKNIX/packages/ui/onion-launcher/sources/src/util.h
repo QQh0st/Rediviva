@@ -8,6 +8,12 @@ void str_tolower_copy(char *dst, size_t dst_len, const char *src);
 int str_ends_with_ci(const char *text, const char *suffix);
 int grid_page_scroll(int selected, int scroll, int page, int cols);
 
+/* Recents shows two tiles. page is 1-based. count 0 leaves page, pages, and
+   scroll at 0, and the screen draws no page number. scroll is the first
+   index on the page that holds selected. The right slot is empty when
+   scroll + 1 is past the last game. */
+void recents_page(int count, int selected, int *scroll, int *page, int *pages);
+
 /* Move a text list by one visible page.
    direction > 0 pages down, < 0 pages up. The selection and the scroll
    offset move together so the cursor stays on the same on-screen row.

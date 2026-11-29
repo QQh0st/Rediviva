@@ -7,11 +7,13 @@
 #include "theme.h"
 #include "util.h"
 
+#include <fcntl.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 
 static int failures = 0;
@@ -1195,6 +1197,157 @@ static void test_box_art_paths(const char *root)
     }
 }
 
+static int set_mtime(const char *path, time_t when)
+{
+    struct timespec times[2];
+    times[0].tv_sec = when;
+    times[0].tv_nsec = 0;
+    times[1].tv_sec = when;
+    times[1].tv_nsec = 0;
+    return utimensat(AT_FDCWD, path, times, 0);
+}
+
+static void expect_recent_page(int count, int selected, int want_scroll, int want_page, int want_pages,
+                               const char *message)
+{
+    int scroll = -1;
+    int page = -1;
+    int pages = -1;
+    recents_page(count, selected, &scroll, &page, &pages);
+    expect(scroll == want_scroll && page == want_page && pages == want_pages, message);
+}
+
+/* Left and right move one tile and clamp. The page changes when the step
+   crosses the edge of the two-wide page. */
+static int tile_step(int selected, int count, int delta)
+{
+    selected += delta;
+    if (selected < 0)
+        selected = 0;
+    if (count <= 0)
+        return 0;
+    if (selected >= count)
+        selected = count - 1;
+    return selected;
+}
+
+static void test_recent_shots(const char *root)
+{
+    const char *stem = "Ax Battler - A Legend of Golden Axe (USA, Europe, Brazil) (En)";
+    char state_dir[512];
+    char rom_dir[512];
+    char rom[512];
+    char plain_rom[512];
+    char bare_rom[512];
+    char image[768];
+    char winner[768];
+    char box[512];
+    char imgs[512];
+    char path[768];
+    char gamelist[512];
+    int selected;
+
+    snprintf(state_dir, sizeof(state_dir), "%s/savestates/gb", root);
+    snprintf(rom_dir, sizeof(rom_dir), "%s/gb-recent", root);
+    snprintf(imgs, sizeof(imgs), "%s/Imgs", rom_dir);
+    snprintf(path, sizeof(path), "%s/savestates", root);
+    mkdir(path, 0755);
+    mkdir(state_dir, 0755);
+    mkdir(rom_dir, 0755);
+    mkdir(imgs, 0755);
+
+    snprintf(rom, sizeof(rom), "%s/%s.gg", rom_dir, stem);
+    snprintf(plain_rom, sizeof(plain_rom), "%s/Plain (USA).gg", rom_dir);
+    snprintf(bare_rom, sizeof(bare_rom), "%s/Bare (USA).gg", rom_dir);
+    write_text(rom, "gg");
+    write_text(plain_rom, "gg");
+    write_text(bare_rom, "gg");
+    snprintf(box, sizeof(box), "%s/Plain (USA).png", imgs);
+    write_text(box, "png");
+
+    snprintf(path, sizeof(path), "%s/%s.0.png", state_dir, stem);
+    write_text(path, "skip");
+    expect(set_mtime(path, 9000) == 0, "mtime on the ignored slot png");
+    snprintf(path, sizeof(path), "%s/%s.0.state.png", state_dir, stem);
+    write_text(path, "old");
+    expect(set_mtime(path, 1000) == 0, "mtime on slot 0");
+    snprintf(path, sizeof(path), "%s/%s.state.png", state_dir, stem);
+    write_text(path, "manual");
+    expect(set_mtime(path, 1500) == 0, "mtime on the manual state");
+    snprintf(path, sizeof(path), "%s/%s.state.auto.png", state_dir, stem);
+    write_text(path, "auto");
+    expect(set_mtime(path, 2000) == 0, "mtime on the auto state");
+    snprintf(path, sizeof(path), "%s/%s.3.state.png", state_dir, stem);
+    write_text(path, "slot3");
+    expect(set_mtime(path, 4000) == 0, "mtime on slot 3");
+    snprintf(winner, sizeof(winner), "%s/%s.12.state.png", state_dir, stem);
+    write_text(winner, "slot12");
+    expect(set_mtime(winner, 4500) == 0, "mtime on slot 12");
+    snprintf(path, sizeof(path), "%s/Other Game.3.state.png", state_dir);
+    write_text(path, "other");
+    expect(set_mtime(path, 8000) == 0, "mtime on a different stem");
+
+    expect(catalog_find_savestate(state_dir, rom, image, sizeof(image)) == 1, "a state shot is found");
+    expect(strcmp(image, winner) == 0, "newest state png wins when the stem has spaces and parentheses");
+    catalog_recent_picture(state_dir, rom, box, image, sizeof(image));
+    expect(strcmp(image, winner) == 0, "a state shot wins over box art");
+
+    snprintf(path, sizeof(path), "%s/Plain (USA).0.png", state_dir);
+    write_text(path, "skip");
+    expect(set_mtime(path, 9000) == 0, "mtime on a plain sibling png");
+    snprintf(gamelist, sizeof(gamelist), "%s/gamelist.xml", rom_dir);
+    write_text(gamelist,
+               "<gameList><game><path>./Plain (USA).gg</path><name>Plain (USA)</name>"
+               "<image>./Imgs/Plain (USA).png</image></game></gameList>\n");
+    catalog_recent_picture(state_dir, plain_rom, "", image, sizeof(image));
+    expect(strcmp(image, box) == 0, "no state shot falls through to that rom's gamelist image");
+
+    catalog_recent_picture(state_dir, bare_rom, "", image, sizeof(image));
+    expect(image[0] == '\0', "no state shot and no box art leaves the placeholder");
+
+    catalog_recent_picture("", bare_rom, box, image, sizeof(image));
+    expect(strcmp(image, box) == 0, "an imgpath file is used when there is no state shot");
+
+    expect_recent_page(0, 0, 0, 0, 0, "empty recents has no page");
+    expect_recent_page(1, 0, 0, 1, 1, "one game is the left slot of page 1/1");
+    expect_recent_page(2, 0, 0, 1, 1, "two games fill page 1/1");
+    expect_recent_page(2, 1, 0, 1, 1, "the right tile stays on page 1/1");
+    expect_recent_page(3, 0, 0, 1, 2, "three games open on page 1/2");
+    expect_recent_page(3, 1, 0, 1, 2, "the right tile of three stays on page 1/2");
+    expect_recent_page(3, 2, 2, 2, 2, "the third game is the left slot of page 2/2");
+    {
+        int scroll = 0;
+        recents_page(3, 2, &scroll, NULL, NULL);
+        expect(scroll + 1 >= 3, "page 2 of three games has only the left slot");
+    }
+    expect_recent_page(5, 0, 0, 1, 3, "five games are page 1/3");
+
+    selected = 0;
+    selected = tile_step(selected, 0, -1);
+    expect(selected == 0, "an empty list does not move");
+    selected = 0;
+    selected = tile_step(selected, 1, 1);
+    expect(selected == 0, "right from the only tile does not wrap");
+    selected = tile_step(selected, 1, -1);
+    expect(selected == 0, "left from the first tile does not wrap");
+    selected = tile_step(0, 2, 1);
+    expect_recent_page(2, selected, 0, 1, 1, "right on a full page stays on that page");
+    selected = tile_step(selected, 2, 1);
+    expect(selected == 1, "right from the last tile of a full page does not wrap");
+    selected = tile_step(1, 3, 1);
+    expect_recent_page(3, selected, 2, 2, 2, "right from the right tile opens the next page");
+    selected = tile_step(selected, 3, 1);
+    expect(selected == 2, "right from the short page does not wrap");
+    selected = tile_step(selected, 3, -1);
+    expect_recent_page(3, selected, 0, 1, 2, "left from the next page returns to the right tile");
+    selected = tile_step(0, 3, 2);
+    expect_recent_page(3, selected, 2, 2, 2, "down moves a page and keeps the left column");
+    selected = tile_step(1, 3, 2);
+    expect(selected == 2, "down from the right tile stops on the last game");
+    selected = tile_step(2, 3, -2);
+    expect_recent_page(3, selected, 0, 1, 2, "up moves a page and keeps the left column");
+}
+
 int main(void)
 {
     char root[] = "/tmp/onion-launcher-test-XXXXXX";
@@ -1208,6 +1361,7 @@ int main(void)
     test_theme_discover(root);
     test_catalog_and_lists(root);
     test_box_art_paths(root);
+    test_recent_shots(root);
     test_ratings(root);
     test_services();
     test_font_resolution(root);

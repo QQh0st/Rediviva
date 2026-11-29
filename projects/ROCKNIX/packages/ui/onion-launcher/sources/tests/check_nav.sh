@@ -140,7 +140,10 @@ def px(pixels, x, y):
 
 for name in ("home-recents.ppm", "home-favorites.ppm", "grid-page1-first.ppm",
              "grid-page1-fourth.ppm", "grid-page2-first.ppm", "grid-page2-last.ppm",
-             "grid-return.ppm", "gamelist.ppm"):
+             "grid-return.ppm", "gamelist.ppm",
+             "recents-empty.ppm", "recents-one.ppm", "recents-two-left.ppm",
+             "recents-two-right.ppm", "recents-page2.ppm",
+             "recents-five-left.ppm", "recents-five-right.ppm"):
     ppm(out / name)
 # Page 2's empty eighth cell stays the page color. The focused cell does not.
 _, _, last = ppm(out / "grid-page2-last.ppm")

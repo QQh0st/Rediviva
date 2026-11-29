@@ -826,6 +826,94 @@ static void guess_image(char *dst, size_t dst_len, const char *directory, const 
     }
 }
 
+/* rest follows the rom stem. Numbered slots are <stem>.<digits>.state.png,
+   so the digits sit in front of ".state", not after it. */
+static int state_shot_name(const char *stem, const char *name)
+{
+    size_t stem_len;
+    const char *rest;
+    if (!stem || !name || !stem[0])
+        return 0;
+    stem_len = strlen(stem);
+    if (strncmp(name, stem, stem_len) != 0)
+        return 0;
+    rest = name + stem_len;
+    if (strcmp(rest, ".state.auto.png") == 0 || strcmp(rest, ".state.png") == 0)
+        return 1;
+    if (rest[0] != '.')
+        return 0;
+    rest++;
+    if (!isdigit((unsigned char)*rest))
+        return 0;
+    while (isdigit((unsigned char)*rest))
+        rest++;
+    return strcmp(rest, ".state.png") == 0;
+}
+
+int catalog_find_savestate(const char *dir, const char *rompath, char *dst, size_t dst_len)
+{
+    char stem[384];
+    char best[1024];
+    DIR *folder;
+    struct dirent *entry;
+    time_t best_mtime = 0;
+    int found = 0;
+    const char *base;
+    if (!dst || dst_len == 0)
+        return 0;
+    dst[0] = '\0';
+    if (!dir || !dir[0] || !rompath || !rompath[0] || !dir_exists(dir))
+        return 0;
+    base = strrchr(rompath, '/');
+    base = base ? base + 1 : rompath;
+    catalog_display_name(base, stem, sizeof(stem));
+    if (!stem[0])
+        return 0;
+    folder = opendir(dir);
+    if (!folder)
+        return 0;
+    best[0] = '\0';
+    while ((entry = readdir(folder)) != NULL) {
+        char full[1024];
+        struct stat st;
+        int wrote;
+        if (entry->d_name[0] == '.')
+            continue;
+        if (!state_shot_name(stem, entry->d_name))
+            continue;
+        wrote = snprintf(full, sizeof(full), "%s/%s", dir, entry->d_name);
+        if (wrote < 0 || (size_t)wrote >= sizeof(full))
+            continue;
+        if (stat(full, &st) != 0 || !S_ISREG(st.st_mode))
+            continue;
+        if (!found || st.st_mtime > best_mtime) {
+            found = 1;
+            best_mtime = st.st_mtime;
+            str_copy(best, sizeof(best), full);
+        }
+    }
+    closedir(folder);
+    if (!found || strlen(best) >= dst_len)
+        return 0;
+    str_copy(dst, dst_len, best);
+    return 1;
+}
+
+void catalog_recent_picture(const char *state_dir, const char *rompath, const char *imgpath,
+                            char *dst, size_t dst_len)
+{
+    if (!dst || dst_len == 0)
+        return;
+    dst[0] = '\0';
+    if (catalog_find_savestate(state_dir, rompath, dst, dst_len))
+        return;
+    if (imgpath && imgpath[0] && file_exists(imgpath)) {
+        str_copy(dst, dst_len, imgpath);
+        return;
+    }
+    catalog_find_image(rompath, dst, dst_len);
+}
+
 static int ensure_game_cap(Catalog *catalog)
 {
     if (catalog->game_count < catalog->game_cap)
