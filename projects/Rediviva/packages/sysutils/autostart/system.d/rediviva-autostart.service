@@ -1,0 +1,15 @@
+[Unit]
+Description=Rediviva user autostart script
+Before=onion-launcher.service weston.service sway.service
+# Storage and the user config must exist. Network and the display come up
+# alongside this script, not in front of it.
+After=local-fs.target userconfig.service rediviva-automount.service
+
+[Service]
+Type=oneshot
+Environment=HOME=/storage
+ExecStart=/bin/bash -a -c 'source /etc/profile && exec /usr/bin/autostart'
+RemainAfterExit=yes
+
+[Install]
+WantedBy=rediviva.target

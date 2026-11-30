@@ -22,14 +22,14 @@ See https://docs.docker.com/engine/reference/commandline/build/ for details on `
 
 **Build the H700 image inside a container**
 
-This tree only builds `PROJECT=ROCKNIX` `DEVICE=H700`. The container helper comes from LibreELEC and the image tag is still `libreelec`. Run it from this repository:
+This tree only builds `PROJECT=Rediviva` `DEVICE=H700`. The container helper comes from LibreELEC and the image tag is still `libreelec`. Run it from this repository:
 
 ```
 docker run --rm --log-driver none -v `pwd`:/build -w /build -it libreelec make image
 ```
 
 ```
-docker run --rm --log-driver none -v `pwd`:/build -w /build -it -e PROJECT=ROCKNIX -e DEVICE=H700 -e ARCH=aarch64 libreelec make image
+docker run --rm --log-driver none -v `pwd`:/build -w /build -it -e PROJECT=Rediviva -e DEVICE=H700 -e ARCH=aarch64 libreelec make image
 ```
 
 See https://docs.docker.com/engine/reference/commandline/run/ for details on `docker run` usage.

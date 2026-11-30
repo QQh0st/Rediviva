@@ -21,13 +21,13 @@ DISTRO_DIR="${ROOT}/distributions"
 PROJECT_DIR="${ROOT}/projects"
 
 # determines DISTRO, if not forced by user
-DISTRO="${DISTRO:-ROCKNIX}"
+DISTRO="${DISTRO:-Rediviva}"
 
 # determines PROJECT, if not forced by user
-export PROJECT="${PROJECT:-ROCKNIX}"
+export PROJECT="${PROJECT:-Rediviva}"
 
 # This fork builds only the H700 image.
-if [ "${PROJECT}" = "ROCKNIX" -a -z "${DEVICE}" ]; then
+if [ "${PROJECT}" = "Rediviva" -a -z "${DEVICE}" ]; then
   export DEVICE="H700"
 fi
 
@@ -41,11 +41,11 @@ TARGET_ARCH="${ARCH}"
 # Handheld support in this tree is the Anbernic H700 640x480 image only.
 # Empty DISTRO/PROJECT/DEVICE are filled in above, so clean and host tooling still run.
 # These checks run before any distro or project file is sourced.
-if [ "${DISTRO}" != "ROCKNIX" ]; then
-  die "This tree only builds DISTRO=ROCKNIX. Requested DISTRO=${DISTRO}."
+if [ "${DISTRO}" != "Rediviva" ]; then
+  die "This tree only builds DISTRO=Rediviva. Requested DISTRO=${DISTRO}."
 fi
-if [ "${PROJECT}" != "ROCKNIX" ]; then
-  die "This tree only builds PROJECT=ROCKNIX. Requested PROJECT=${PROJECT}."
+if [ "${PROJECT}" != "Rediviva" ]; then
+  die "This tree only builds PROJECT=Rediviva. Requested PROJECT=${PROJECT}."
 fi
 if [ "${DEVICE}" != "H700" ]; then
   die "This tree only builds DEVICE=H700 (Anbernic 640x480). Requested DEVICE=${DEVICE}."
@@ -145,13 +145,13 @@ if [ -z "$ADDON_URL" ]; then
 fi
 
 # read local persistent options from $ROOT if available
-if [ -f "${ROOT}/.rocknix/options" ]; then
-  . "${ROOT}/.rocknix/options"
+if [ -f "${ROOT}/.rediviva/options" ]; then
+  . "${ROOT}/.rediviva/options"
 fi
 
 # read global persistent options from $HOME if available
-if [ -f "${HOME}/.rocknix/options" ]; then
-  . "${HOME}/.rocknix/options"
+if [ -f "${HOME}/.rediviva/options" ]; then
+  . "${HOME}/.rediviva/options"
 fi
 
 if [ "${LOCAL_CCACHE_SUPPORT}" = "yes" ] && [ -z "${CCACHE_DISABLE}" ]; then

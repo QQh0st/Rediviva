@@ -1,0 +1,18 @@
+# SPDX-License-Identifier: GPL-2.0
+# Copyright (C) 2025 ROCKNIX (https://github.com/ROCKNIX)
+
+PKG_NAME="rediviva-abl"
+PKG_VERSION="1.2"
+PKG_SHA256="4fcf983aff6af152fb5d7d0ef1a31727d64ecb93b2d75e202efeea5c5d4b565d"
+PKG_SITE="https://github.com/ROCKNIX/abl"
+PKG_URL="https://github.com/ROCKNIX/abl/releases/download/v${PKG_VERSION}/rocknix-abl-v${PKG_VERSION}.tar.gz"
+PKG_LONGDESC="Rediviva ABL."
+PKG_TOOLCHAIN="manual"
+
+makeinstall_target() {
+  mkdir -p ${INSTALL}/usr/share/bootloader/rediviva_abl
+    cp -a ${PKG_BUILD}/abl_signed-${DEVICE}.elf ${INSTALL}/usr/share/bootloader/rediviva_abl/abl_signed-${DEVICE}.elf
+    cp -a ${PKG_DIR}/sources/* ${INSTALL}/usr/share/bootloader/rediviva_abl
+    mv ${INSTALL}/usr/share/bootloader/rediviva_abl/flash_abl.sh.template ${INSTALL}/usr/share/bootloader/rediviva_abl/flash_abl.sh
+    sed -i "s/%DEVICE%/${DEVICE}/g" ${INSTALL}/usr/share/bootloader/rediviva_abl/flash_abl.sh
+}

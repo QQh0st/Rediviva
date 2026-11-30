@@ -5,7 +5,7 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-UPDATE="${ROOT}/projects/ROCKNIX/devices/H700/bootloader/update.sh"
+UPDATE="${ROOT}/projects/Rediviva/devices/H700/bootloader/update.sh"
 bash -n "${UPDATE}"
 
 OVERLAY="sun50i-h700-anbernic-rg35xx-2024-ddr3.dtbo"
@@ -13,10 +13,10 @@ LINE="  FDTOVERLAYS /overlays/${OVERLAY}"
 
 base_conf() {
   cat <<'EOF'
-LABEL ROCKNIX
+LABEL Rediviva
   LINUX /KERNEL
   FDT /dtb.img
-  APPEND boot=LABEL=ROCKNIX disk=LABEL=STORAGE quiet
+  APPEND boot=LABEL=REDIVIVA disk=LABEL=STORAGE quiet
 EOF
 }
 
@@ -55,11 +55,11 @@ run_case() {
       ;;
     overlay-middle)
       cat > "${work}/flash/extlinux/extlinux.conf" <<EOF
-LABEL ROCKNIX
+LABEL Rediviva
   LINUX /KERNEL
   FDT /dtb.img
   FDTOVERLAYS /overlays/${OVERLAY}
-  APPEND boot=LABEL=ROCKNIX disk=LABEL=STORAGE quiet
+  APPEND boot=LABEL=REDIVIVA disk=LABEL=STORAGE quiet
 EOF
       ;;
     *)
@@ -123,10 +123,10 @@ EOF
       ;;
     ddr4-removes-middle)
       cat <<'EOF' | cmp -s - "${work}/flash/extlinux/extlinux.conf" || fail "${name}: overlay line was not the only line removed"
-LABEL ROCKNIX
+LABEL Rediviva
   LINUX /KERNEL
   FDT /dtb.img
-  APPEND boot=LABEL=ROCKNIX disk=LABEL=STORAGE quiet
+  APPEND boot=LABEL=REDIVIVA disk=LABEL=STORAGE quiet
 EOF
       [ "${spl}" = "ddr4-spl" ] || fail "${name}: SPL at 8 KiB is '${spl}'"
       ;;
@@ -151,10 +151,10 @@ EOF
   esac
 
   # The label block other than the overlay line must survive every case.
-  grep -q '^LABEL ROCKNIX$' "${work}/flash/extlinux/extlinux.conf" || fail "${name}: lost LABEL"
+  grep -q '^LABEL Rediviva$' "${work}/flash/extlinux/extlinux.conf" || fail "${name}: lost LABEL"
   grep -q 'LINUX /KERNEL' "${work}/flash/extlinux/extlinux.conf" || fail "${name}: lost LINUX"
   grep -q 'FDT /dtb.img' "${work}/flash/extlinux/extlinux.conf" || fail "${name}: lost FDT"
-  grep -q 'APPEND boot=LABEL=ROCKNIX' "${work}/flash/extlinux/extlinux.conf" || fail "${name}: lost APPEND"
+  grep -q 'APPEND boot=LABEL=REDIVIVA' "${work}/flash/extlinux/extlinux.conf" || fail "${name}: lost APPEND"
 
   # FAT copies the flasher reads. A missing source file is left as it was.
   local ddr3_fat ddr4_fat
