@@ -1,0 +1,26 @@
+# Keep entries for tools/check-names.sh.
+# One extended regular expression per line. Text after " # " is the reason.
+# A hit is allowed when a pattern matches the line or the repo-relative path.
+
+Copyright.*ROCKNIX # copyright headers name the upstream project
+github\.com/(ROCKNIX|rocknix|QQh0st/Rocknix) # upstream fetch URLs and credit links
+rocknix\.org # upstream package homepages (PKG_SITE and vendor_web)
+ghcr\.io/rocknix/rocknix-build # builder image this tree does not publish
+rocknix-singleadc-joypad # compatible string baked into the upstream joypad module
+rocknix-splash # upstream splash package name, archive layout, and fetch URL
+rocknix-logo\.png # upstream logo file named by the license index
+mod_ROCKNIX\.txt # filename the PortMaster bundle looks for
+H700_rocknix_enhancement # external repository name in suspend-patch provenance
+ROCKNIX-based # short credit: this firmware's base
+ROCKNIX upstream # credit: do not sync with the upstream project
+with ROCKNIX as the base # credit sentence in the readme
+OnionOS, ROCKNIX, JELOS # credits sentence
+Other ROCKNIX devices # note that other upstream devices were removed
+ROCKNIX copyright lines # note that copyright headers stay
+fork of \[ROCKNIX\] # license index and readme name the upstream project
+modifications of ROCKNIX # license index: GPL on modified upstream scripts
+ROCKNIX team # license index credits the upstream authors
+ROCKNIX branding # license index: upstream branding terms and the logo note
+ROCKNIX wordmark # splash patch and the check that rejects the old wordmark
+"ROCKNIX" in strings # splash binary must not still contain the old wordmark
+rocknix-name-audit # this record quotes the kept names on purpose

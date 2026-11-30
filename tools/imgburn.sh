@@ -5,7 +5,7 @@ usage() {
   echo "   -l                 list available images and USB drives"
   echo "   -n                 dry run"
   echo "   -h                 this help"
-  echo "   -N                 instead of a local build, fetch nightly image"
+  echo "   -N                 not available (there is no nightly download)"
   echo "   DEVICE             selects an image to burn, e.g. H700"
   echo "   usb-device-name    is a name of your SD flash (see -l flag)"
 }
@@ -39,31 +39,25 @@ removables(){
   done
 }
 
+# Rediviva has no nightly server. -N used to download one. Refuse it
+# instead of inventing a host.
 if [[ "${NIGHTLY}" == "1" ]]; then
-  NIGHTLY_URLS="$(curl -s --max-time 10 'https://nightly.rocknix.org/' |\
-    sed -n 's|^.*<a href="\([^"]*\)"|\1|;s|^\(http[^ >]*nightly-[0-9]*/ROCKNIX[^ >]*\)[ >].*$|\1|p')"
+  echo "There is no nightly download. Burn a local target/Rediviva-*.img.gz image." >&2
+  exit 1
 fi
 
-nightly_urls(){
-  for u in ${NIGHTLY_URLS}; do echo $u; done
-}
-
 image_locations(){
-  case "${NIGHTLY}" in
-    0) ls target/ROCKNIX-*.*.img.gz ;;
-    1) nightly_urls ;;
-    *) exit 3 ;;
-  esac
+  ls target/Rediviva-*.*.img.gz
 }
 
 images(){
-  image_locations | sed -nE 's|^.*ROCKNIX-([^.]*)\..*-[0-9]+(-.*)?.img.gz|\1\2|p'
+  image_locations | sed -nE 's|^.*Rediviva-([^.]*)\..*-[0-9]+(-.*)?.img.gz|\1\2|p'
 }
 
 find_img(){
   DEVICE="${1%-*}"
   SUBDEVICE="${1#${DEVICE}}"
-  image_locations | grep -m 1 "/ROCKNIX-${DEVICE}.aarch64-.*${SUBDEVICE}.img.gz" || exit 1
+  image_locations | grep -m 1 "/Rediviva-${DEVICE}.aarch64-.*${SUBDEVICE}.img.gz" || exit 1
 }
 
 
@@ -91,10 +85,6 @@ case "${NIGHTLY}-${SRC}" in
   *-"https://"*)
     STREAMER="curl -sL"
     IMGGZ="${SRC}"
-    ;;
-  1-*)
-    STREAMER="curl -sL"
-    IMGGZ=$(find_img ${SRC})
     ;;
   0-*)
     STREAMER=cat

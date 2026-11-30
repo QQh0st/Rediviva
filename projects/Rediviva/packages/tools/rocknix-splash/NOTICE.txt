@@ -1,0 +1,29 @@
+Boot wordmark and console font
+
+wordmark.inc holds filled outlines of the word REDIVIVA. make_boot_assets.py
+generates them from Roboto-Bold.ttf and fits them to the splash program's
+1284 by 500 box. REDI is orchid #E8A0CC. VIVA is champagne #D8BC7E. The
+framebuffer clears to charcoal #2B2A28.
+
+consolefonts/rediviva-roboto.psfu is a PSF2 bitmap of Roboto Regular for
+the 640-wide console. consolefonts/Roboto-OFL.txt is the SIL Open Font
+License 1.1 that already travels with that bitmap. The launcher copies of
+the same faces and license are:
+
+  projects/Rediviva/packages/ui/onion-launcher/sources/fonts/Roboto-Bold.ttf
+  projects/Rediviva/packages/ui/onion-launcher/sources/fonts/Roboto-Regular.ttf
+  projects/Rediviva/packages/ui/onion-launcher/sources/fonts/Roboto-OFL.txt
+
+The letterforms are the Roboto font. The Open Font License keeps the font,
+including outlines and bitmaps taken from it, under that license. This
+wordmark is not a separate picture under CC BY 4.0. The splash program
+itself is the upstream rocknix-splash code under GPL-2.0, with the
+Rediviva wordmark patch in patches/0001-rediviva-wordmark.patch.
+
+On a normal boot this wordmark is the fallback. The picture that plays
+is the bloom animator in the rediviva-splash package. That program execs
+this one when its asset is missing or corrupt.
+
+The Art Deco poster and the system and home-screen pictures are different
+works. Their notices are under the onion-launcher branding directory and
+the Default theme. The index is LICENSE.md at the root of the repository.

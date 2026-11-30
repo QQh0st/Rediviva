@@ -1,5 +1,5 @@
 #!/bin/bash
-# The bootable H700 set. Sourced by config/options for a ROCKNIX H700 build.
+# The bootable H700 set. Sourced by config/options for a Rediviva H700 build.
 # A direct run checks the tree and exits.
 
 h700_dtb_allowed() {
@@ -40,9 +40,9 @@ h700_panel_allowed() {
 
 check_h700_support() {
   local root="${ROOT:-${PWD}}"
-  local xml="${root}/projects/ROCKNIX/config.xml"
-  local linux_mk="${root}/projects/ROCKNIX/packages/linux/package.mk"
-  local panel_dir="${root}/projects/ROCKNIX/packages/linux-firmware/kernel-firmware/extra-firmware/panels"
+  local xml="${root}/projects/Rediviva/config.xml"
+  local linux_mk="${root}/projects/Rediviva/packages/linux/package.mk"
+  local panel_dir="${root}/projects/Rediviva/packages/linux-firmware/kernel-firmware/extra-firmware/panels"
   local name files got want section
 
   [ -f "${xml}" ] || { echo "Missing ${xml}" >&2; return 1; }
@@ -88,7 +88,7 @@ check_h700_support() {
     return 1
   fi
 
-  overlay="${root}/projects/ROCKNIX/packages/kernel-drivers/device-tree-overlays/sources/H700/sun50i-h700-anbernic-rg35xx-2024-ddr3.dts"
+  overlay="${root}/projects/Rediviva/packages/kernel-drivers/device-tree-overlays/sources/H700/sun50i-h700-anbernic-rg35xx-2024-ddr3.dts"
   if [ ! -f "${overlay}" ]; then
     echo "Missing DDR3 overlay source ${overlay}" >&2
     return 1

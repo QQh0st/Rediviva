@@ -39,12 +39,12 @@ try() {
   fi
 }
 
-try ok PROJECT=ROCKNIX DEVICE=H700 ARCH=aarch64
+try ok PROJECT=Rediviva DEVICE=H700 ARCH=aarch64
 try ok PROJECT= DEVICE= ARCH=aarch64
-try fail PROJECT=ROCKNIX DEVICE=RK3326 ARCH=aarch64
-try fail PROJECT=ROCKNIX DEVICE=SM8550 ARCH=aarch64
+try fail PROJECT=Rediviva DEVICE=RK3326 ARCH=aarch64
+try fail PROJECT=Rediviva DEVICE=SM8550 ARCH=aarch64
 try fail PROJECT=Rockchip DEVICE=RK3588 ARCH=aarch64
 try fail PROJECT=Qualcomm DEVICE=Dragonboard ARCH=arm
-try fail DISTRO=LibreELEC PROJECT=ROCKNIX DEVICE=H700 ARCH=aarch64
+try fail DISTRO=LibreELEC PROJECT=Rediviva DEVICE=H700 ARCH=aarch64
 
 echo "h700 support checks passed"

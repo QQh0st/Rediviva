@@ -7,11 +7,11 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-MKIMAGE="${ROOT}/projects/ROCKNIX/bootloader/mkimage"
-UPDATE="${ROOT}/projects/ROCKNIX/devices/H700/bootloader/update.sh"
-OPTIONS="${ROOT}/distributions/ROCKNIX/options"
-INIT="${ROOT}/projects/ROCKNIX/packages/sysutils/busybox/scripts/init"
-XML="${ROOT}/projects/ROCKNIX/config.xml"
+MKIMAGE="${ROOT}/projects/Rediviva/bootloader/mkimage"
+UPDATE="${ROOT}/projects/Rediviva/devices/H700/bootloader/update.sh"
+OPTIONS="${ROOT}/distributions/Rediviva/options"
+INIT="${ROOT}/projects/Rediviva/packages/sysutils/busybox/scripts/init"
+XML="${ROOT}/projects/Rediviva/config.xml"
 
 bash -n "${MKIMAGE}"
 bash -n "${UPDATE}"
@@ -28,7 +28,7 @@ CLUSTER=4096
 
 system_size="$(sed -n 's/^[[:space:]]*SYSTEM_SIZE=//p' "${OPTIONS}" | head -1)"
 flash_free_min="$(sed -n 's/^FLASH_FREE_MIN="\([0-9][0-9]*\)".*/\1/p' "${INIT}" | head -1)"
-[ -n "${system_size}" ] || fail "SYSTEM_SIZE is missing from distributions/ROCKNIX/options"
+[ -n "${system_size}" ] || fail "SYSTEM_SIZE is missing from distributions/Rediviva/options"
 [ -n "${flash_free_min}" ] || fail "FLASH_FREE_MIN is missing from the H700 init script"
 
 payload=$((SPL_BYTES * 2))

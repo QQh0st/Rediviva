@@ -1,0 +1,17 @@
+[Unit]
+Description=Rediviva Memory Manager
+After=local-fs.target
+DefaultDependencies=no
+Conflicts=shutdown.target
+Before=shutdown.target
+
+[Service]
+Environment=HOME=/storage
+Type=oneshot
+ExecStart=/usr/bin/rediviva-memory-manager --setup
+ExecReload=/usr/bin/rediviva-memory-manager --reload
+ExecStop=/usr/bin/rediviva-memory-manager --stop
+RemainAfterExit=yes
+
+[Install]
+WantedBy=basic.target

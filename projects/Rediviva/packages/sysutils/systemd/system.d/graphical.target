@@ -1,0 +1,11 @@
+[Unit]
+Description=Graphical Interface
+Documentation=man:systemd.special(7)
+# Stock graphical.target Requires=multi-user.target, so the picture waits
+# for connman, resolved, timesyncd, and every other multi-user service.
+# rediviva.target still pulls multi-user in; it just no longer gates the display.
+Requires=basic.target
+Wants=display-manager.service
+Conflicts=rescue.service rescue.target
+After=basic.target rescue.service rescue.target display-manager.service
+AllowIsolate=yes

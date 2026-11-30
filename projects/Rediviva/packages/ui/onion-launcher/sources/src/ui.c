@@ -1,0 +1,7079 @@
+#include "ui.h"
+
+#include "catalog.h"
+#include "clock.h"
+#include "lists.h"
+#include "ratings.h"
+
+/* rating_tex[] is indexed by PlayRating and has five slots. */
+_Static_assert(RATING_EXPERIMENTAL == 4, "rating badge texture table");
+#include "services.h"
+#include "theme.h"
+#include "util.h"
+
+#include <SDL.h>
+#include <SDL_image.h>
+#include <SDL_ttf.h>
+
+#include <ctype.h>
+#include <dirent.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <math.h>
+#include <signal.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+
+#if defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wcast-qual"
+#pragma GCC diagnostic ignored "-Wunused-function"
+#pragma GCC diagnostic ignored "-Wunused-parameter"
+#pragma GCC diagnostic ignored "-Wunused-variable"
+#endif
+#define MINIMP3_IMPLEMENTATION
+#include "minimp3.h"
+#if defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
+
+#define SCREEN_W 640
+#define SCREEN_H 480
+#define TOP_H 46
+#define BOTTOM_H 34
+#define LIST_ROW 52
+/* MainUI's text lists: title band, then 56px rows, then the 60px tips bar. */
+#define ONION_LIST_TOP 60
+#define ONION_LIST_ROW 56
+#define ONION_LIST_LIMIT 420
+/* One box for every console: 0.4 of the 640-wide screen, and the list band. */
+_Static_assert(SCREEN_W == 640, "list art is sized for the 640-wide screen");
+_Static_assert((SCREEN_W * 2) / 5 == 256, "list art max width is 0.4 of the screen");
+_Static_assert(ONION_LIST_LIMIT - ONION_LIST_TOP == 360, "list art max height is the list band");
+#define GRID_COLS 4
+#define GRID_ROWS 3
+/* The time zone picker is one row per zone. zone.tab is a bit over 400. */
+#define UI_MAX_ITEMS 640
+
+/* Onion's sleep row steps through these. 0 is Off. Left and right clamp. */
+static const int SLEEP_CHOICES[] = {0, 1, 2, 5, 10, 15, 30};
+static const int SLEEP_CHOICE_COUNT = 7;
+
+typedef enum View {
+    VIEW_HOME = 0,
+    VIEW_GAMES,
+    VIEW_RECENTS,
+    VIEW_FAVORITES,
+    VIEW_THEMES,
+    VIEW_SETTINGS,
+    VIEW_SYSTEMS,
+    VIEW_WIFI,
+    VIEW_BLUETOOTH,
+    VIEW_SERVICES,
+    VIEW_KEYPAD,
+    VIEW_NETINFO,
+    VIEW_CLOCK,
+    VIEW_TZ
+} View;
+
+typedef enum ItemKind {
+    KIND_RECENTS = 0,
+    KIND_FAVORITES,
+    KIND_GAMES,
+    KIND_SYSTEM,
+    KIND_THEMES,
+    KIND_SETTINGS,
+    KIND_POWER,
+    KIND_GAME,
+    KIND_INFO,
+    KIND_WIFI,
+    KIND_BLUETOOTH,
+    KIND_SERVICES,
+    KIND_SERVICE,
+    KIND_NET,
+    KIND_BRIGHTNESS,
+    KIND_MENUSOUND,
+    KIND_SLEEP,
+    KIND_CLOCK,
+    KIND_CLOCK_TOGGLE,
+    KIND_CLOCK_VALUE,
+    KIND_TZ
+} ItemKind;
+
+typedef struct Item {
+    ItemKind kind;
+    int system_index;
+    int game_index;
+    int theme_index;
+    char label[192];
+    char icon_stem[64];
+    char image[384];
+    char badge[80];
+    int disabled;
+} Item;
+
+typedef struct TexCache {
+    char key[512];
+    SDL_Texture *tex;
+} TexCache;
+
+typedef struct App {
+    Catalog catalog;
+    Theme theme;
+    GameList recents;
+    GameList favorites;
+    ThemeInfo themes[THEME_MAX_DISCOVERED];
+    int theme_count;
+    View view;
+    View back_view;
+    int home_index;
+    Item items[UI_MAX_ITEMS];
+    int item_count;
+    int selected;
+    int scroll;
+    char title[160];
+    char state_dir[512];
+    char share_dir[512];
+    char systems_path[512];
+    char rom_prefix[512];
+    const System *open_system;
+    char open_dir[384];
+    SDL_Window *window;
+    SDL_Renderer *renderer;
+    TTF_Font *font;
+    TTF_Font *font_small;
+    TTF_Font *font_grid;
+    TTF_Font *font_grid3;
+    TTF_Font *font_grid3_small;
+    TTF_Font *font_title;
+    TTF_Font *font_battery;
+    char secret[80];
+    char pending_id[128];
+    int keypad_x;
+    int keypad_y;
+    TexCache cache[96];
+    SDL_AudioDeviceID audio_dev;
+    int audio_ready;
+    Sint16 *bgm_pcm;
+    int bgm_frames;
+    int bgm_pos;
+    int brightness_step;
+    int menu_volume;
+    int sleep_minutes;
+    int dump_mode;
+    RatingTable ratings;
+    /* Indexed by PlayRating. Slot 0 is unused. */
+    SDL_Texture *rating_tex[5];
+    int rating_loaded;
+    int wifi_link_up;
+    Uint32 wifi_link_ms;
+    int auto_time;
+    int clock_24;
+    int clock_edit;
+    int clock_field;
+    struct tm clock_draft;
+    char timezone[80];
+    char sync_text[48];
+    Uint32 sync_ms;
+} App;
+
+static void mkdir_p(const char *path)
+{
+    char tmp[512];
+    size_t len;
+    size_t i;
+    str_copy(tmp, sizeof(tmp), path);
+    len = strlen(tmp);
+    if (len == 0)
+        return;
+    if (tmp[len - 1] == '/')
+        tmp[len - 1] = '\0';
+    for (i = 1; tmp[i]; i++) {
+        if (tmp[i] == '/') {
+            tmp[i] = '\0';
+            mkdir(tmp, 0755);
+            tmp[i] = '/';
+        }
+    }
+    mkdir(tmp, 0755);
+}
+
+static int env_copy(char *dst, size_t dst_len, const char *name, const char *fallback)
+{
+    const char *value = getenv(name);
+    if (value && value[0]) {
+        str_copy(dst, dst_len, value);
+        return 1;
+    }
+    str_copy(dst, dst_len, fallback ? fallback : "");
+    return 0;
+}
+
+static SDL_Color color_of(ThemeColor color, unsigned char fallback_r, unsigned char fallback_g, unsigned char fallback_b)
+{
+    SDL_Color out;
+    out.a = 255;
+    if (color.set) {
+        out.r = color.r;
+        out.g = color.g;
+        out.b = color.b;
+    } else {
+        out.r = fallback_r;
+        out.g = fallback_g;
+        out.b = fallback_b;
+    }
+    return out;
+}
+
+static double srgb_channel(unsigned char channel)
+{
+    double value = channel / 255.0;
+    if (value <= 0.04045)
+        return value / 12.92;
+    return pow((value + 0.055) / 1.055, 2.4);
+}
+
+static double relative_luminance(SDL_Color color)
+{
+    return 0.2126 * srgb_channel(color.r) + 0.7152 * srgb_channel(color.g) + 0.0722 * srgb_channel(color.b);
+}
+
+static double contrast_ratio(SDL_Color a, SDL_Color b)
+{
+    double left = relative_luminance(a);
+    double right = relative_luminance(b);
+    double hi = left > right ? left : right;
+    double lo = left > right ? right : left;
+    return (hi + 0.05) / (lo + 0.05);
+}
+
+static SDL_Color sdl_rgb(unsigned char r, unsigned char g, unsigned char b)
+{
+    SDL_Color color;
+    color.r = r;
+    color.g = g;
+    color.b = b;
+    color.a = 255;
+    return color;
+}
+
+/* Ink for text sitting on a solid fill. Prefer the theme color when it
+   clears 4.5:1, then the alternate, then charcoal or ivory. */
+static SDL_Color ink_on_fill(SDL_Color fill, SDL_Color preferred, SDL_Color alternate)
+{
+    SDL_Color charcoal = sdl_rgb(0x2B, 0x2A, 0x28);
+    SDL_Color ivory = sdl_rgb(0xF4, 0xEB, 0xDD);
+    if (contrast_ratio(preferred, fill) >= 4.5)
+        return preferred;
+    if (contrast_ratio(alternate, fill) >= 4.5)
+        return alternate;
+    return contrast_ratio(charcoal, fill) >= contrast_ratio(ivory, fill) ? charcoal : ivory;
+}
+
+static SDL_Color selected_ink(const App *app)
+{
+    SDL_Color fill = color_of(app->theme.highlight, 0xE8, 0xA0, 0xCC);
+    SDL_Color preferred = color_of(app->theme.grid_selected, 0x2B, 0x2A, 0x28);
+    SDL_Color alternate = color_of(app->theme.list_color, 0xF4, 0xEB, 0xDD);
+    return ink_on_fill(fill, preferred, alternate);
+}
+
+/* on_fill: the label sits on the highlight. Otherwise it sits on the page,
+   and a gridSelected color that fails there (charcoal on charcoal) is skipped. */
+static SDL_Color label_ink(const App *app, int selected, int on_fill)
+{
+    SDL_Color idle = color_of(app->theme.grid_color, 0xF4, 0xEB, 0xDD);
+    SDL_Color page;
+    SDL_Color marked;
+    if (!selected)
+        return idle;
+    if (on_fill)
+        return selected_ink(app);
+    page = color_of(app->theme.background, 0x2B, 0x2A, 0x28);
+    marked = color_of(app->theme.grid_selected, 0x2B, 0x2A, 0x28);
+    if (contrast_ratio(marked, page) >= 4.5)
+        return marked;
+    return idle;
+}
+
+/* gridSelected is the ink used on a highlight fill. On the Default page that
+   color is charcoal on charcoal, so it cannot mark a system label. The system
+   grid uses the highlight itself, and falls back to a contrasting ink when a
+   custom highlight would disappear into the page. */
+static SDL_Color focus_mark(const App *app)
+{
+    SDL_Color page = color_of(app->theme.background, 0x2B, 0x2A, 0x28);
+    SDL_Color mark = color_of(app->theme.highlight, 0xE8, 0xA0, 0xCC);
+    SDL_Color idle = color_of(app->theme.grid_color, 0xF4, 0xEB, 0xDD);
+    if (contrast_ratio(mark, page) >= 3.0)
+        return mark;
+    return ink_on_fill(page, mark, idle);
+}
+
+/* Home and the console grid share this. The focused caption is the theme
+   highlight. focus_mark() falls back when that highlight would vanish into
+   the page. An idle caption stays the grid color. */
+static SDL_Color caption_ink(const App *app, int selected)
+{
+    if (selected)
+        return focus_mark(app);
+    return label_ink(app, 0, 0);
+}
+
+static SDL_Color icon_ink(const App *app)
+{
+    SDL_Color background = color_of(app->theme.background, 0x2B, 0x2A, 0x28);
+    SDL_Color lavender = sdl_rgb(236, 232, 255);
+    if (app->theme.icon.set) {
+        SDL_Color ink = color_of(app->theme.icon, 0xD8, 0xBC, 0x7E);
+        if (contrast_ratio(ink, background) >= 3.0)
+            return ink;
+    }
+    return lavender;
+}
+
+static SDL_Color semantic_on(SDL_Color surface, SDL_Color on_dark, SDL_Color on_light)
+{
+    if (contrast_ratio(on_dark, surface) >= 4.5)
+        return on_dark;
+    if (contrast_ratio(on_light, surface) >= 4.5)
+        return on_light;
+    return ink_on_fill(surface, on_dark, on_light);
+}
+
+static SDL_Color row_surface(const App *app, int on_fill)
+{
+    if (on_fill)
+        return color_of(app->theme.highlight, 0xE8, 0xA0, 0xCC);
+    return color_of(app->theme.background, 0x2B, 0x2A, 0x28);
+}
+
+/* Solid selection: the fill is the pink (or theme highlight) shape, and a
+   darker bar plus an edge mark the focus without relying on hue alone. */
+static void draw_focus_fill(SDL_Renderer *renderer, SDL_Rect rect, SDL_Color fill, SDL_Color marker)
+{
+    SDL_Rect bar;
+    SDL_Rect edge;
+    int mark = rect.w >= 36 ? 4 : 3;
+    SDL_SetRenderDrawColor(renderer, fill.r, fill.g, fill.b, 255);
+    SDL_RenderFillRect(renderer, &rect);
+    if (contrast_ratio(marker, fill) < 3.0)
+        return;
+    SDL_SetRenderDrawColor(renderer, marker.r, marker.g, marker.b, 255);
+    bar = rect;
+    bar.w = mark;
+    if (bar.w > rect.w)
+        bar.w = rect.w;
+    SDL_RenderFillRect(renderer, &bar);
+    if (rect.h < 16 || rect.w <= mark + 8)
+        return;
+    edge.x = rect.x + mark;
+    edge.y = rect.y;
+    edge.w = rect.w - mark;
+    edge.h = 2;
+    SDL_RenderFillRect(renderer, &edge);
+    edge.y = rect.y + rect.h - 2;
+    SDL_RenderFillRect(renderer, &edge);
+    edge.x = rect.x + rect.w - 2;
+    edge.y = rect.y;
+    edge.w = 2;
+    edge.h = rect.h;
+    SDL_RenderFillRect(renderer, &edge);
+}
+
+/* Four corner brackets. They sit on the page around the picture, so the
+   focus is a shape even when the picture itself does not change. */
+static void draw_focus_brackets(SDL_Renderer *renderer, SDL_Rect art, SDL_Color stroke)
+{
+    const int thick = 3;
+    const int arm = 16;
+    int corner;
+    SDL_SetRenderDrawColor(renderer, stroke.r, stroke.g, stroke.b, 255);
+    for (corner = 0; corner < 4; corner++) {
+        int left = corner == 0 || corner == 2;
+        int top = corner < 2;
+        int x0 = left ? art.x - thick : art.x + art.w;
+        int y0 = top ? art.y - thick : art.y + art.h - thick;
+        SDL_Rect seg;
+        seg.w = arm;
+        seg.h = thick;
+        seg.x = left ? x0 : x0 - arm + thick;
+        seg.y = y0;
+        SDL_RenderFillRect(renderer, &seg);
+        seg.w = thick;
+        seg.h = arm;
+        seg.x = left ? x0 : x0;
+        seg.y = top ? y0 : y0 - arm + thick;
+        SDL_RenderFillRect(renderer, &seg);
+    }
+}
+
+static int clamp_size(int size, int fallback, int cap)
+{
+    if (size < 10)
+        size = fallback;
+    if (size > cap)
+        size = cap;
+    return size;
+}
+
+
+static TTF_Font *open_font_simple(const char *path, int size, int bold, int outline)
+{
+    TTF_Font *font;
+    if (!path || !path[0] || !file_exists(path))
+        return NULL;
+    font = TTF_OpenFont(path, size);
+    if (!font)
+        font = TTF_OpenFontIndex(path, size, 0);
+    if (!font)
+        return NULL;
+    if (bold)
+        TTF_SetFontStyle(font, TTF_STYLE_BOLD);
+    if (outline > 0)
+        TTF_SetFontOutline(font, outline);
+    return font;
+}
+
+static TTF_Font *open_role_font(const ThemeFontRole *role, int size_override)
+{
+    int size = size_override > 0 ? size_override : role->size;
+    return open_font_simple(role->file, size, role->bold, role->outline);
+}
+
+static void close_font(TTF_Font **font)
+{
+    if (font && *font) {
+        TTF_CloseFont(*font);
+        *font = NULL;
+    }
+}
+
+static void open_fonts(App *app)
+{
+    int list_size = clamp_size(app->theme.list.size, 18, 36);
+    int small_size = clamp_size(app->theme.hint.size, 12, 28);
+
+    close_font(&app->font);
+    close_font(&app->font_small);
+    close_font(&app->font_grid);
+    close_font(&app->font_grid3);
+    close_font(&app->font_grid3_small);
+    close_font(&app->font_title);
+    close_font(&app->font_battery);
+
+    app->font = open_role_font(&app->theme.list, list_size);
+    if (!app->font)
+        app->font = open_role_font(&app->theme.title, list_size);
+    if (app->font) {
+        const char *family = TTF_FontFaceFamilyName(app->font);
+        fprintf(stderr, "onion-launcher: list font %s (%s) bold=%d outline=%d\n",
+                family ? family : "unknown",
+                app->theme.list.file[0] ? app->theme.list.file : "?",
+                app->theme.list.bold, app->theme.list.outline);
+    }
+
+    app->font_small = open_role_font(&app->theme.hint, small_size);
+    if (!app->font_small)
+        app->font_small = open_role_font(&app->theme.list, small_size);
+
+    app->font_grid = open_role_font(&app->theme.grid, clamp_size(app->theme.grid1x4, 14, 32));
+    if (!app->font_grid)
+        app->font_grid = open_role_font(&app->theme.list, clamp_size(app->theme.grid1x4, 14, 32));
+
+    {
+        int grid_size = clamp_size(app->theme.grid3x4, 12, 32);
+        app->font_grid3 = open_role_font(&app->theme.grid, grid_size);
+        if (!app->font_grid3)
+            app->font_grid3 = open_role_font(&app->theme.title, grid_size);
+        if (app->font_grid3 && grid_size > 18)
+            app->font_grid3_small = open_font_simple(app->theme.grid.file[0] ? app->theme.grid.file : app->theme.title.file,
+                                                    18, app->theme.grid.bold, app->theme.grid.outline);
+    }
+
+    app->font_title = open_role_font(&app->theme.title, clamp_size(app->theme.title.size, 14, 40));
+    if (!app->font_title)
+        app->font_title = open_role_font(&app->theme.list, clamp_size(app->theme.title.size, 14, 40));
+
+    app->font_battery = open_role_font(&app->theme.battery, clamp_size(app->theme.battery.size, 12, 28));
+    if (!app->font_battery)
+        app->font_battery = open_role_font(&app->theme.title, clamp_size(app->theme.battery.size, 12, 28));
+}
+
+static void clear_cache(App *app)
+{
+    int i;
+    for (i = 0; i < 96; i++) {
+        if (app->cache[i].tex)
+            SDL_DestroyTexture(app->cache[i].tex);
+        app->cache[i].tex = NULL;
+        app->cache[i].key[0] = '\0';
+    }
+    for (i = 0; i < 5; i++) {
+        if (app->rating_tex[i])
+            SDL_DestroyTexture(app->rating_tex[i]);
+        app->rating_tex[i] = NULL;
+    }
+    app->rating_loaded = 0;
+}
+
+static SDL_Texture *cached_texture(App *app, const char *path)
+{
+    int i;
+    int slot = -1;
+    if (!path || !path[0] || !file_exists(path))
+        return NULL;
+    for (i = 0; i < 96; i++) {
+        if (app->cache[i].key[0] && strcmp(app->cache[i].key, path) == 0)
+            return app->cache[i].tex;
+        if (slot < 0 && !app->cache[i].key[0])
+            slot = i;
+    }
+    if (slot < 0) {
+        slot = 0;
+        if (app->cache[slot].tex)
+            SDL_DestroyTexture(app->cache[slot].tex);
+        app->cache[slot].tex = NULL;
+        app->cache[slot].key[0] = '\0';
+    }
+    app->cache[slot].tex = IMG_LoadTexture(app->renderer, path);
+    if (!app->cache[slot].tex)
+        return NULL;
+    str_copy(app->cache[slot].key, sizeof(app->cache[slot].key), path);
+    return app->cache[slot].tex;
+}
+
+static int system_has_content(const System *system)
+{
+    DIR *dir;
+    struct dirent *entry;
+    if (!system || !dir_exists(system->path))
+        return 0;
+    dir = opendir(system->path);
+    if (!dir)
+        return 0;
+    while ((entry = readdir(dir)) != NULL) {
+        char full[512];
+        struct stat st;
+        if (entry->d_name[0] == '.')
+            continue;
+        snprintf(full, sizeof(full), "%s/%s", system->path, entry->d_name);
+        if (stat(full, &st) != 0)
+            continue;
+        if (S_ISDIR(st.st_mode)) {
+            if (strcasecmp(entry->d_name, "images") && strcasecmp(entry->d_name, "Imgs") &&
+                strcasecmp(entry->d_name, "media")) {
+                closedir(dir);
+                return 1;
+            }
+        } else if (catalog_extension_matches(system->extensions, entry->d_name)) {
+            closedir(dir);
+            return 1;
+        }
+    }
+    closedir(dir);
+    return 0;
+}
+
+/* Info rows and disabled rows (Date and Time while automatic time is on)
+   are not selectable. Search forward, then back. */
+static int row_unselectable(const Item *item)
+{
+    return !item || item->kind == KIND_INFO || item->disabled;
+}
+
+static int skip_info(const App *app, int from, int step)
+{
+    int i;
+    if (step == 0)
+        step = 1;
+    for (i = from; i >= 0 && i < app->item_count; i += step)
+        if (!row_unselectable(&app->items[i]))
+            return i;
+    for (i = from - step; i >= 0 && i < app->item_count; i -= step)
+        if (!row_unselectable(&app->items[i]))
+            return i;
+    return from;
+}
+
+/* A row only draws as focused when it is selected and can be chosen. */
+static int row_focused(const App *app, int index)
+{
+    return index == app->selected && index >= 0 && index < app->item_count &&
+           !row_unselectable(&app->items[index]);
+}
+
+static void reset_selection(App *app)
+{
+    app->selected = skip_info(app, 0, 1);
+    app->scroll = 0;
+}
+
+static int layout_grid(const App *app)
+{
+    /* The console list is a grid. Every other list is text. */
+    return app->view == VIEW_SYSTEMS;
+}
+
+static int theme_has_system_icons(const App *app);
+static int theme_has_onion_list(const App *app);
+static int use_onion_text_list(const App *app);
+static void draw_keypad(App *app);
+static void drain_input(void);
+static void trim_text(char *text);
+static void rediviva_set(const char *key, const char *value);
+static int rediviva_get(const char *key, char *dst, size_t dst_len);
+static void refresh_adjust_badges(App *app);
+static void refresh_sync_text(App *app);
+static void refresh_clock_rows(App *app);
+static int wifi_row_forgettable(const App *app);
+static const char *list_hints(const App *app);
+static void draw_page_counter(App *app, const char *page_text, int y, SDL_Color color);
+static void ellipsize_text(TTF_Font *font, const char *text, int max_w, char *dst, size_t dst_len);
+static void open_clock(App *app);
+static void open_timezones(App *app);
+static void list_page(App *app, int direction);
+static void page_action(App *app, int direction);
+static void move_selection(App *app, int delta);
+static void select_label(App *app, const char *label);
+static int find_file_ci(const char *dir, const char *name, char *dst, size_t dst_len);
+static void close_menu_audio(App *app);
+static void open_menu_audio(App *app);
+static void load_theme_bgm(App *app);
+static void apply_brightness(App *app);
+static void open_services(App *app);
+
+static int page_size(const App *app)
+{
+    if (app->view == VIEW_HOME)
+        return 4;
+    /* Two tiles, one row. Up and down move a page and stay in the column. */
+    if (app->view == VIEW_RECENTS)
+        return 2;
+    if (app->view == VIEW_SYSTEMS && theme_has_system_icons(app))
+        return 8;
+    if (use_onion_text_list(app))
+        return (ONION_LIST_LIMIT - ONION_LIST_TOP) / ONION_LIST_ROW;
+    if (layout_grid(app))
+        return GRID_COLS * GRID_ROWS;
+    return (SCREEN_H - TOP_H - BOTTOM_H) / LIST_ROW;
+}
+
+static int step_row(const App *app, int sign)
+{
+    if (app->view == VIEW_HOME)
+        return sign;
+    if (app->view == VIEW_RECENTS)
+        return sign * page_size(app);
+    if (layout_grid(app))
+        return sign * GRID_COLS;
+    return sign;
+}
+
+static int step_col(const App *app, int sign)
+{
+    if (app->view == VIEW_HOME || app->view == VIEW_RECENTS || layout_grid(app))
+        return sign;
+    return sign * page_size(app);
+}
+
+static void ensure_visible(App *app)
+{
+    int page = page_size(app);
+    if (page < 1)
+        page = 1;
+    /* Recents turns a whole page of two, the same way the console list turns eight. */
+    if (app->view == VIEW_RECENTS) {
+        if (app->selected < 0)
+            app->selected = 0;
+        if (app->item_count > 0 && app->selected >= app->item_count)
+            app->selected = app->item_count - 1;
+        recents_page(app->item_count, app->selected, &app->scroll, NULL, NULL);
+        return;
+    }
+    /* Onion's console list turns a full page of eight, rather than sliding one row. */
+    if (app->view == VIEW_SYSTEMS && theme_has_system_icons(app)) {
+        if (app->selected < 0)
+            app->selected = 0;
+        app->scroll = (app->selected / page) * page;
+        return;
+    }
+    if (app->selected < app->scroll)
+        app->scroll = app->selected;
+    if (app->selected >= app->scroll + page)
+        app->scroll = app->selected - page + 1;
+    if (layout_grid(app))
+        app->scroll = grid_page_scroll(app->selected, app->scroll, page, GRID_COLS);
+}
+
+static void add_item(App *app, ItemKind kind, const char *label, int system_index, const char *icon)
+{
+    Item *item;
+    if (app->item_count >= (int)(sizeof(app->items) / sizeof(app->items[0])))
+        return;
+    item = &app->items[app->item_count++];
+    memset(item, 0, sizeof(*item));
+    item->kind = kind;
+    item->system_index = system_index;
+    item->game_index = -1;
+    item->theme_index = -1;
+    str_copy(item->label, sizeof(item->label), label);
+    if (icon)
+        str_copy(item->icon_stem, sizeof(item->icon_stem), icon);
+}
+
+static int is_tools_system(const System *system)
+{
+    const char *base;
+    if (!system)
+        return 0;
+    if (strcasecmp(system->name, "tools") == 0 || strcasecmp(system->fullname, "tools") == 0)
+        return 1;
+    base = strrchr(system->path, '/');
+    base = base ? base + 1 : system->path;
+    return strcasecmp(base, "tools") == 0;
+}
+
+static void rebuild_home(App *app)
+{
+    int keep = app->home_index;
+    app->view = VIEW_HOME;
+    app->back_view = VIEW_HOME;
+    app->item_count = 0;
+    app->open_system = NULL;
+    app->open_dir[0] = '\0';
+    app->title[0] = '\0';
+    add_item(app, KIND_RECENTS, "Recents", -1, "recent");
+    add_item(app, KIND_FAVORITES, "Favorites", -1, "favorite");
+    add_item(app, KIND_GAMES, "Games", -1, "games");
+    add_item(app, KIND_SETTINGS, "Settings", -1, "settings");
+    if (keep < 0 || keep >= app->item_count)
+        keep = 0;
+    app->selected = keep;
+    app->home_index = keep;
+    app->scroll = 0;
+}
+
+/* The theme key wins over the icon stem. tg-cd and pce-cd share pcecd.png,
+   and the label has to stay TG-CD on one and PC Engine CD on the other. */
+static void system_names(const System *system, char *stem, size_t stem_len, char *label, size_t label_len)
+{
+    const char *key;
+    if (stem && stem_len)
+        stem[0] = '\0';
+    if (label && label_len)
+        label[0] = '\0';
+    if (!system)
+        return;
+    key = system->theme[0] ? system->theme : system->name;
+    catalog_onion_icon(key, stem, stem_len);
+    catalog_onion_label(key, "", label, label_len);
+    if (!label[0])
+        catalog_onion_label(stem, system->fullname[0] ? system->fullname : system->name, label, label_len);
+}
+
+static void system_menu_title(const System *system, char *dst, size_t dst_len)
+{
+    char stem[64];
+    if (!dst || dst_len == 0)
+        return;
+    system_names(system, stem, sizeof(stem), dst, dst_len);
+}
+
+static void open_systems(App *app)
+{
+    int i;
+    int populated = 0;
+    int shown = 0;
+    app->view = VIEW_SYSTEMS;
+    app->back_view = VIEW_HOME;
+    app->item_count = 0;
+    app->open_system = NULL;
+    app->open_dir[0] = '\0';
+    str_copy(app->title, sizeof(app->title), "Games");
+    for (i = 0; i < app->catalog.system_count; i++) {
+        if (is_tools_system(&app->catalog.systems[i]))
+            continue;
+        if (system_has_content(&app->catalog.systems[i]))
+            populated++;
+    }
+    for (i = 0; i < app->catalog.system_count; i++) {
+        const System *system = &app->catalog.systems[i];
+        char stem[64];
+        char label[64];
+        if (is_tools_system(system))
+            continue;
+        if (populated && !system_has_content(system))
+            continue;
+        system_names(system, stem, sizeof(stem), label, sizeof(label));
+        add_item(app, KIND_SYSTEM, label, i, stem);
+        shown++;
+    }
+    if (!shown)
+        add_item(app, KIND_INFO,
+                 app->catalog.system_count == 0 ? "No es_systems.cfg Systems Found." : "No Systems With Games Yet.",
+                 -1, NULL);
+    reset_selection(app);
+}
+
+static void append_scanned_games(App *app, int mark_files)
+{
+    int i;
+    for (i = 0; i < app->catalog.game_count; i++) {
+        Item *item;
+        const Game *game = &app->catalog.games[i];
+        if (app->item_count >= UI_MAX_ITEMS)
+            break;
+        item = &app->items[app->item_count++];
+        memset(item, 0, sizeof(*item));
+        item->kind = KIND_GAME;
+        item->game_index = i;
+        item->system_index = -1;
+        item->theme_index = -1;
+        if (!game->is_dir && !mark_files)
+            catalog_display_name(game->name, item->label, sizeof(item->label));
+        else
+            str_copy(item->label, sizeof(item->label), game->name);
+        str_copy(item->image, sizeof(item->image), game->image);
+        if (!game->is_dir && (!item->image[0] || !file_exists(item->image)))
+            catalog_find_image(game->path, item->image, sizeof(item->image));
+        if (game->is_dir)
+            str_copy(item->icon_stem, sizeof(item->icon_stem), "folder");
+        else if (mark_files)
+            str_copy(item->icon_stem, sizeof(item->icon_stem), "tool");
+    }
+}
+
+static void fill_from_games(App *app)
+{
+    app->item_count = 0;
+    append_scanned_games(app, app->back_view == VIEW_SETTINGS);
+    if (app->item_count == 0)
+        add_item(app, KIND_INFO, "No Content Found.", -1, NULL);
+    if (app->selected >= app->item_count)
+        app->selected = 0;
+    ensure_visible(app);
+}
+
+static void open_directory(App *app, const System *system, const char *directory, const char *title)
+{
+    app->view = VIEW_GAMES;
+    app->open_system = system;
+    str_copy(app->open_dir, sizeof(app->open_dir), directory);
+    str_copy(app->title, sizeof(app->title), title);
+    catalog_scan(&app->catalog, system, directory);
+    reset_selection(app);
+    fill_from_games(app);
+}
+
+/* /storage/roms/savestates/<system>, or the same path under ONION_ROM_PREFIX. */
+static void recent_state_dir(const App *app, const char *system, char *dst, size_t dst_len)
+{
+    if (!dst || dst_len == 0)
+        return;
+    dst[0] = '\0';
+    if (!app || !system || !system[0])
+        return;
+    if (app->rom_prefix[0])
+        snprintf(dst, dst_len, "%s/savestates/%s", app->rom_prefix, system);
+    else
+        snprintf(dst, dst_len, "/storage/roms/savestates/%s", system);
+}
+
+static void open_saved_list(App *app, View view, const GameList *list, const char *title)
+{
+    int i;
+    app->view = view;
+    app->open_system = NULL;
+    app->open_dir[0] = '\0';
+    app->item_count = 0;
+    str_copy(app->title, sizeof(app->title), title);
+    for (i = 0; i < list->count; i++) {
+        Item *item;
+        if (app->item_count >= (int)(sizeof(app->items) / sizeof(app->items[0])))
+            break;
+        item = &app->items[app->item_count++];
+        memset(item, 0, sizeof(*item));
+        item->kind = KIND_GAME;
+        item->game_index = i;
+        item->system_index = -1;
+        item->theme_index = -1;
+        catalog_display_name(list->entries[i].label, item->label, sizeof(item->label));
+        if (view == VIEW_RECENTS) {
+            char state_dir[512];
+            recent_state_dir(app, list->entries[i].system, state_dir, sizeof(state_dir));
+            catalog_recent_picture(state_dir, list->entries[i].rompath, list->entries[i].imgpath,
+                                   item->image, sizeof(item->image));
+        } else {
+            /* This entry's imgpath. A missing file is resolved from this rom's
+               own directory, not from the console list that was open last. */
+            str_copy(item->image, sizeof(item->image), list->entries[i].imgpath);
+            if (!item->image[0] || !file_exists(item->image))
+                catalog_find_image(list->entries[i].rompath, item->image, sizeof(item->image));
+        }
+    }
+    /* Recents draws its own empty line. A KIND_INFO row would become a tile. */
+    if (app->item_count == 0 && view == VIEW_FAVORITES)
+        add_item(app, KIND_INFO, "No Favorites Yet.", -1, NULL);
+    reset_selection(app);
+}
+
+static void reload_systems(App *app)
+{
+    int count = app->catalog.system_count;
+    System copy[CATALOG_MAX_SYSTEMS];
+    if (count > CATALOG_MAX_SYSTEMS)
+        count = CATALOG_MAX_SYSTEMS;
+    memcpy(copy, app->catalog.systems, (size_t)count * sizeof(System));
+    catalog_free(&app->catalog);
+    catalog_init(&app->catalog);
+    memcpy(app->catalog.systems, copy, (size_t)count * sizeof(System));
+    app->catalog.system_count = count;
+}
+
+static void open_themes(App *app)
+{
+    char share_themes[576];
+    char user_themes[576];
+    const char *roots[10];
+    int i;
+    View from = app->view;
+    app->view = VIEW_THEMES;
+    /* Settings is the normal path. Home can open this menu too. */
+    app->back_view = from == VIEW_HOME ? VIEW_HOME : VIEW_SETTINGS;
+    app->open_system = NULL;
+    app->open_dir[0] = '\0';
+    str_copy(app->title, sizeof(app->title), "Themes");
+    snprintf(share_themes, sizeof(share_themes), "%s/themes", app->share_dir);
+    snprintf(user_themes, sizeof(user_themes), "%s/themes", app->state_dir);
+    roots[0] = share_themes;
+    roots[1] = user_themes;
+    roots[2] = "/storage/roms/Themes";
+    roots[3] = "/storage/roms/themes";
+    roots[4] = "/storage/games-internal/roms/Themes";
+    roots[5] = "/storage/games-internal/roms/themes";
+    roots[6] = "/storage/games-external/roms/Themes";
+    roots[7] = "/storage/games-external/roms/themes";
+    roots[8] = "/storage/Themes";
+    roots[9] = "/storage/themes";
+    app->theme_count = theme_discover(roots, 10, app->themes, THEME_MAX_DISCOVERED);
+    app->item_count = 0;
+    for (i = 0; i < app->theme_count && app->item_count < UI_MAX_ITEMS; i++) {
+        Item *item = &app->items[app->item_count++];
+        memset(item, 0, sizeof(*item));
+        item->kind = KIND_THEMES;
+        item->theme_index = i;
+        item->system_index = -1;
+        item->game_index = -1;
+        str_copy(item->label, sizeof(item->label), app->themes[i].name);
+    }
+    if (app->item_count == 0)
+        add_item(app, KIND_INFO, "Copy theme folders to games-internal/roms/Themes", -1, NULL);
+    reset_selection(app);
+}
+
+static const System *find_tools(const App *app)
+{
+    int i;
+    for (i = 0; i < app->catalog.system_count; i++) {
+        if (is_tools_system(&app->catalog.systems[i]))
+            return &app->catalog.systems[i];
+    }
+    return NULL;
+}
+
+static void select_kind(App *app, ItemKind kind)
+{
+    int i;
+    for (i = 0; i < app->item_count; i++) {
+        if (app->items[i].kind == kind) {
+            app->selected = i;
+            ensure_visible(app);
+            return;
+        }
+    }
+}
+
+static void order_tools(App *app, int first)
+{
+    int i;
+    if (first < 0)
+        first = 0;
+    for (i = first + 1; i < app->item_count; i++) {
+        Item saved = app->items[i];
+        int rank = catalog_tool_order(saved.label);
+        int j = i;
+        while (j > first && catalog_tool_order(app->items[j - 1].label) > rank) {
+            app->items[j] = app->items[j - 1];
+            j--;
+        }
+        app->items[j] = saved;
+    }
+    for (i = first; i < app->item_count; i++) {
+        if (app->items[i].kind == KIND_GAME)
+            catalog_tool_icon(app->items[i].label, app->items[i].icon_stem, sizeof(app->items[i].icon_stem));
+    }
+}
+
+static void open_settings(App *app)
+{
+    const System *tools;
+    int tools_at;
+    app->view = VIEW_SETTINGS;
+    app->back_view = VIEW_HOME;
+    app->item_count = 0;
+    app->open_system = NULL;
+    app->open_dir[0] = '\0';
+    str_copy(app->title, sizeof(app->title), "Settings");
+    add_item(app, KIND_POWER, "Shutdown", -1, "shutdown");
+    add_item(app, KIND_POWER, "Restart", -1, "restart");
+    add_item(app, KIND_BRIGHTNESS, "Brightness", -1, "brightness");
+    add_item(app, KIND_WIFI, "Wi-Fi", -1, "wifi");
+    add_item(app, KIND_MENUSOUND, "Menu Sound", -1, "menusound");
+    add_item(app, KIND_SLEEP, "Sleep Timer", -1, "sleep");
+    add_item(app, KIND_CLOCK, "Clock", -1, "clock");
+    add_item(app, KIND_THEMES, "Themes", -1, "themes");
+    add_item(app, KIND_BLUETOOTH, "Bluetooth", -1, "bluetooth");
+    add_item(app, KIND_SERVICES, "Services", -1, "services");
+    tools_at = app->item_count;
+    tools = find_tools(app);
+    if (tools) {
+        catalog_scan(&app->catalog, tools, tools->path);
+        app->open_system = tools;
+        str_copy(app->open_dir, sizeof(app->open_dir), tools->path);
+        append_scanned_games(app, 1);
+        order_tools(app, tools_at);
+    }
+    refresh_adjust_badges(app);
+    reset_selection(app);
+}
+
+static void request_power(const char *verb)
+{
+    pid_t pid = fork();
+    int status = 0;
+    if (pid < 0)
+        return;
+    if (pid == 0) {
+        pid_t worker = fork();
+        if (worker < 0)
+            _exit(127);
+        if (worker > 0)
+            _exit(0);
+        setsid();
+        if (verb && strcmp(verb, "reboot") == 0) {
+            execl("/usr/sbin/reboot", "reboot", (char *)NULL);
+            execlp("systemctl", "systemctl", "reboot", (char *)NULL);
+        } else {
+            execl("/usr/sbin/poweroff", "poweroff", (char *)NULL);
+            execlp("systemctl", "systemctl", "poweroff", (char *)NULL);
+        }
+        _exit(127);
+    }
+    while (waitpid(pid, &status, 0) < 0)
+        ;
+}
+
+static int load_theme_dir(App *app, const char *dir)
+{
+    if (!dir || !dir[0] || theme_load(&app->theme, dir) != 0)
+        return -1;
+    clear_cache(app);
+    open_fonts(app);
+    load_theme_bgm(app);
+    return 0;
+}
+
+static void apply_theme_index(App *app, int index)
+{
+    char pointer[576];
+    FILE *file;
+    if (index < 0 || index >= app->theme_count)
+        return;
+    if (load_theme_dir(app, app->themes[index].dir) != 0)
+        return;
+    snprintf(pointer, sizeof(pointer), "%s/current-theme", app->state_dir);
+    file = fopen(pointer, "w");
+    if (file) {
+        fprintf(file, "%s\n", app->themes[index].dir);
+        fclose(file);
+    }
+}
+
+static int path_looks_like_retired_theme(const char *path)
+{
+    return path && (strstr(path, "/themes/builtin") || strstr(path, "/themes/dusk") ||
+                    strstr(path, "/themes/Builtin") || strstr(path, "/themes/Dusk"));
+}
+
+static void load_default_theme(App *app)
+{
+    char defpath[576];
+    snprintf(defpath, sizeof(defpath), "%s/themes/default", app->share_dir);
+    if (load_theme_dir(app, defpath) != 0) {
+        theme_defaults(&app->theme);
+        open_fonts(app);
+    }
+}
+
+static void load_saved_theme(App *app)
+{
+    char pointer[576];
+    char *text;
+    snprintf(pointer, sizeof(pointer), "%s/current-theme", app->state_dir);
+    text = read_file(pointer, NULL);
+    if (text) {
+        char *nl = strchr(text, '\n');
+        if (nl)
+            *nl = '\0';
+        if (!path_looks_like_retired_theme(text) && load_theme_dir(app, text) == 0) {
+            free(text);
+            return;
+        }
+        fprintf(stderr, "onion-launcher: falling back to Default theme (saved path unusable: %s)\n", text);
+        free(text);
+    }
+    load_default_theme(app);
+}
+
+static int backlight_nodes(char *bright, size_t bright_len, char *max_path, size_t max_len, char *power, size_t power_len)
+{
+    DIR *dir;
+    struct dirent *entry;
+    if (bright && bright_len)
+        bright[0] = '\0';
+    if (max_path && max_len)
+        max_path[0] = '\0';
+    if (power && power_len)
+        power[0] = '\0';
+    dir = opendir("/sys/class/backlight");
+    if (!dir)
+        return -1;
+    while ((entry = readdir(dir)) != NULL) {
+        if (entry->d_name[0] == '.')
+            continue;
+        if (bright && bright_len)
+            snprintf(bright, bright_len, "/sys/class/backlight/%s/brightness", entry->d_name);
+        if (max_path && max_len)
+            snprintf(max_path, max_len, "/sys/class/backlight/%s/max_brightness", entry->d_name);
+        if (power && power_len)
+            snprintf(power, power_len, "/sys/class/backlight/%s/bl_power", entry->d_name);
+        closedir(dir);
+        return 0;
+    }
+    closedir(dir);
+    return -1;
+}
+
+static int read_sys_int(const char *path, int *out)
+{
+    FILE *file;
+    int value = 0;
+    if (!path || !path[0] || !out)
+        return -1;
+    file = fopen(path, "r");
+    if (!file)
+        return -1;
+    if (fscanf(file, "%d", &value) != 1) {
+        fclose(file);
+        return -1;
+    }
+    fclose(file);
+    *out = value;
+    return 0;
+}
+
+static int write_sys_int(const char *path, int value)
+{
+    FILE *file;
+    if (!path || !path[0])
+        return -1;
+    file = fopen(path, "w");
+    if (!file)
+        return -1;
+    fprintf(file, "%d\n", value);
+    fclose(file);
+    return 0;
+}
+
+static int step_from_percent(int percent)
+{
+    int step;
+    if (percent < 0)
+        percent = 0;
+    /* 5% is step 1 and 100% is step 20, matching the hotkey. */
+    step = (percent + 2) / 5;
+    if (step < 1)
+        step = 1;
+    if (step > 20)
+        step = 20;
+    return step;
+}
+
+static int read_backlight_percent(void)
+{
+    char bright[320];
+    char max_path[320];
+    int current = 0;
+    int max_value = 0;
+    int percent;
+    if (backlight_nodes(bright, sizeof(bright), max_path, sizeof(max_path), NULL, 0) != 0)
+        return -1;
+    if (read_sys_int(max_path, &max_value) != 0 || max_value <= 0)
+        max_value = 255;
+    if (read_sys_int(bright, &current) != 0)
+        return -1;
+    if (current < 0)
+        current = 0;
+    percent = (current * 100 + max_value / 2) / max_value;
+    if (percent > 100)
+        percent = 100;
+    return percent;
+}
+
+static int read_backlight_step(void)
+{
+    int percent = read_backlight_percent();
+    if (percent < 0)
+        return -1;
+    return step_from_percent(percent);
+}
+
+static void apply_brightness_percent(App *app, int percent)
+{
+    char bright[320];
+    char max_path[320];
+    char power[320];
+    int max_value = 255;
+    int value;
+    if (!app || app->dump_mode)
+        return;
+    if (percent < 5)
+        percent = 5;
+    if (percent > 100)
+        percent = 100;
+    app->brightness_step = step_from_percent(percent);
+    if (backlight_nodes(bright, sizeof(bright), max_path, sizeof(max_path), power, sizeof(power)) != 0)
+        return;
+    if (read_sys_int(max_path, &max_value) != 0 || max_value <= 0)
+        max_value = 255;
+    value = percent * max_value / 100;
+    if (value < 1)
+        value = 1;
+    if (value > max_value)
+        value = max_value;
+    write_sys_int(bright, value);
+    if (power[0])
+        write_sys_int(power, 0);
+}
+
+static void apply_brightness(App *app)
+{
+    int step;
+    if (!app)
+        return;
+    step = app->brightness_step;
+    if (step < 1)
+        step = 1;
+    if (step > 20)
+        step = 20;
+    app->brightness_step = step;
+    apply_brightness_percent(app, step * 5);
+}
+
+static int sleep_index(int minutes)
+{
+    int i;
+    int best = 0;
+    int best_distance = 1000;
+    for (i = 0; i < SLEEP_CHOICE_COUNT; i++) {
+        int distance = minutes - SLEEP_CHOICES[i];
+        if (distance < 0)
+            distance = -distance;
+        if (distance < best_distance) {
+            best_distance = distance;
+            best = i;
+        }
+    }
+    return best;
+}
+
+static void format_adjust_badge(const App *app, Item *item)
+{
+    if (!app || !item)
+        return;
+    item->badge[0] = '\0';
+    if (item->kind == KIND_BRIGHTNESS)
+        snprintf(item->badge, sizeof(item->badge), "%02d/20", app->brightness_step);
+    else if (item->kind == KIND_MENUSOUND)
+        snprintf(item->badge, sizeof(item->badge), "%d/20", app->menu_volume);
+    else if (item->kind == KIND_SLEEP) {
+        if (app->sleep_minutes <= 0)
+            str_copy(item->badge, sizeof(item->badge), "Off");
+        else
+            snprintf(item->badge, sizeof(item->badge), "%d min", app->sleep_minutes);
+    }
+}
+
+static void refresh_adjust_badges(App *app)
+{
+    int i;
+    if (!app)
+        return;
+    for (i = 0; i < app->item_count; i++)
+        format_adjust_badge(app, &app->items[i]);
+}
+
+/* system.autotime defaults on. system.clock24 defaults off (12-hour).
+   system.timezone keeps the image default, America/New_York, until the
+   user picks another. Reads stay local. NTP is reapplied in the background. */
+static void load_clock_prefs(App *app)
+{
+    char buf[80];
+    const char *env_tz;
+    if (!app)
+        return;
+    app->auto_time = 1;
+    app->clock_24 = 0;
+    app->clock_edit = 0;
+    str_copy(app->timezone, sizeof(app->timezone), "America/New_York");
+    env_tz = getenv("TZ");
+    if (env_tz && env_tz[0])
+        str_copy(app->timezone, sizeof(app->timezone), env_tz);
+    if (app->dump_mode)
+        return;
+    buf[0] = '\0';
+    if (rediviva_get("system.autotime", buf, sizeof(buf)) == 0 && buf[0]) {
+        if (strcmp(buf, "0") == 0 || strcmp(buf, "false") == 0 || strcmp(buf, "off") == 0)
+            app->auto_time = 0;
+    }
+    buf[0] = '\0';
+    if (rediviva_get("system.clock24", buf, sizeof(buf)) == 0 && buf[0]) {
+        if (strcmp(buf, "1") == 0 || strcmp(buf, "true") == 0 || strcmp(buf, "on") == 0)
+            app->clock_24 = 1;
+        else
+            app->clock_24 = 0;
+    }
+    buf[0] = '\0';
+    if (rediviva_get("system.timezone", buf, sizeof(buf)) == 0 && buf[0])
+        str_copy(app->timezone, sizeof(app->timezone), buf);
+    setenv("TZ", app->timezone, 1);
+    tzset();
+    clock_apply_ntp(app->auto_time);
+}
+
+static void load_prefs(App *app)
+{
+    char buf[64];
+    int derived;
+    int restored = 0;
+    app->brightness_step = 8;
+    app->menu_volume = 10;
+    app->sleep_minutes = 5;
+    load_clock_prefs(app);
+    if (!app || app->dump_mode)
+        return;
+    buf[0] = '\0';
+    /* display.brightness is the percent (5-100). The badge is that value
+     * as a step from 1 to 20. backlight.level used to be Onion's 1-10. */
+    if (rediviva_get("display.brightness", buf, sizeof(buf)) == 0 && buf[0]) {
+        int percent = atoi(buf);
+        if (percent >= 5 && percent <= 100) {
+            apply_brightness_percent(app, percent);
+            restored = 1;
+        }
+    }
+    if (!restored) {
+        buf[0] = '\0';
+        if (rediviva_get("backlight.level", buf, sizeof(buf)) == 0 && buf[0]) {
+            int step = atoi(buf);
+            if (step >= 1 && step <= 10) {
+                app->brightness_step = step * 2;
+                apply_brightness(app);
+                restored = 1;
+            } else if (step >= 11 && step <= 20) {
+                app->brightness_step = step;
+                apply_brightness(app);
+                restored = 1;
+            }
+        }
+    }
+    if (!restored) {
+        derived = read_backlight_step();
+        if (derived >= 1 && derived <= 20)
+            app->brightness_step = derived;
+    }
+    buf[0] = '\0';
+    if (rediviva_get("audio.menu", buf, sizeof(buf)) == 0 && buf[0]) {
+        int volume = atoi(buf);
+        if (volume < 0)
+            volume = 0;
+        if (volume > 20)
+            volume = 20;
+        app->menu_volume = volume;
+    }
+    buf[0] = '\0';
+    if (rediviva_get("system.sleep.minutes", buf, sizeof(buf)) == 0 && buf[0])
+        app->sleep_minutes = SLEEP_CHOICES[sleep_index(atoi(buf))];
+}
+
+/* ratings.cfg ships next to the themes. A host build keeps it under data/
+   while ONION_SHARE points at the source tree. */
+static void load_ratings(App *app)
+{
+    char installed[576];
+    char source[576];
+    const char *used = NULL;
+    ratings_init(&app->ratings);
+    snprintf(installed, sizeof(installed), "%s/ratings.cfg", app->share_dir);
+    snprintf(source, sizeof(source), "%s/data/ratings.cfg", app->share_dir);
+    if (file_exists(installed))
+        used = installed;
+    else if (file_exists(source))
+        used = source;
+    else {
+        fprintf(stderr, "onion-launcher: ratings: no ratings.cfg beside %s\n", app->share_dir);
+        return;
+    }
+    ratings_load(&app->ratings, used, &app->catalog);
+}
+
+static int app_init(App *app, int dump_mode)
+{
+    char recent_path[576];
+    char favorite_path[576];
+    memset(app, 0, sizeof(*app));
+    app->dump_mode = dump_mode;
+    catalog_init(&app->catalog);
+    theme_defaults(&app->theme);
+    env_copy(app->state_dir, sizeof(app->state_dir), "ONION_STATE_DIR", "/storage/.config/onion-launcher");
+    env_copy(app->share_dir, sizeof(app->share_dir), "ONION_SHARE", "/usr/share/onion-launcher");
+    env_copy(app->systems_path, sizeof(app->systems_path), "ONION_SYSTEMS", "/storage/.config/emulationstation/es_systems.cfg");
+    env_copy(app->rom_prefix, sizeof(app->rom_prefix), "ONION_ROM_PREFIX", "");
+    if (!file_exists(app->systems_path)) {
+        const char *fallback = "/usr/config/emulationstation/es_systems.cfg";
+        if (file_exists(fallback))
+            str_copy(app->systems_path, sizeof(app->systems_path), fallback);
+    }
+    mkdir_p(app->state_dir);
+    snprintf(recent_path, sizeof(recent_path), "%s/recentlist.json", app->state_dir);
+    snprintf(favorite_path, sizeof(favorite_path), "%s/favourite.json", app->state_dir);
+    gamelist_init(&app->recents, recent_path);
+    gamelist_init(&app->favorites, favorite_path);
+    gamelist_load(&app->recents);
+    gamelist_load(&app->favorites);
+    catalog_load(&app->catalog, app->systems_path, app->rom_prefix[0] ? app->rom_prefix : NULL);
+    load_ratings(app);
+    load_saved_theme(app);
+    load_prefs(app);
+    rebuild_home(app);
+    return 0;
+}
+
+static void app_shutdown(App *app)
+{
+    clear_cache(app);
+    if (app->font)
+        TTF_CloseFont(app->font);
+    if (app->font_small)
+        TTF_CloseFont(app->font_small);
+    if (app->font_grid)
+        TTF_CloseFont(app->font_grid);
+    if (app->font_grid3)
+        TTF_CloseFont(app->font_grid3);
+    if (app->font_grid3_small)
+        TTF_CloseFont(app->font_grid3_small);
+    if (app->font_title)
+        TTF_CloseFont(app->font_title);
+    if (app->font_battery)
+        TTF_CloseFont(app->font_battery);
+    if (app->audio_ready)
+        SDL_CloseAudioDevice(app->audio_dev);
+    app->audio_ready = 0;
+    free(app->bgm_pcm);
+    app->bgm_pcm = NULL;
+    catalog_free(&app->catalog);
+    if (app->renderer)
+        SDL_DestroyRenderer(app->renderer);
+    if (app->window)
+        SDL_DestroyWindow(app->window);
+}
+
+static const ThemeShadow *shadow_for_font(const App *app, TTF_Font *font)
+{
+    if (!app || !font)
+        return NULL;
+    if (font == app->font)
+        return &app->theme.list.shadow;
+    if (font == app->font_small)
+        return &app->theme.hint.shadow;
+    if (font == app->font_title)
+        return &app->theme.title.shadow;
+    if (font == app->font_battery)
+        return &app->theme.battery.shadow;
+    if (font == app->font_grid || font == app->font_grid3 || font == app->font_grid3_small)
+        return &app->theme.grid.shadow;
+    return &app->theme.list.shadow;
+}
+
+static void blit_text_surface(App *app, SDL_Surface *surface, int x, int y)
+{
+    SDL_Texture *texture;
+    SDL_Rect dest;
+    if (!surface)
+        return;
+    texture = SDL_CreateTextureFromSurface(app->renderer, surface);
+    if (!texture)
+        return;
+    dest.x = x;
+    dest.y = y;
+    dest.w = surface->w;
+    dest.h = surface->h;
+    SDL_RenderCopy(app->renderer, texture, NULL, &dest);
+    SDL_DestroyTexture(texture);
+}
+
+static void draw_text(App *app, TTF_Font *font, const char *text, int x, int y, SDL_Color color, int max_w)
+{
+    SDL_Surface *surface;
+    char clipped[192];
+    const ThemeShadow *shadow;
+    if (!font || !text || !text[0])
+        return;
+    str_copy(clipped, sizeof(clipped), text);
+    if (max_w > 0) {
+        int width = 0;
+        int height = 0;
+        while (clipped[0] && TTF_SizeUTF8(font, clipped, &width, &height) == 0 && width > max_w) {
+            size_t len = strlen(clipped);
+            if (len < 2)
+                break;
+            clipped[len - 1] = '\0';
+        }
+    }
+    shadow = shadow_for_font(app, font);
+    if (shadow && shadow->alpha > 0) {
+        SDL_Color sc = {
+            shadow->color.set ? shadow->color.r : 0,
+            shadow->color.set ? shadow->color.g : 0,
+            shadow->color.set ? shadow->color.b : 0,
+            (Uint8)(shadow->alpha > 255 ? 255 : shadow->alpha)
+        };
+        surface = TTF_RenderUTF8_Blended(font, clipped, sc);
+        if (surface) {
+            blit_text_surface(app, surface, x + shadow->dx, y + shadow->dy);
+            SDL_FreeSurface(surface);
+        }
+    }
+    surface = TTF_RenderUTF8_Blended(font, clipped, color);
+    if (!surface)
+        return;
+    blit_text_surface(app, surface, x, y);
+    SDL_FreeSurface(surface);
+}
+
+static int battery_percent(void)
+{
+    static const char *paths[] = {
+        "/sys/class/power_supply/battery/capacity",
+        "/sys/class/power_supply/BAT0/capacity",
+        "/sys/class/power_supply/BAT1/capacity",
+        NULL
+    };
+    const char *fake = getenv("ONION_BATTERY");
+    int i;
+    if (fake && fake[0]) {
+        int value = atoi(fake);
+        if (value >= 0 && value <= 100)
+            return value;
+    }
+    for (i = 0; paths[i]; i++) {
+        FILE *file = fopen(paths[i], "r");
+        int value = -1;
+        if (!file)
+            continue;
+        if (fscanf(file, "%d", &value) != 1)
+            value = -1;
+        fclose(file);
+        if (value >= 0 && value <= 100)
+            return value;
+    }
+    return -1;
+}
+
+static int battery_charging(void)
+{
+    char status[32] = "";
+    FILE *file = fopen("/sys/class/power_supply/battery/status", "r");
+    if (!file)
+        return 0;
+    if (!fgets(status, sizeof(status), file))
+        status[0] = '\0';
+    fclose(file);
+    return strncmp(status, "Charging", 8) == 0;
+}
+
+static int find_file_ci(const char *dir, const char *name, char *dst, size_t dst_len)
+{
+    DIR *folder;
+    struct dirent *entry;
+    if (!dir || !name || !name[0] || !dir_exists(dir))
+        return 0;
+    folder = opendir(dir);
+    if (!folder)
+        return 0;
+    while ((entry = readdir(folder)) != NULL) {
+        if (strcasecmp(entry->d_name, name) != 0)
+            continue;
+        snprintf(dst, dst_len, "%s/%s", dir, entry->d_name);
+        closedir(folder);
+        return file_exists(dst);
+    }
+    closedir(folder);
+    return 0;
+}
+
+static int icon_file_ci(const App *app, const char *filename, char *dst, size_t dst_len)
+{
+    char dir[576];
+    snprintf(dir, sizeof(dir), "%s/icons", app->theme.dir);
+    if (find_file_ci(dir, filename, dst, dst_len))
+        return 1;
+    return find_file_ci(app->theme.dir, filename, dst, dst_len);
+}
+
+static void icon_path_for_item(App *app, const Item *item, int selected, char *dst, size_t dst_len)
+{
+    char name[128];
+    dst[0] = '\0';
+    if (!item->icon_stem[0])
+        return;
+    /* Settings / chrome: icon-<slug>-n|f.png under icons/. */
+    if (app->view == VIEW_SETTINGS) {
+        const char *normal;
+        const char *focused;
+        if (theme_settings_icon(item->icon_stem, item->label, &normal, &focused)) {
+            if (selected && theme_asset(&app->theme, focused, dst, dst_len))
+                return;
+            if (theme_asset(&app->theme, normal, dst, dst_len))
+                return;
+            dst[0] = '\0';
+        }
+    }
+    if (strcmp(item->icon_stem, "recent") == 0) {
+        theme_asset(&app->theme, selected ? "ic-recent-f.png" : "ic-recent-n.png", dst, dst_len);
+        return;
+    }
+    if (strcmp(item->icon_stem, "favorite") == 0) {
+        theme_asset(&app->theme, selected ? "ic-favorite-f.png" : "ic-favorite-n.png", dst, dst_len);
+        return;
+    }
+    if (strcmp(item->icon_stem, "folder") == 0) {
+        if (selected && theme_asset(&app->theme, "icon-folder-f.png", dst, dst_len))
+            return;
+        theme_asset(&app->theme, "icon-folder.png", dst, dst_len);
+        return;
+    }
+    /* Systems / generic: prefer <id>-n|f.png then <id>.png under icons/. */
+    if (selected) {
+        snprintf(name, sizeof(name), "%s-f.png", item->icon_stem);
+        if (theme_asset(&app->theme, name, dst, dst_len))
+            return;
+    }
+    snprintf(name, sizeof(name), "%s-n.png", item->icon_stem);
+    if (theme_asset(&app->theme, name, dst, dst_len))
+        return;
+    snprintf(name, sizeof(name), "%s.png", item->icon_stem);
+    if (theme_asset(&app->theme, name, dst, dst_len))
+        return;
+    if (!icon_file_ci(app, name, dst, dst_len))
+        dst[0] = '\0';
+}
+
+static void ring(SDL_Renderer *renderer, int cx, int cy, int radius, int thick, int gap_up)
+{
+    int y;
+    int outer = radius * radius;
+    int inner_r = radius - thick;
+    int inner = inner_r > 0 ? inner_r * inner_r : 0;
+    for (y = -radius; y <= radius; y++) {
+        int x;
+        for (x = -radius; x <= radius; x++) {
+            int d = x * x + y * y;
+            if (d > outer || d < inner)
+                continue;
+            if (gap_up && y < -radius / 5 && abs(x) * 2 < -y)
+                continue;
+            SDL_RenderDrawPoint(renderer, cx + x, cy + y);
+        }
+    }
+}
+
+static void disc(SDL_Renderer *renderer, int cx, int cy, int radius)
+{
+    int y;
+    for (y = -radius; y <= radius; y++) {
+        int span = (int)(sqrt((double)radius * radius - (double)y * y) + 0.5);
+        SDL_RenderDrawLine(renderer, cx - span, cy + y, cx + span, cy + y);
+    }
+}
+
+static int inside_poly(int x, int y, const int *px, const int *py, int n)
+{
+    int inside = 0;
+    int i;
+    int j = n - 1;
+    for (i = 0; i < n; j = i++) {
+        if ((py[i] > y) != (py[j] > y)) {
+            double xcross = (double)(px[j] - px[i]) * (double)(y - py[i]) / (double)(py[j] - py[i]) + px[i];
+            if (x < xcross)
+                inside = !inside;
+        }
+    }
+    return inside;
+}
+
+static void fill_poly(SDL_Renderer *renderer, const int *px, const int *py, int n, int minx, int miny, int maxx, int maxy)
+{
+    int y;
+    int x;
+    for (y = miny; y <= maxy; y++) {
+        for (x = minx; x <= maxx; x++) {
+            if (inside_poly(x, y, px, py, n))
+                SDL_RenderDrawPoint(renderer, x, y);
+        }
+    }
+}
+
+static void star(SDL_Renderer *renderer, int cx, int cy, int outer)
+{
+    int px[10];
+    int py[10];
+    int i;
+    int inner = outer * 2 / 5;
+    for (i = 0; i < 10; i++) {
+        double ang = -1.57079632679 + i * 0.62831853071;
+        int rad = (i % 2 == 0) ? outer : inner;
+        px[i] = cx + (int)(cos(ang) * rad);
+        py[i] = cy + (int)(sin(ang) * rad);
+    }
+    fill_poly(renderer, px, py, 10, cx - outer, cy - outer, cx + outer, cy + outer);
+}
+
+static void thick_line(SDL_Renderer *renderer, int x1, int y1, int x2, int y2, int thick)
+{
+    int i;
+    for (i = -thick / 2; i <= thick / 2; i++)
+        SDL_RenderDrawLine(renderer, x1 + i, y1, x2 + i, y2);
+    for (i = -thick / 2; i <= thick / 2; i++)
+        SDL_RenderDrawLine(renderer, x1, y1 + i, x2, y2 + i);
+}
+
+static void abbreviate(const char *label, char *dst, size_t dst_len)
+{
+    char words[2];
+    int word_count = 0;
+    int fresh = 1;
+    const char *cursor;
+    if (!dst || dst_len == 0)
+        return;
+    dst[0] = '\0';
+    if (!label)
+        return;
+    for (cursor = label; *cursor && word_count < 2; cursor++) {
+        unsigned char c = (unsigned char)*cursor;
+        if (!isalnum(c)) {
+            fresh = 1;
+            continue;
+        }
+        if (fresh) {
+            words[word_count++] = (char)toupper(c);
+            fresh = 0;
+        }
+    }
+    if (word_count >= 2 && dst_len > 2) {
+        dst[0] = words[0];
+        dst[1] = words[1];
+        dst[2] = '\0';
+        return;
+    }
+    for (cursor = label; *cursor && strlen(dst) + 1 < dst_len && strlen(dst) < 2; cursor++) {
+        unsigned char c = (unsigned char)*cursor;
+        if (isalnum(c)) {
+            size_t n = strlen(dst);
+            dst[n] = (char)toupper(c);
+            dst[n + 1] = '\0';
+        }
+    }
+}
+
+static void draw_glyph(App *app, const char *stem, const char *label, SDL_Rect box, SDL_Color ink)
+{
+    int cx = box.x + box.w / 2;
+    int cy = box.y + box.h / 2;
+    int side = box.w < box.h ? box.w : box.h;
+    int radius = side / 2 - 2;
+    int thick = side >= 48 ? 3 : 2;
+    if (radius < 6)
+        radius = 6;
+    SDL_SetRenderDrawColor(app->renderer, ink.r, ink.g, ink.b, ink.a);
+    if (strcmp(stem, "recent") == 0) {
+        ring(app->renderer, cx, cy, radius, thick, 0);
+        thick_line(app->renderer, cx, cy, cx, cy - radius + thick + 2, thick);
+        thick_line(app->renderer, cx, cy, cx + radius / 2, cy, thick);
+    } else if (strcmp(stem, "favorite") == 0) {
+        star(app->renderer, cx, cy + 1, radius);
+    } else if (strcmp(stem, "themes") == 0) {
+        int gap = thick + 1;
+        int cell = (radius * 2 - gap) / 2;
+        SDL_Rect tile;
+        tile.w = cell;
+        tile.h = cell;
+        tile.x = cx - gap / 2 - cell;
+        tile.y = cy - gap / 2 - cell;
+        SDL_RenderDrawRect(app->renderer, &tile);
+        tile.x = cx + gap / 2;
+        SDL_RenderDrawRect(app->renderer, &tile);
+        tile.y = cy + gap / 2;
+        SDL_RenderDrawRect(app->renderer, &tile);
+        tile.x = cx - gap / 2 - cell;
+        SDL_RenderDrawRect(app->renderer, &tile);
+    } else if (strcmp(stem, "settings") == 0) {
+        int i;
+        ring(app->renderer, cx, cy, radius * 2 / 3, thick, 0);
+        for (i = 0; i < 8; i++) {
+            double ang = i * 0.78539816339;
+            SDL_Rect tooth;
+            int reach = radius - thick;
+            tooth.w = thick + 3;
+            tooth.h = tooth.w;
+            tooth.x = cx + (int)(cos(ang) * reach) - tooth.w / 2;
+            tooth.y = cy + (int)(sin(ang) * reach) - tooth.h / 2;
+            SDL_RenderFillRect(app->renderer, &tooth);
+        }
+    } else if (strcmp(stem, "shutdown") == 0) {
+        ring(app->renderer, cx, cy, radius, thick, 1);
+        thick_line(app->renderer, cx, cy - radius - 1, cx, cy + 1, thick);
+    } else if (strcmp(stem, "restart") == 0) {
+        int px[3];
+        int py[3];
+        ring(app->renderer, cx, cy, radius, thick, 0);
+        px[0] = cx + radius - thick;
+        py[0] = cy - radius / 2;
+        px[1] = cx + radius + thick + 2;
+        py[1] = cy - radius / 5;
+        px[2] = cx + radius / 3;
+        py[2] = cy - thick;
+        fill_poly(app->renderer, px, py, 3, cx, cy - radius, cx + radius + thick + 2, cy);
+    } else if (strcmp(stem, "folder") == 0) {
+        SDL_Rect tab;
+        SDL_Rect body;
+        tab.x = cx - radius;
+        tab.y = cy - radius + 2;
+        tab.w = radius;
+        tab.h = radius / 2;
+        body.x = cx - radius;
+        body.y = cy - radius / 3;
+        body.w = radius * 2;
+        body.h = radius + radius / 3;
+        SDL_RenderDrawRect(app->renderer, &tab);
+        SDL_RenderDrawRect(app->renderer, &body);
+    } else if (strcmp(stem, "games") == 0) {
+        SDL_Rect body;
+        SDL_Rect screen;
+        body.x = cx - radius;
+        body.y = cy - radius;
+        body.w = radius * 2;
+        body.h = radius * 2;
+        screen.x = body.x + thick + 2;
+        screen.y = body.y + thick + 2;
+        screen.w = body.w - (thick + 2) * 2;
+        screen.h = body.h / 2;
+        SDL_RenderDrawRect(app->renderer, &body);
+        SDL_RenderDrawRect(app->renderer, &screen);
+        disc(app->renderer, cx - radius / 2, cy + radius / 3, thick + 1);
+        disc(app->renderer, cx + radius / 3, cy + radius / 3, thick);
+    } else if (strcmp(stem, "services") == 0) {
+        int row;
+        for (row = -1; row <= 1; row++) {
+            int y = cy + row * (radius / 2);
+            thick_line(app->renderer, cx - radius + 2, y, cx + radius - 2, y, thick);
+        }
+    } else if (strcmp(stem, "brightness") == 0) {
+        int ray;
+        disc(app->renderer, cx, cy, radius / 3);
+        for (ray = 0; ray < 8; ray++) {
+            double ang = ray * 0.78539816339;
+            int x0 = cx + (int)(cos(ang) * (radius / 2));
+            int y0 = cy + (int)(sin(ang) * (radius / 2));
+            int x1 = cx + (int)(cos(ang) * (radius - 1));
+            int y1 = cy + (int)(sin(ang) * (radius - 1));
+            thick_line(app->renderer, x0, y0, x1, y1, thick);
+        }
+    } else if (strcmp(stem, "menusound") == 0) {
+        SDL_Rect body;
+        int px[3];
+        int py[3];
+        body.x = cx - radius + 2;
+        body.y = cy - radius / 3;
+        body.w = radius / 2;
+        body.h = radius * 2 / 3;
+        SDL_RenderDrawRect(app->renderer, &body);
+        px[0] = body.x + body.w;
+        py[0] = body.y;
+        px[1] = cx + 1;
+        py[1] = cy - radius + 3;
+        px[2] = cx + 1;
+        py[2] = cy + radius - 3;
+        fill_poly(app->renderer, px, py, 3, body.x, cy - radius, cx + 2, cy + radius);
+        thick_line(app->renderer, cx + radius / 3, cy - radius / 3, cx + radius - 2, cy - radius + 3, thick);
+        thick_line(app->renderer, cx + radius / 3, cy + radius / 3, cx + radius - 2, cy + radius - 3, thick);
+    } else if (strcmp(stem, "sleep") == 0) {
+        int y;
+        int hole = radius - 2;
+        int shift = radius / 3;
+        for (y = -radius; y <= radius; y++) {
+            int x;
+            for (x = -radius; x <= radius; x++) {
+                int in_moon = x * x + y * y <= radius * radius;
+                int in_cut = (x - shift) * (x - shift) + y * y <= hole * hole;
+                if (in_moon && !in_cut)
+                    SDL_RenderDrawPoint(app->renderer, cx + x, cy + y);
+            }
+        }
+    } else if (strcmp(stem, "bluetooth") == 0) {
+        thick_line(app->renderer, cx, cy - radius + 1, cx, cy + radius - 1, thick);
+        thick_line(app->renderer, cx, cy - radius + 1, cx + radius * 2 / 3, cy - radius / 3, thick);
+        thick_line(app->renderer, cx + radius * 2 / 3, cy - radius / 3, cx, cy, thick);
+        thick_line(app->renderer, cx, cy, cx + radius * 2 / 3, cy + radius / 3, thick);
+        thick_line(app->renderer, cx + radius * 2 / 3, cy + radius / 3, cx, cy + radius - 1, thick);
+        thick_line(app->renderer, cx - radius / 3, cy - radius / 2, cx + radius / 2, cy + radius / 2, thick);
+        thick_line(app->renderer, cx - radius / 3, cy + radius / 2, cx + radius / 2, cy - radius / 2, thick);
+    } else if (strcmp(stem, "rclone") == 0) {
+        int px[3];
+        int py[3];
+        thick_line(app->renderer, cx - radius + 2, cy - radius / 3, cx + radius - 6, cy - radius / 3, thick);
+        px[0] = cx + radius - 8;
+        py[0] = cy - radius / 3 - 6;
+        px[1] = cx + radius;
+        py[1] = cy - radius / 3;
+        px[2] = cx + radius - 8;
+        py[2] = cy - radius / 3 + 6;
+        fill_poly(app->renderer, px, py, 3, cx, cy - radius, cx + radius, cy);
+        thick_line(app->renderer, cx + radius - 2, cy + radius / 3, cx - radius + 6, cy + radius / 3, thick);
+        px[0] = cx - radius + 8;
+        py[0] = cy + radius / 3 - 6;
+        px[1] = cx - radius;
+        py[1] = cy + radius / 3;
+        px[2] = cx - radius + 8;
+        py[2] = cy + radius / 3 + 6;
+        fill_poly(app->renderer, px, py, 3, cx - radius, cy, cx, cy + radius);
+    } else if (strcmp(stem, "nfs") == 0) {
+        int ax = cx;
+        int ay = cy - radius + 4;
+        int bx = cx - radius + 3;
+        int by = cy + radius / 2;
+        int dx = cx + radius - 3;
+        thick_line(app->renderer, ax, ay, bx, by, thick);
+        thick_line(app->renderer, ax, ay, dx, by, thick);
+        thick_line(app->renderer, bx, by, dx, by, thick);
+        disc(app->renderer, ax, ay, thick + 2);
+        disc(app->renderer, bx, by, thick + 2);
+        disc(app->renderer, dx, by, thick + 2);
+    } else if (strcmp(stem, "scan") == 0) {
+        ring(app->renderer, cx - 2, cy - 2, radius * 2 / 3, thick, 0);
+        thick_line(app->renderer, cx + radius / 5, cy + radius / 5, cx + radius - 1, cy + radius - 1, thick + 1);
+    } else if (strcmp(stem, "clean") == 0) {
+        SDL_Rect body;
+        thick_line(app->renderer, cx - radius + 2, cy - radius / 2, cx + radius - 2, cy - radius / 2, thick);
+        thick_line(app->renderer, cx - radius / 3, cy - radius + 2, cx + radius / 3, cy - radius + 2, thick);
+        body.x = cx - radius + 4;
+        body.y = cy - radius / 2;
+        body.w = radius * 2 - 8;
+        body.h = radius;
+        SDL_RenderDrawRect(app->renderer, &body);
+        thick_line(app->renderer, cx - 3, body.y + 3, cx - 3, body.y + body.h - 3, thick);
+        thick_line(app->renderer, cx + 3, body.y + 3, cx + 3, body.y + body.h - 3, thick);
+    } else if (strcmp(stem, "tool") == 0) {
+        thick_line(app->renderer, cx - radius + 2, cy + radius - 2, cx + radius - 2, cy - radius + 2, thick);
+        disc(app->renderer, cx - radius / 2, cy + radius / 2, thick + 2);
+        disc(app->renderer, cx + radius / 2, cy - radius / 2, thick + 2);
+    } else {
+        SDL_Rect shell;
+        char abbrev[3];
+        int text_w = 0;
+        int text_h = 0;
+        shell.x = cx - radius;
+        shell.y = cy - radius + 2;
+        shell.w = radius * 2;
+        shell.h = radius * 2 - 4;
+        SDL_RenderDrawRect(app->renderer, &shell);
+        abbreviate(label && label[0] ? label : stem, abbrev, sizeof(abbrev));
+        if (abbrev[0] && app->font_small && TTF_SizeUTF8(app->font_small, abbrev, &text_w, &text_h) == 0) {
+            draw_text(app, app->font_small, abbrev, cx - text_w / 2, cy - text_h / 2, ink, shell.w - 4);
+        } else {
+            disc(app->renderer, cx, cy, thick + 1);
+        }
+    }
+}
+
+static void draw_background(App *app)
+{
+    char path[576];
+    SDL_Texture *texture;
+    SDL_Color bg = color_of(app->theme.background, 18, 22, 32);
+    SDL_SetRenderDrawColor(app->renderer, bg.r, bg.g, bg.b, 255);
+    SDL_RenderClear(app->renderer);
+    if (theme_asset(&app->theme, "background.png", path, sizeof(path))) {
+        texture = cached_texture(app, path);
+        if (texture)
+            SDL_RenderCopy(app->renderer, texture, NULL, NULL);
+    }
+}
+
+static int blit_asset(App *app, const char *name, int x, int y, int *w_out, int *h_out)
+{
+    char path[576];
+    SDL_Texture *texture;
+    SDL_Rect dest;
+    int w = 0;
+    int h = 0;
+    if (w_out)
+        *w_out = 0;
+    if (h_out)
+        *h_out = 0;
+    if (!theme_asset(&app->theme, name, path, sizeof(path)))
+        return 0;
+    texture = cached_texture(app, path);
+    if (!texture)
+        return 0;
+    SDL_QueryTexture(texture, NULL, NULL, &w, &h);
+    dest.x = x;
+    dest.y = y;
+    dest.w = w;
+    dest.h = h;
+    SDL_RenderCopy(app->renderer, texture, NULL, &dest);
+    if (w_out)
+        *w_out = w;
+    if (h_out)
+        *h_out = h;
+    return 1;
+}
+
+static int theme_has_onion_home(const App *app)
+{
+    char path[576];
+    return theme_asset(&app->theme, "ic-game-n.png", path, sizeof(path));
+}
+
+static const char *onion_icon_base(const Item *item)
+{
+    if (!item)
+        return NULL;
+    if (strcmp(item->icon_stem, "recent") == 0)
+        return "ic-recent";
+    if (strcmp(item->icon_stem, "favorite") == 0)
+        return "ic-favorite";
+    if (strcmp(item->icon_stem, "games") == 0)
+        return "ic-game";
+    if (strcmp(item->icon_stem, "settings") == 0)
+        return "ic-setting";
+    return NULL;
+}
+
+static int asset_size(App *app, const char *name, int *w_out, int *h_out)
+{
+    char path[576];
+    SDL_Texture *texture;
+    int w = 0;
+    int h = 0;
+    if (w_out)
+        *w_out = 0;
+    if (h_out)
+        *h_out = 0;
+    if (!theme_asset(&app->theme, name, path, sizeof(path)))
+        return 0;
+    texture = cached_texture(app, path);
+    if (!texture)
+        return 0;
+    SDL_QueryTexture(texture, NULL, NULL, &w, &h);
+    if (w_out)
+        *w_out = w;
+    if (h_out)
+        *h_out = h;
+    return 1;
+}
+
+static void fill_box(SDL_Renderer *renderer, int x, int y, int w, int h, SDL_Color c)
+{
+    SDL_Rect r = {x, y, w, h};
+    SDL_SetRenderDrawColor(renderer, c.r, c.g, c.b, 255);
+    SDL_RenderFillRect(renderer, &r);
+}
+
+/* Clock and percent. The battery widget and the title clip share this string. */
+static void format_status_text(const App *app, char *text, size_t text_len)
+{
+    char clock[16];
+    int battery;
+    time_t now;
+    struct tm *local;
+
+    if (!text || text_len == 0)
+        return;
+    text[0] = '\0';
+    clock[0] = '\0';
+    if (!app)
+        return;
+    battery = battery_percent();
+    now = time(NULL);
+    local = localtime(&now);
+    if (local && app->clock_24)
+        strftime(clock, sizeof(clock), "%H:%M", local);
+    else if (local && strftime(clock, sizeof(clock), "%I:%M %p", local) > 0 && clock[0] == '0')
+        memmove(clock, clock + 1, strlen(clock));
+    if (battery >= 0 && app->theme.battery_visible)
+        snprintf(text, text_len, "%s  %d%%", clock, battery);
+    else
+        snprintf(text, text_len, "%s", clock);
+}
+
+/* Clock, percent, and a battery drawn in code, right-aligned in the top bar.
+   The battery is a 28x14 body with a 3x6 tip; the fill steps in fifths. */
+static void draw_battery_widget(App *app)
+{
+    static const SDL_Color green = {139, 195, 74, 255};
+    static const SDL_Color amber = {242, 193, 78, 255};
+    static const SDL_Color red = {229, 96, 77, 255};
+    static const SDL_Color white = {255, 255, 255, 255};
+    SDL_Color ink = color_of(app->theme.battery_color, 255, 255, 255);
+    TTF_Font *font = app->font_small;
+    int battery = battery_percent();
+    int x = SCREEN_W - 16 - 31;
+    int y = 30 - 7;
+    int text_w = 0;
+    int text_h = 0;
+    char text[32];
+
+    if (battery >= 0)
+    {
+        int bars = (battery + 19) / 20;
+        SDL_Color fill = bars >= 3 ? green : (bars == 2 ? amber : red);
+        fill_box(app->renderer, x, y, 28, 2, ink);
+        fill_box(app->renderer, x, y + 12, 28, 2, ink);
+        fill_box(app->renderer, x, y, 2, 14, ink);
+        fill_box(app->renderer, x + 26, y, 2, 14, ink);
+        fill_box(app->renderer, x + 28, y + 4, 3, 6, ink);
+        if (bars > 0)
+            fill_box(app->renderer, x + 3, y + 3, 22 * bars / 5, 8, fill);
+        if (battery_charging())
+        {
+            float cx = x + 14.0f;
+            float cy = y + 7.0f;
+            SDL_Vertex bolt[6] = {
+                {{cx + 2, cy - 6}, white, {0, 0}},
+                {{cx - 4, cy + 1}, white, {0, 0}},
+                {{cx + 1, cy + 1}, white, {0, 0}},
+                {{cx - 2, cy + 6}, white, {0, 0}},
+                {{cx + 4, cy - 1}, white, {0, 0}},
+                {{cx - 1, cy - 1}, white, {0, 0}},
+            };
+            SDL_RenderGeometry(app->renderer, NULL, bolt, 6, NULL, 0);
+        }
+    }
+
+    if (!font)
+        return;
+    format_status_text(app, text, sizeof(text));
+    if (!text[0] || TTF_SizeUTF8(font, text, &text_w, &text_h) != 0)
+        return;
+    {
+        char path[576];
+        if (app->wifi_link_up && theme_asset(&app->theme, "icon-wifi-n.png", path, sizeof(path)))
+        {
+            SDL_Texture *texture = cached_texture(app, path);
+            SDL_Rect dest;
+            dest.w = 22;
+            dest.h = 22;
+            dest.x = x - 6 - text_w - 28;
+            dest.y = 30 - 11;
+            if (dest.x < 8)
+                dest.x = 8;
+            if (texture)
+                SDL_RenderCopy(app->renderer, texture, NULL, &dest);
+        }
+    }
+    draw_text(app, font, text, x - 6 - text_w, 30 - text_h / 2, ink, text_w + 4);
+}
+
+/* Home and the console grid keep the short select/back line. The password
+   keypad has its own words. Every other screen uses list_hints(). */
+static const char *footer_legend(const App *app)
+{
+    if (!app)
+        return "A Select  |  B Back";
+    if (app->view == VIEW_KEYPAD)
+        return "A Type    B Back";
+    if (app->view == VIEW_HOME || app->view == VIEW_SYSTEMS)
+        return "A Select  |  B Back";
+    return list_hints(app);
+}
+
+/* One footer. Hint face, hint color, x=16, and the same top for the legend
+   and the page counter. The legend stops short of the counter. */
+static void draw_onion_footer(App *app, const char *legend, const char *page_text)
+{
+    SDL_Color hint = color_of(app->theme.hint_color, 0xD8, 0xBC, 0x7E);
+    SDL_Color page = color_of(app->theme.page_color, 0xD8, 0xBC, 0x7E);
+    int y = onion_footer_top(SCREEN_H);
+    int page_w = 0;
+    int page_h = 0;
+    int room = SCREEN_W - 32;
+
+    blit_asset(app, app->theme.asset_footer, 0, 420, NULL, NULL);
+    if (page_text && page_text[0] && app->font_small &&
+        TTF_SizeUTF8(app->font_small, page_text, &page_w, &page_h) == 0 && page_w > 0) {
+        room = SCREEN_W - 16 - page_w - 16 - 24;
+        if (room < 160)
+            room = 160;
+    }
+    if (!app->theme.hide_hints && legend && legend[0] && app->font_small) {
+        int legend_w = 0;
+        int legend_h = 0;
+        int clip = 0;
+        if (TTF_SizeUTF8(app->font_small, legend, &legend_w, &legend_h) == 0 && legend_w > room)
+            clip = room;
+        draw_text(app, app->font_small, legend, 16, y, hint, clip);
+    }
+    draw_page_counter(app, page_text, y, page);
+}
+
+/* Width of the title before it meets the clock. 460 is the old overflow clip.
+   A wider clock, or the wifi glyph, shrinks it. */
+static int title_clip_width(const App *app)
+{
+    char status[32];
+    int text_w = 0;
+    int text_h = 0;
+    int battery_x = SCREEN_W - 16 - 31;
+    int left = battery_x;
+    int max_w;
+    int title_x = onion_title_rect(0, 0, 0).x;
+
+    if (!app)
+        return 460;
+    format_status_text(app, status, sizeof(status));
+    if (app->font_small && status[0] &&
+        TTF_SizeUTF8(app->font_small, status, &text_w, &text_h) == 0)
+        left = battery_x - 6 - text_w;
+    if (app->wifi_link_up)
+        left -= 28;
+    left -= 12;
+    max_w = left - title_x;
+    if (max_w > 460)
+        max_w = 460;
+    if (max_w < 80)
+        max_w = 80;
+    return max_w;
+}
+
+static int theme_has_system_icons(const App *app)
+{
+    char path[576];
+    return theme_asset(&app->theme, "icons/gb.png", path, sizeof(path)) ||
+           theme_asset(&app->theme, "icons/fc.png", path, sizeof(path));
+}
+
+static int theme_has_onion_list(const App *app)
+{
+    char path[576];
+    return theme_asset(&app->theme, app->theme.asset_list_row, path, sizeof(path));
+}
+
+static int use_onion_text_list(const App *app)
+{
+    if (!theme_has_onion_list(app))
+        return 0;
+    if (app->view == VIEW_HOME || app->view == VIEW_KEYPAD || app->view == VIEW_RECENTS)
+        return 0;
+    if (layout_grid(app))
+        return 0;
+    return 1;
+}
+
+/* Every titled screen uses this. Title face and title color, placed by
+   onion_title_rect(). A long name is ellipsized so it stays clear of the clock. */
+static void draw_onion_title(App *app)
+{
+    TTF_Font *font = app->font_title ? app->font_title : app->font;
+    OnionRect place;
+    SDL_Color ink = color_of(app->theme.title_color, 0xF4, 0xEB, 0xDD);
+    char shown[192];
+    int text_w = 0;
+    int text_h = 0;
+    int max_w;
+    if (!font || !app->title[0])
+        return;
+    if (TTF_SizeUTF8(font, app->title, &text_w, &text_h) != 0)
+        return;
+    max_w = title_clip_width(app);
+    place = onion_title_rect(text_w, text_h, max_w);
+    ellipsize_text(font, app->title, max_w, shown, sizeof(shown));
+    draw_text(app, font, shown, place.x, place.y, ink, max_w);
+}
+
+/* Load the four badge pictures once for this theme. A missing file stays
+   empty: the tile gets no badge and no box. The active theme wins. The
+   Default theme under the share directory is the fallback, same as a font
+   that the active theme does not ship. */
+static void ensure_rating_badges(App *app)
+{
+    PlayRating level;
+    if (!app || app->rating_loaded)
+        return;
+    if (!app->renderer)
+        return;
+    app->rating_loaded = 1;
+    for (level = RATING_GREAT; level <= RATING_EXPERIMENTAL; level++) {
+        char path[576];
+        const char *name = ratings_icon_name(level);
+        SDL_Texture *tex;
+        path[0] = '\0';
+        if (!name || !theme_asset_or_default(&app->theme, app->share_dir, name, path, sizeof(path)))
+            continue;
+        tex = IMG_LoadTexture(app->renderer, path);
+        if (!tex) {
+            fprintf(stderr, "onion-launcher: rating badge did not load: %s\n", path);
+            continue;
+        }
+        SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+        app->rating_tex[level] = tex;
+    }
+}
+
+/* The approved sticker is a 25x15 capsule with a 1 px ring outside it, so
+   the Default file is 27x17. Its top-right corner sits 1 px in from the
+   art's right edge and 2 px below the art's top. That puts the capsule
+   2 px in and 3 px down, just under the focus bracket. Any theme picture
+   uses that same corner, and the copy is clipped to the art box. */
+static void draw_rating_badge(App *app, const Item *item, SDL_Rect art)
+{
+    const System *system;
+    PlayRating level;
+    SDL_Texture *tex;
+    SDL_Rect dest;
+    int tex_w = 0;
+    int tex_h = 0;
+    if (!app || !item || item->kind != KIND_SYSTEM)
+        return;
+    if (item->system_index < 0 || item->system_index >= app->catalog.system_count)
+        return;
+    if (art.w < 1 || art.h < 1)
+        return;
+    system = &app->catalog.systems[item->system_index];
+    level = ratings_lookup(&app->ratings, system->name);
+    if (level == RATING_NONE)
+        return;
+    tex = app->rating_tex[level];
+    if (!tex)
+        return;
+    SDL_QueryTexture(tex, NULL, NULL, &tex_w, &tex_h);
+    if (tex_w < 1 || tex_h < 1)
+        return;
+    dest.w = tex_w;
+    dest.h = tex_h;
+    dest.x = art.x + art.w - 1 - tex_w;
+    dest.y = art.y + 2;
+    SDL_RenderSetClipRect(app->renderer, &art);
+    SDL_RenderCopy(app->renderer, tex, NULL, &dest);
+    SDL_RenderSetClipRect(app->renderer, NULL);
+}
+
+/* Console list: four columns, two rows, icons at their real size.
+   The label uses the grid font and sits in the clear band under the glyph.
+   The picture is not swapped for a selected asset on Default: there is no
+   icons/sel set, and gridSelected is charcoal on the charcoal page, so a
+   label recolor through label_ink() draws the same ivory as the idle label.
+   Corner brackets and a highlight-colored caption mark the focus instead.
+   The caption calls caption_ink(), which the home screen calls too.
+   A theme that does ship icons/sel/<stem>.png or <stem>-f.png still uses it. */
+static void draw_onion_systems(App *app)
+{
+    static const int col_w = 160;
+    static const int row_y[2] = {52, 224};
+    int page = 8;
+    int i;
+    TTF_Font *labels = app->font_grid3 ? app->font_grid3 : app->font_grid;
+    char page_text[32];
+
+    draw_background(app);
+    draw_onion_title(app);
+    ensure_rating_badges(app);
+
+    for (i = 0; i < page; i++) {
+        int index = app->scroll + i;
+        int col;
+        int row;
+        const Item *item;
+        char icon[576];
+        SDL_Texture *texture;
+        SDL_Rect dest;
+        int selected;
+        if (index >= app->item_count || index < 0)
+            break;
+        item = &app->items[index];
+        col = i % 4;
+        row = i / 4;
+        if (row > 1)
+            break;
+        if (!item->icon_stem[0]) {
+            if (labels && item->label[0])
+                draw_text(app, labels, item->label, 16, row_y[0] + 24,
+                          label_ink(app, 0, 0), SCREEN_W - 32);
+            continue;
+        }
+        selected = index == app->selected;
+        icon[0] = '\0';
+        if (selected) {
+            char sel_name[160];
+            snprintf(sel_name, sizeof(sel_name), "icons/sel/%s.png", item->icon_stem);
+            theme_asset(&app->theme, sel_name, icon, sizeof(icon));
+        }
+        if (!icon[0])
+            icon_path_for_item(app, item, selected, icon, sizeof(icon));
+        texture = cached_texture(app, icon);
+        dest.w = 120;
+        dest.h = 130;
+        if (texture)
+            SDL_QueryTexture(texture, NULL, NULL, &dest.w, &dest.h);
+        if (dest.w > 150 && dest.w > 0) {
+            dest.h = dest.h * 150 / dest.w;
+            dest.w = 150;
+        }
+        if (dest.h > 150 && dest.h > 0) {
+            dest.w = dest.w * 150 / dest.h;
+            dest.h = 150;
+        }
+        dest.x = col * col_w + (col_w - dest.w) / 2;
+        dest.y = row_y[row];
+        if (texture)
+            SDL_RenderCopy(app->renderer, texture, NULL, &dest);
+        else if (item->icon_stem[0])
+            draw_glyph(app, item->icon_stem, item->label, dest, icon_ink(app));
+        if (selected)
+            draw_focus_brackets(app->renderer, dest, focus_mark(app));
+        draw_rating_badge(app, item, dest);
+        if (!app->theme.hide_icon_labels && labels && item->label[0]) {
+            int text_w = 0;
+            int text_h = 0;
+            int text_x = dest.x;
+            TTF_Font *used = labels;
+            SDL_Color ink = caption_ink(app, selected);
+            if (TTF_SizeUTF8(used, item->label, &text_w, &text_h) == 0 &&
+                text_w > col_w - 8 && app->font_grid3_small) {
+                used = app->font_grid3_small;
+                TTF_SizeUTF8(used, item->label, &text_w, &text_h);
+            }
+            if (text_w > col_w - 8)
+                text_x = col * col_w + 4;
+            else if (text_w > 0)
+                text_x = col * col_w + (col_w - text_w) / 2;
+            /* The caption used to sit inside the texture. These 120x130
+               illustrations fill that canvas, so the caption covered the
+               hardware. Keep the full picture and put the words under it. */
+            draw_text(app, used, item->label, text_x, dest.y + dest.h + 2, ink, col_w - 8);
+        }
+    }
+
+    draw_battery_widget(app);
+    if (app->item_count > 0) {
+        int pages = (app->item_count + page - 1) / page;
+        int current = (app->scroll / page) + 1;
+        if (pages < 1)
+            pages = 1;
+        snprintf(page_text, sizeof(page_text), "%d/%d", current, pages);
+    } else {
+        snprintf(page_text, sizeof(page_text), "0/0");
+    }
+    draw_onion_footer(app, footer_legend(app), page_text);
+}
+
+/* Onion's main menu, from the theme preview that matches MainUI:
+   the top decoration is centered on y=30, icons sit in four fixed slots,
+   and labels are drawn at y=268. Selection is the -f icon, not a filled bar.
+   The selected caption uses caption_ink(), the same helper as the grid. */
+static void draw_onion_home(App *app)
+{
+    static const int slot_x[4] = {10, 165, 320, 475};
+    int shown = app->item_count < 4 ? app->item_count : 4;
+    int i;
+    int bar_w = 0;
+    int bar_h = 0;
+    TTF_Font *labels = app->font_grid ? app->font_grid : app->font_small;
+
+    draw_background(app);
+    blit_asset(app, "bg-title.png", 0, 0, NULL, NULL);
+    if (asset_size(app, app->theme.asset_topbar, &bar_w, &bar_h))
+        blit_asset(app, app->theme.asset_topbar, 20, 30 - bar_h / 2, NULL, NULL);
+    blit_asset(app, "div-line-h.png", 0, 60, NULL, NULL);
+
+    for (i = 0; i < shown; i++) {
+        const Item *item = &app->items[i];
+        const char *base = onion_icon_base(item);
+        int icon_w = 156;
+        int icon_h = 0;
+        int selected = i == app->selected;
+        char focused[64];
+        char idle[64];
+        const char *used;
+        if (!base)
+            continue;
+        snprintf(focused, sizeof(focused), "%s-f.png", base);
+        snprintf(idle, sizeof(idle), "%s-n.png", base);
+        used = (selected && asset_size(app, focused, &icon_w, &icon_h)) ? focused : idle;
+        if (!asset_size(app, used, &icon_w, &icon_h))
+            continue;
+        blit_asset(app, used, slot_x[i], 230 - icon_h / 2, &icon_w, &icon_h);
+        if (!app->theme.hide_icon_labels && labels) {
+            int text_w = 0;
+            int text_h = 0;
+            int text_x = slot_x[i];
+            SDL_Color ink = caption_ink(app, selected);
+            if (TTF_SizeUTF8(labels, item->label, &text_w, &text_h) == 0)
+                text_x = slot_x[i] + (icon_w - text_w) / 2;
+            draw_text(app, labels, item->label, text_x, 268, ink, 0);
+        }
+    }
+
+    draw_onion_title(app);
+    draw_battery_widget(app);
+    draw_onion_footer(app, footer_legend(app), NULL);
+}
+
+static void fit_inside(int src_w, int src_h, int box_x, int box_y, int box_w, int box_h, SDL_Rect *dest)
+{
+    double scale;
+    if (src_w < 1 || src_h < 1 || box_w < 1 || box_h < 1) {
+        dest->x = box_x;
+        dest->y = box_y;
+        dest->w = box_w > 0 ? box_w : 1;
+        dest->h = box_h > 0 ? box_h : 1;
+        return;
+    }
+    scale = (double)box_w / (double)src_w;
+    if ((double)src_h * scale > (double)box_h)
+        scale = (double)box_h / (double)src_h;
+    dest->w = (int)((double)src_w * scale + 0.5);
+    dest->h = (int)((double)src_h * scale + 0.5);
+    if (dest->w < 1)
+        dest->w = 1;
+    if (dest->h < 1)
+        dest->h = 1;
+    dest->x = box_x + (box_w - dest->w) / 2;
+    dest->y = box_y + (box_h - dest->h) / 2;
+}
+
+/* IMG_LoadTexture failures used to disappear. Log the path once per launch
+   so a bad PNG on Favorites is visible in the boot journal. */
+static void log_art_load_failure(const char *path)
+{
+    static char last[512];
+    const char *err;
+    if (!path || !path[0] || strcmp(last, path) == 0)
+        return;
+    str_copy(last, sizeof(last), path);
+    err = IMG_GetError();
+    fprintf(stderr, "onion-launcher: art did not load: %s (%s)\n", path, err ? err : "");
+}
+
+static int list_shows_art(const App *app)
+{
+    return app->view == VIEW_GAMES || app->view == VIEW_FAVORITES;
+}
+
+/* Fit the selected row's art into the shared box and pin it to the right
+   edge. The picture keeps its own aspect. Labels are not moved aside:
+   the art may cover them. A missing file or a failed decode draws nothing. */
+static void draw_list_art(App *app, const Item *item)
+{
+    SDL_Texture *art;
+    SDL_Rect dest;
+    int aw = 0;
+    int ah = 0;
+    int box_w = (SCREEN_W * 2) / 5;
+    int box_h = ONION_LIST_LIMIT - ONION_LIST_TOP;
+    int box_x = SCREEN_W - box_w;
+    int box_y = ONION_LIST_TOP;
+    if (!list_shows_art(app) || !item || !item->image[0] || !file_exists(item->image))
+        return;
+    art = cached_texture(app, item->image);
+    if (!art) {
+        log_art_load_failure(item->image);
+        return;
+    }
+    SDL_QueryTexture(art, NULL, NULL, &aw, &ah);
+    fit_inside(aw, ah, box_x, box_y, box_w, box_h, &dest);
+    dest.x = box_x + box_w - dest.w;
+    SDL_RenderCopy(app->renderer, art, NULL, &dest);
+}
+
+static int adjuster_kind(ItemKind kind)
+{
+    return kind == KIND_BRIGHTNESS || kind == KIND_MENUSOUND || kind == KIND_SLEEP ||
+           kind == KIND_CLOCK_TOGGLE;
+}
+
+static SDL_Color badge_ink_for(const App *app, const Item *item, SDL_Color surface)
+{
+    SDL_Color on_dark;
+    SDL_Color on_light;
+    if (item && item->badge[0] &&
+        (strcmp(item->badge, "Connected") == 0 || strcmp(item->badge, "Saved") == 0 ||
+         strcmp(item->badge, "Enabled") == 0)) {
+        on_dark = sdl_rgb(139, 195, 74);
+        on_light = sdl_rgb(0x0A, 0x4F, 0x22);
+    } else {
+        on_dark = color_of(app->theme.hint_color, 220, 224, 230);
+        on_light = sdl_rgb(0x2B, 0x2A, 0x28);
+    }
+    return semantic_on(surface, on_dark, on_light);
+}
+
+static void draw_chevron(SDL_Renderer *renderer, int x, int mid_y, int dir, SDL_Color ink)
+{
+    int px[3];
+    int py[3];
+    int minx;
+    int maxx;
+    int miny;
+    int maxy;
+    int i;
+    SDL_SetRenderDrawColor(renderer, ink.r, ink.g, ink.b, ink.a);
+    if (dir < 0) {
+        px[0] = x + 10;
+        py[0] = mid_y - 7;
+        px[1] = x + 10;
+        py[1] = mid_y + 7;
+        px[2] = x;
+        py[2] = mid_y;
+    } else {
+        px[0] = x;
+        py[0] = mid_y - 7;
+        px[1] = x;
+        py[1] = mid_y + 7;
+        px[2] = x + 10;
+        py[2] = mid_y;
+    }
+    minx = maxx = px[0];
+    miny = maxy = py[0];
+    for (i = 1; i < 3; i++) {
+        if (px[i] < minx)
+            minx = px[i];
+        if (px[i] > maxx)
+            maxx = px[i];
+        if (py[i] < miny)
+            miny = py[i];
+        if (py[i] > maxy)
+            maxy = py[i];
+    }
+    fill_poly(renderer, px, py, 3, minx, miny, maxx, maxy);
+}
+
+/* Box one field of a value such as "2:35 PM" or "Nov 17, 2026".
+   field is 1-based. The box is the glyph ink plus 3 px, and it stops 1 px
+   short of a neighboring ':' or ',' so those stay visible on the row. */
+static void draw_edit_fields(App *app, TTF_Font *font, const char *value, int field, int x, int text_y, SDL_Rect row, SDL_Color ink)
+{
+    char prefix[96];
+    int len;
+    int i = 0;
+    int n = 0;
+    SDL_Color page = color_of(app->theme.background, 0x2B, 0x2A, 0x28);
+    SDL_Color ivory = color_of(app->theme.list_color, 0xF4, 0xEB, 0xDD);
+    if (!font || !value)
+        return;
+    len = (int)strlen(value);
+    while (i < len) {
+        int start = i;
+        int alnum = isalnum((unsigned char)value[i]) != 0;
+        while (i < len && (isalnum((unsigned char)value[i]) != 0) == alnum)
+            i++;
+        if (!alnum)
+            continue;
+        n++;
+        if (n == field) {
+            int x0 = 0;
+            int x1 = 0;
+            int h = 0;
+            int minx = 0;
+            int maxx = 0;
+            int miny = 0;
+            int maxy = 0;
+            int adv = 0;
+            int ink_l;
+            int ink_r;
+            int lim_l = -10000;
+            int lim_r = 10000;
+            char piece[32];
+            SDL_Rect box;
+            memcpy(prefix, value, (size_t)start);
+            prefix[start] = '\0';
+            if (start > 0)
+                TTF_SizeUTF8(font, prefix, &x0, &h);
+            memcpy(prefix, value, (size_t)i);
+            prefix[i] = '\0';
+            TTF_SizeUTF8(font, prefix, &x1, &h);
+            ink_l = x0;
+            ink_r = x1;
+            if (TTF_GlyphMetrics(font, (Uint16)(unsigned char)value[start], &minx, &maxx, &miny, &maxy, &adv) == 0)
+                ink_l = x0 + minx;
+            if (TTF_GlyphMetrics(font, (Uint16)(unsigned char)value[i - 1], &minx, &maxx, &miny, &maxy, &adv) == 0)
+                ink_r = x1 - adv + maxx;
+            if (start > 0 && value[start - 1] != ' ' &&
+                TTF_GlyphMetrics(font, (Uint16)(unsigned char)value[start - 1], &minx, &maxx, &miny, &maxy, &adv) == 0)
+                lim_l = x0 - adv + maxx + 1;
+            if (i < len && value[i] != ' ' &&
+                TTF_GlyphMetrics(font, (Uint16)(unsigned char)value[i], &minx, &maxx, &miny, &maxy, &adv) == 0)
+                lim_r = x1 + minx - 1;
+            box.x = ink_l - 3 < lim_l ? lim_l : ink_l - 3;
+            box.w = (ink_r + 3 > lim_r ? lim_r : ink_r + 3) - box.x;
+            box.x += x;
+            box.y = row.y + 6;
+            box.h = row.h - 12;
+            if (box.h < 8)
+                box.h = 8;
+            SDL_SetRenderDrawColor(app->renderer, page.r, page.g, page.b, 255);
+            SDL_RenderFillRect(app->renderer, &box);
+            draw_text(app, font, value, x, text_y, ink, 400);
+            memcpy(piece, value + start, (size_t)(i - start));
+            piece[i - start] = '\0';
+            draw_text(app, font, piece, x + x0, text_y, ivory, 200);
+        }
+    }
+}
+
+/* Favorites, Settings, and game lists share the text list: the shared title,
+   the battery widget, a list row under the selection, and the shared footer.
+   Box art is the same rectangle on every console.
+   Recents is a two-tile page and does not use this drawer. */
+static void draw_onion_text_list(App *app)
+{
+    int page = page_size(app);
+    int i;
+    SDL_Color text = color_of(app->theme.list_color, 255, 255, 255);
+    const Item *selected_item = (app->item_count > 0 && app->selected >= 0 && app->selected < app->item_count)
+                                    ? &app->items[app->selected]
+                                    : NULL;
+    char page_text[32];
+
+    draw_background(app);
+    draw_onion_title(app);
+    draw_battery_widget(app);
+
+    for (i = 0; i < page; i++) {
+        int index = app->scroll + i;
+        const Item *item;
+        char icon[576];
+        SDL_Texture *texture;
+        int text_x = 28;
+        int text_h = 0;
+        int text_w = 0;
+        SDL_Color hint = color_of(app->theme.hint_color, 0xD8, 0xBC, 0x7E);
+        SDL_Color ink = index == app->selected ? selected_ink(app) : text;
+        int row_y;
+        int label_w;
+        int edit_field = (app->clock_edit && index == app->selected) ? app->clock_field + 1 : 0;
+        if (index >= app->item_count || index < 0)
+            break;
+        item = &app->items[index];
+        row_y = ONION_LIST_TOP + i * ONION_LIST_ROW;
+        if (item->disabled)
+            ink = hint;
+        if (index == app->selected && !item->disabled)
+            blit_asset(app, app->theme.asset_list_row, 0, row_y, NULL, NULL);
+        icon_path_for_item(app, item, index == app->selected, icon, sizeof(icon));
+        texture = cached_texture(app, icon);
+        if (texture || item->icon_stem[0]) {
+            SDL_Rect dest;
+            dest.w = 40;
+            dest.h = 40;
+            dest.x = 16;
+            dest.y = row_y + (ONION_LIST_ROW - dest.h) / 2;
+            if (texture)
+                SDL_RenderCopy(app->renderer, texture, NULL, &dest);
+            else
+                draw_glyph(app, item->icon_stem, item->label, dest, icon_ink(app));
+            text_x = dest.x + dest.w + 12;
+        }
+        if (app->view == VIEW_WIFI && strcmp(item->icon_stem, "ssid") == 0)
+            text_x += 24;
+        /* Full width. Art may cover the tail. 28 + 596 + 16 = 640. */
+        label_w = SCREEN_W - text_x - 16;
+        if (item->badge[0]) {
+            int badge_w = 0;
+            int badge_h = 0;
+            int pad = (adjuster_kind(item->kind) && !item->disabled) ? 16 : 0;
+            TTF_Font *badge_font = app->font ? app->font : app->font_small;
+            SDL_Color badge_ink = index == app->selected ? ink : badge_ink_for(app, item, row_surface(app, 0));
+            if (item->disabled)
+                badge_ink = hint;
+            if (badge_font && TTF_SizeUTF8(badge_font, item->badge, &badge_w, &badge_h) == 0) {
+                int badge_x = text_x + label_w - badge_w - pad;
+                int mid_y = row_y + ONION_LIST_ROW / 2;
+                int text_y = row_y + (ONION_LIST_ROW - badge_h) / 2;
+                SDL_Rect row_box;
+                if (badge_x < text_x + 40)
+                    badge_x = text_x + 40;
+                if (pad) {
+                    draw_chevron(app->renderer, badge_x - 14, mid_y, -1, badge_ink);
+                    draw_chevron(app->renderer, badge_x + badge_w + 4, mid_y, 1, badge_ink);
+                }
+                row_box.x = 0;
+                row_box.y = row_y;
+                row_box.w = SCREEN_W;
+                row_box.h = ONION_LIST_ROW;
+                if (edit_field > 0)
+                    draw_edit_fields(app, badge_font, item->badge, edit_field, badge_x, text_y, row_box, badge_ink);
+                else
+                    draw_text(app, badge_font, item->badge, badge_x, text_y, badge_ink, badge_w + 4);
+                if (badge_x - pad - text_x - 12 < label_w)
+                    label_w = badge_x - pad - text_x - 12;
+            }
+        }
+        if (label_w < 40)
+            label_w = 40;
+        if (app->font)
+            TTF_SizeUTF8(app->font, item->label, &text_w, &text_h);
+        draw_text(app, app->font, item->label, text_x, row_y + (ONION_LIST_ROW - text_h) / 2, ink, label_w);
+    }
+
+    draw_list_art(app, selected_item);
+
+    if (app->item_count > 0)
+        snprintf(page_text, sizeof(page_text), "%d/%d", app->selected + 1, app->item_count);
+    else
+        snprintf(page_text, sizeof(page_text), "0/0");
+    draw_onion_footer(app, footer_legend(app), page_text);
+}
+
+/* Text-only submenus get thin dividers; the main Settings list keeps its icons. */
+static int list_dividers(const App *app)
+{
+    return app->view == VIEW_WIFI || app->view == VIEW_THEMES ||
+           app->view == VIEW_BLUETOOTH || app->view == VIEW_SERVICES || app->view == VIEW_NETINFO ||
+           app->view == VIEW_CLOCK || app->view == VIEW_TZ;
+}
+
+static const char *list_hints(const App *app)
+{
+    if (app->view == VIEW_CLOCK && app->clock_edit == CLOCK_EDIT_TIME)
+        return "A Select  |  B Back  |  Left/Right HH:MM  |  Up/Down Change";
+    if (app->view == VIEW_CLOCK && app->clock_edit == CLOCK_EDIT_DATE)
+        return "A Select  |  B Back  |  Left/Right MM-DD-YYYY  |  Up/Down Change";
+    if (app->view == VIEW_TZ)
+        return "A Select  |  B Back  |  Left/Right Page Up/Down  |  Up/Down +1/-1";
+    if (app->view == VIEW_HOME)
+        return "A Select";
+    if (app->view == VIEW_RECENTS)
+        return "A Select  |  B Back  |  Y Favorite  |  Left/Right Page";
+    if (app->view == VIEW_GAMES || app->view == VIEW_FAVORITES)
+        return "A Select  |  B Back  |  Y Favorite";
+    if (app->view == VIEW_NETINFO)
+        return "B Back";
+    if (app->view == VIEW_WIFI && wifi_row_forgettable(app))
+        return "A Select  |  B Back  |  Y Forget";
+    /* Settings, the clock screen, and the other submenus share this.
+       Value rows (brightness, volume, sleep, automatic time, 24-hour)
+       still change with Left/Right; the footer stays the select/back line. */
+    return "A Select  |  B Back";
+}
+
+static void draw_page_counter(App *app, const char *page_text, int y, SDL_Color color)
+{
+    int text_w = 0;
+    int text_h = 0;
+    if (!page_text || !page_text[0] || !app->font_small)
+        return;
+    if (TTF_SizeUTF8(app->font_small, page_text, &text_w, &text_h) != 0)
+        return;
+    /* A fixed 56 px slot clips "131/408". Measure and pin the right edge. */
+    draw_text(app, app->font_small, page_text, SCREEN_W - text_w - 16, y, color, text_w + 4);
+}
+
+/* Chop a caption to max_w and add an ellipsis. Names that already fit are copied. */
+static void ellipsize_text(TTF_Font *font, const char *text, int max_w, char *dst, size_t dst_len)
+{
+    int width = 0;
+    int height = 0;
+    size_t len;
+    if (!dst || dst_len == 0)
+        return;
+    dst[0] = '\0';
+    if (!text)
+        return;
+    str_copy(dst, dst_len, text);
+    if (!font || max_w <= 0)
+        return;
+    if (TTF_SizeUTF8(font, dst, &width, &height) != 0 || width <= max_w)
+        return;
+    len = strlen(dst);
+    while (len > 0) {
+        len--;
+        while (len > 0 && ((unsigned char)dst[len] & 0xC0) == 0x80)
+            len--;
+        if (len + 4 >= dst_len)
+            continue;
+        memcpy(dst + len, "...", 4);
+        if (TTF_SizeUTF8(font, dst, &width, &height) != 0)
+            return;
+        if (width <= max_w)
+            return;
+    }
+    str_copy(dst, dst_len, "...");
+}
+
+static int path_is_state_shot(const char *path)
+{
+    return path && (str_ends_with_ci(path, ".state.auto.png") || str_ends_with_ci(path, ".state.png"));
+}
+
+/* One Recents tile. The well is the placeholder when the picture is missing
+   or did not load. The picture is letterboxed into the square. Brackets sit
+   on the square, not on the caption. */
+static void draw_recent_tile(App *app, const Item *item, SDL_Rect box, int selected)
+{
+    SDL_Color well = sdl_rgb(0x1C, 0x1B, 0x1A);
+    SDL_Color edge = sdl_rgb(0x3A, 0x36, 0x32);
+    TTF_Font *font = app->font_grid ? app->font_grid : app->font;
+    char caption[192];
+    int text_w = 0;
+    int text_h = 0;
+    int text_x;
+    SDL_Texture *art = NULL;
+    const int caption_w = 270;
+
+    fill_box(app->renderer, box.x, box.y, box.w, box.h, well);
+    SDL_SetRenderDrawColor(app->renderer, edge.r, edge.g, edge.b, 255);
+    SDL_RenderDrawRect(app->renderer, &box);
+
+    if (item->image[0] && file_exists(item->image)) {
+        art = cached_texture(app, item->image);
+        if (!art)
+            log_art_load_failure(item->image);
+    }
+    if (art) {
+        SDL_Rect dest;
+        int aw = 0;
+        int ah = 0;
+        if (path_is_state_shot(item->image))
+            SDL_SetTextureScaleMode(art, SDL_ScaleModeNearest);
+        SDL_QueryTexture(art, NULL, NULL, &aw, &ah);
+        fit_inside(aw, ah, box.x, box.y, box.w, box.h, &dest);
+        SDL_RenderCopy(app->renderer, art, NULL, &dest);
+    }
+    if (selected)
+        draw_focus_brackets(app->renderer, box, focus_mark(app));
+    if (!font || !item->label[0])
+        return;
+    ellipsize_text(font, item->label, caption_w, caption, sizeof(caption));
+    if (TTF_SizeUTF8(font, caption, &text_w, &text_h) != 0)
+        return;
+    if (text_w > caption_w)
+        text_x = box.x + 4;
+    else
+        text_x = box.x + (box.w - text_w) / 2;
+    draw_text(app, font, caption, text_x, 356, caption_ink(app, selected), 0);
+}
+
+/* Two pictures per page. Boxes are 278x278 at (28, 70) and (334, 70).
+   An empty slot draws nothing. No games draws one centered line and no page number. */
+static void draw_onion_recents(App *app)
+{
+    static const int box_x[2] = {28, 334};
+    int scroll = 0;
+    int page = 0;
+    int pages = 0;
+    int slot;
+    char page_text[32];
+
+    draw_background(app);
+    draw_onion_title(app);
+    draw_battery_widget(app);
+
+    recents_page(app->item_count, app->selected, &scroll, &page, &pages);
+    if (pages <= 0) {
+        TTF_Font *font = app->font ? app->font : app->font_small;
+        const char *message = "No recent games";
+        int text_w = 0;
+        int text_h = 0;
+        SDL_Color ivory = color_of(app->theme.list_color, 0xF4, 0xEB, 0xDD);
+        if (font && TTF_SizeUTF8(font, message, &text_w, &text_h) == 0) {
+            int y = (ONION_LIST_TOP + ONION_LIST_LIMIT) / 2 - text_h / 2;
+            draw_text(app, font, message, (SCREEN_W - text_w) / 2, y, ivory, 0);
+        }
+    } else {
+        for (slot = 0; slot < 2; slot++) {
+            int index = scroll + slot;
+            SDL_Rect box;
+            if (index < 0 || index >= app->item_count)
+                continue;
+            if (app->items[index].kind != KIND_GAME)
+                continue;
+            box.x = box_x[slot];
+            box.y = 70;
+            box.w = 278;
+            box.h = 278;
+            draw_recent_tile(app, &app->items[index], box, index == app->selected);
+        }
+    }
+
+    page_text[0] = '\0';
+    if (pages > 0)
+        snprintf(page_text, sizeof(page_text), "%d/%d", page, pages);
+    draw_onion_footer(app, footer_legend(app), page_text[0] ? page_text : NULL);
+}
+
+/* True when the highlighted Wi-Fi row is a saved or connected network. */
+static int wifi_row_forgettable(const App *app)
+{
+    const Item *item;
+    if (app->view != VIEW_WIFI || app->selected < 0 || app->selected >= app->item_count)
+        return 0;
+    item = &app->items[app->selected];
+    return strcmp(item->icon_stem, "ssid") == 0 &&
+           (strcmp(item->badge, "Connected") == 0 || strcmp(item->badge, "Saved") == 0);
+}
+
+static void draw_list(App *app)
+{
+    int page;
+    if (app->view == VIEW_CLOCK)
+        refresh_clock_rows(app);
+    if (app->view == VIEW_HOME && theme_has_onion_home(app)) {
+        draw_onion_home(app);
+        return;
+    }
+    if (app->view == VIEW_SYSTEMS && theme_has_system_icons(app)) {
+        draw_onion_systems(app);
+        return;
+    }
+    if (app->view == VIEW_KEYPAD) {
+        draw_keypad(app);
+        return;
+    }
+    if (app->view == VIEW_RECENTS) {
+        draw_onion_recents(app);
+        return;
+    }
+    if (use_onion_text_list(app)) {
+        draw_onion_text_list(app);
+        return;
+    }
+    page = page_size(app);
+    int i;
+    SDL_Color text = color_of(app->theme.list_color, 255, 255, 255);
+    SDL_Color hint = color_of(app->theme.hint_color, 220, 224, 230);
+    char page_text[32];
+    const Item *selected_item = (app->item_count > 0 && app->selected >= 0 && app->selected < app->item_count)
+                                    ? &app->items[app->selected]
+                                    : NULL;
+
+    draw_background(app);
+
+    draw_onion_title(app);
+    draw_battery_widget(app);
+
+    if (app->view == VIEW_HOME) {
+        int cell_w = SCREEN_W / 4;
+        int cell_h = SCREEN_H - TOP_H - BOTTOM_H;
+        int shown = app->item_count < 4 ? app->item_count : 4;
+        for (i = 0; i < shown; i++) {
+            SDL_Rect cell;
+            SDL_Rect dest;
+            const Item *item = &app->items[i];
+            char icon[576];
+            SDL_Texture *texture;
+            int block_h = 96 + 28;
+            int top;
+            cell.x = i * cell_w + 6;
+            cell.y = TOP_H + 6;
+            cell.w = cell_w - 12;
+            cell.h = cell_h - 12;
+            if (i == app->selected)
+                draw_focus_fill(app->renderer, cell, color_of(app->theme.highlight, 0xE8, 0xA0, 0xCC), selected_ink(app));
+            top = cell.y + (cell.h - block_h) / 2;
+            dest.w = 96;
+            dest.h = 96;
+            dest.x = cell.x + (cell.w - dest.w) / 2;
+            dest.y = top;
+            icon_path_for_item(app, item, i == app->selected, icon, sizeof(icon));
+            texture = cached_texture(app, icon);
+            if (texture)
+                SDL_RenderCopy(app->renderer, texture, NULL, &dest);
+            else if (item->icon_stem[0])
+                draw_glyph(app, item->icon_stem, item->label, dest,
+                           i == app->selected ? selected_ink(app) : icon_ink(app));
+            if (!app->theme.hide_icon_labels) {
+                int text_w = 0;
+                int text_h = 0;
+                int text_x = cell.x + 8;
+                SDL_Color ink = label_ink(app, i == app->selected, i == app->selected);
+                if (app->font_small && TTF_SizeUTF8(app->font_small, item->label, &text_w, &text_h) == 0) {
+                    text_x = cell.x + (cell.w - text_w) / 2;
+                    if (text_x < cell.x + 4)
+                        text_x = cell.x + 4;
+                }
+                draw_text(app, app->font_small, item->label, text_x, top + 100, ink, cell.w - 8);
+            }
+        }
+    } else if (layout_grid(app)) {
+        int cell_w = SCREEN_W / GRID_COLS;
+        int cell_h = (SCREEN_H - TOP_H - BOTTOM_H) / GRID_ROWS;
+        for (i = 0; i < page; i++) {
+            int index = app->scroll + i;
+            int col = i % GRID_COLS;
+            int row = i / GRID_COLS;
+            SDL_Rect cell;
+            const Item *item;
+            char icon[576];
+            SDL_Texture *texture;
+            if (index >= app->item_count)
+                break;
+            item = &app->items[index];
+            cell.x = col * cell_w + 10;
+            cell.y = TOP_H + row * cell_h + 6;
+            cell.w = cell_w - 20;
+            cell.h = cell_h - 12;
+            if (index == app->selected)
+                draw_focus_fill(app->renderer, cell, color_of(app->theme.highlight, 0xE8, 0xA0, 0xCC), selected_ink(app));
+            icon_path_for_item(app, item, index == app->selected, icon, sizeof(icon));
+            texture = cached_texture(app, icon);
+            {
+                SDL_Rect dest;
+                dest.w = 64;
+                dest.h = 64;
+                dest.x = cell.x + (cell.w - dest.w) / 2;
+                dest.y = cell.y + 12;
+                if (texture)
+                    SDL_RenderCopy(app->renderer, texture, NULL, &dest);
+                else if (item->icon_stem[0])
+                    draw_glyph(app, item->icon_stem, item->label, dest,
+                               index == app->selected ? selected_ink(app) : icon_ink(app));
+            }
+            if (!app->theme.hide_icon_labels)
+                draw_text(app, app->font_small, item->label, cell.x + 8, cell.y + cell.h - 28,
+                          label_ink(app, index == app->selected, index == app->selected),
+                          cell.w - 16);
+        }
+    } else {
+        int row_w = SCREEN_W - 24;
+        for (i = 0; i < page; i++) {
+            int index = app->scroll + i;
+            SDL_Rect row;
+            const Item *item;
+            char icon[576];
+            char row_bg[576];
+            SDL_Texture *texture;
+            int text_x;
+            int solid = 0;
+            if (index >= app->item_count)
+                break;
+            item = &app->items[index];
+            row.x = 12;
+            row.y = TOP_H + i * LIST_ROW;
+            row.w = row_w;
+            row.h = LIST_ROW - 6;
+            if (theme_asset(&app->theme, row_focused(app, index) ? "bg-game-item-f.png" : "bg-game-item-n.png", row_bg, sizeof(row_bg)) || theme_asset(&app->theme, row_focused(app, index) ? app->theme.asset_list_row_large : app->theme.asset_list_row, row_bg, sizeof(row_bg)))
+            {
+                texture = cached_texture(app, row_bg);
+                if (texture)
+                    SDL_RenderCopy(app->renderer, texture, NULL, &row);
+            }
+            else if (row_focused(app, index))
+            {
+                solid = 1;
+                draw_focus_fill(app->renderer, row, color_of(app->theme.highlight, 0xE8, 0xA0, 0xCC), selected_ink(app));
+            }
+            if (list_dividers(app) && !row_focused(app, index) && !row_focused(app, index + 1) &&
+                index + 1 < app->item_count && i + 1 < page)
+            {
+                SDL_Color line = color_of(app->theme.hint_color, 220, 224, 230);
+                SDL_SetRenderDrawColor(app->renderer, line.r, line.g, line.b, 70);
+                SDL_RenderDrawLine(app->renderer, row.x + 14, row.y + LIST_ROW - 3, row.x + row.w - 14, row.y + LIST_ROW - 3);
+            }
+            icon_path_for_item(app, item, row_focused(app, index), icon, sizeof(icon));
+            texture = cached_texture(app, icon);
+            text_x = row.x + 14;
+            {
+                SDL_Rect dest;
+                dest.w = 36;
+                dest.h = 36;
+                dest.x = row.x + 10;
+                dest.y = row.y + (row.h - dest.h) / 2;
+                if (texture) {
+                    SDL_RenderCopy(app->renderer, texture, NULL, &dest);
+                    text_x = dest.x + dest.w + 12;
+                }
+                if (app->view == VIEW_WIFI && strcmp(item->icon_stem, "ssid") == 0)
+                    text_x += 24;
+            }
+            {
+                int label_w = row.x + row.w - text_x - 8;
+                int edit_field = (app->clock_edit && index == app->selected) ? app->clock_field + 1 : 0;
+                /* Image rows keep the previous white-on-skin rule. A solid fill uses the contrasting ink.
+                   Disabled Date and Time rows stay champagne gold and draw no arrows. */
+                SDL_Color ink = text;
+                SDL_Color badge_surface = row_surface(app, solid);
+                if (item->disabled)
+                    ink = hint;
+                else if (row_focused(app, index) && solid)
+                    ink = selected_ink(app);
+                else if (row_focused(app, index) && !theme_asset(&app->theme, "bg-game-item-f.png", row_bg, sizeof(row_bg)))
+                    ink = sdl_rgb(255, 255, 255);
+                if (item->badge[0]) {
+                    int badge_w = 0;
+                    int badge_h = 0;
+                    int pad = (adjuster_kind(item->kind) && !item->disabled) ? 16 : 0;
+                    TTF_Font *badge_font = app->font ? app->font : app->font_small;
+                    SDL_Color badge_ink = badge_ink_for(app, item, badge_surface);
+                    if (item->disabled)
+                        badge_ink = hint;
+                    else if (row_focused(app, index))
+                        badge_ink = ink;
+                    if (badge_font && TTF_SizeUTF8(badge_font, item->badge, &badge_w, &badge_h) == 0) {
+                        int badge_x = row.x + row.w - badge_w - 10 - pad;
+                        int mid_y = row.y + row.h / 2;
+                        if (pad) {
+                            draw_chevron(app->renderer, badge_x - 14, mid_y, -1, badge_ink);
+                            draw_chevron(app->renderer, badge_x + badge_w + 4, mid_y, 1, badge_ink);
+                        }
+                        if (edit_field > 0)
+                            draw_edit_fields(app, badge_font, item->badge, edit_field, badge_x, row.y + 12, row, badge_ink);
+                        else
+                            draw_text(app, badge_font, item->badge, badge_x, row.y + 12, badge_ink, badge_w + 4);
+                        if (badge_x - pad - text_x - 12 < label_w)
+                            label_w = badge_x - pad - text_x - 12;
+                    }
+                }
+                if (label_w < 40)
+                    label_w = 40;
+                draw_text(app, app->font, item->label, text_x, row.y + 12, ink, label_w);
+            }
+        }
+        draw_list_art(app, selected_item);
+    }
+
+    if (app->item_count > 0)
+        snprintf(page_text, sizeof(page_text), "%d/%d", app->selected + 1, app->item_count);
+    else
+        snprintf(page_text, sizeof(page_text), "0/0");
+    draw_onion_footer(app, footer_legend(app), page_text);
+}
+
+static const GameList *active_saved_list(const App *app)
+{
+    if (app->view == VIEW_RECENTS)
+        return &app->recents;
+    if (app->view == VIEW_FAVORITES)
+        return &app->favorites;
+    return NULL;
+}
+
+static int current_game(const App *app, Game *out, ListEntry *saved)
+{
+    const Item *item;
+    if (app->item_count <= 0)
+        return 0;
+    item = &app->items[app->selected];
+    if (item->kind != KIND_GAME || item->game_index < 0)
+        return 0;
+    if (app->view == VIEW_GAMES || app->view == VIEW_SETTINGS) {
+        if (item->game_index >= app->catalog.game_count)
+            return 0;
+        if (out)
+            *out = app->catalog.games[item->game_index];
+        if (saved)
+            list_entry_from_game(saved, &app->catalog.games[item->game_index]);
+        return 1;
+    }
+    {
+        const GameList *list = active_saved_list(app);
+        const ListEntry *entry;
+        if (!list || item->game_index >= list->count)
+            return 0;
+        entry = &list->entries[item->game_index];
+        if (saved)
+            *saved = *entry;
+        if (out) {
+            memset(out, 0, sizeof(*out));
+            str_copy(out->name, sizeof(out->name), entry->label);
+            str_copy(out->path, sizeof(out->path), entry->rompath);
+            str_copy(out->image, sizeof(out->image), entry->imgpath);
+            str_copy(out->system, sizeof(out->system), entry->system);
+            str_copy(out->command, sizeof(out->command), entry->command);
+        }
+        return 1;
+    }
+}
+
+static void launch_locale(void)
+{
+    /* foot refuses a non-UTF-8 locale, prints the warning on screen, and
+       with a fully invalid locale replaces the program with an empty shell.
+       C.UTF-8 is compiled into /storage/.config/locale by userconfig-setup. */
+    setenv("LANG", "C.UTF-8", 1);
+    setenv("LC_ALL", "C.UTF-8", 1);
+    setenv("LOCPATH", "/storage/.config/locale", 1);
+}
+
+static void write_kill_file(void)
+{
+    FILE *file = fopen("/tmp/.process-kill-data", "w");
+    if (!file)
+        return;
+    /* Menu+Start runs `killall` on this line. The Start scripts overwrite it
+       with a name that often does not match the binary (PortMaster, scummvm).
+       Refreshing it while the game runs keeps the hotkey aimed at the
+       programs that actually stay open. */
+    fputs("retroarch retroarch32 ppsspp scummvm PortMaster pugwash gptokeyb pico8\n", file);
+    fclose(file);
+}
+
+static void launch_command(App *app, const char *command, const ListEntry *entry)
+{
+    pid_t pid;
+    int status = 0;
+    int direct;
+    int note[2];
+    int own_session = 0;
+    char marked = 0;
+    char program[768];
+    if (!command || !command[0])
+        return;
+    direct = catalog_direct_launch(command, program, sizeof(program));
+    launch_locale();
+    /* Release the output before the game starts, or the track keeps the
+       device and the emulator opens silent. */
+    close_menu_audio(app);
+    if (pipe(note) != 0) {
+        open_menu_audio(app);
+        return;
+    }
+    pid = fork();
+    if (pid < 0) {
+        close(note[0]);
+        close(note[1]);
+        open_menu_audio(app);
+        return;
+    }
+    if (pid == 0) {
+        char ok = 1;
+        close(note[0]);
+        /* Success returns the new session id (this pid). Failure returns -1. */
+        if (setsid() != (pid_t)-1)
+            (void)!write(note[1], &ok, 1);
+        close(note[1]);
+        if (direct) {
+            execl(program, program, (char *)NULL);
+            execl("/bin/bash", "bash", program, (char *)NULL);
+            _exit(127);
+        }
+        execl("/bin/sh", "sh", "-c", command, (char *)NULL);
+        _exit(127);
+    }
+    close(note[1]);
+    own_session = read(note[0], &marked, 1) == 1;
+    close(note[0]);
+    if (app->window)
+        SDL_HideWindow(app->window);
+    /* The launcher keeps the gamepad open. Presses used to quit the game
+       stay in the device buffer and, once this menu is back, move the
+       highlight and open the next tool. That is the RetroArch, PPSSPP,
+       Hatari chain. Drop them while the game is running, and again after
+       the window is back, before the main loop sees them. */
+    drain_input();
+    write_kill_file();
+    for (;;) {
+        pid_t done = waitpid(pid, &status, WNOHANG);
+        if (done == pid || (done < 0 && errno != EINTR))
+            break;
+        write_kill_file();
+        drain_input();
+        SDL_Delay(100);
+    }
+    /* The script is gone. Anything it left in this session (a terminal, or
+       another emulator it had already started) goes with it. */
+    if (own_session) {
+        kill(-pid, SIGTERM);
+        SDL_Delay(200);
+        kill(-pid, SIGKILL);
+    }
+    unlink("/tmp/.process-kill-data");
+    drain_input();
+    if (app->window) {
+        SDL_ShowWindow(app->window);
+        SDL_RaiseWindow(app->window);
+    }
+    SDL_Delay(60);
+    drain_input();
+    open_menu_audio(app);
+    if (entry && entry->rompath[0]) {
+        gamelist_push_front(&app->recents, entry);
+        gamelist_save(&app->recents);
+    }
+    /* The screenshot just written should be the one on the tile. */
+    if (app->view == VIEW_RECENTS)
+        open_saved_list(app, VIEW_RECENTS, &app->recents, "Recents");
+}
+
+static const char *keypad_row(int row)
+{
+    static const char *rows[] = {
+        "abcdefghij",
+        "klmnopqrst",
+        "uvwxyz0123",
+        "456789-_.@",
+        "ABCDEFGHIJ",
+        "KLMNOPQRST",
+        "UVWXYZ!#$%"
+    };
+    if (row < 0 || row >= 7)
+        return NULL;
+    return rows[row];
+}
+
+static int keypad_cols(int row)
+{
+    const char *text = keypad_row(row);
+    if (text)
+        return (int)strlen(text);
+    if (row == 7)
+        return 3;
+    return 0;
+}
+
+static void draw_keypad(App *app)
+{
+    int row;
+    SDL_Color ink = color_of(app->theme.list_color, 255, 255, 255);
+    SDL_Color title = color_of(app->theme.title_color, 255, 255, 255);
+    const char *actions[] = {"Delete", "Space", "Connect"};
+    draw_background(app);
+    draw_text(app, app->font, app->pending_id, 16, 12, title, 400);
+    draw_text(app, app->font, app->secret[0] ? app->secret : "password", 16, 48, ink, 600);
+    for (row = 0; row < 7; row++) {
+        const char *text = keypad_row(row);
+        int col;
+        int len = text ? (int)strlen(text) : 0;
+        for (col = 0; col < len; col++) {
+            char letter[2];
+            SDL_Rect cell;
+            letter[0] = text[col];
+            letter[1] = '\0';
+            cell.x = 16 + col * 60;
+            cell.y = 96 + row * 36;
+            cell.w = 52;
+            cell.h = 32;
+            if (row == app->keypad_y && col == app->keypad_x)
+                draw_focus_fill(app->renderer, cell, color_of(app->theme.highlight, 0xE8, 0xA0, 0xCC), selected_ink(app));
+            draw_text(app, app->font_small ? app->font_small : app->font, letter, cell.x + 16, cell.y + 6,
+                      (row == app->keypad_y && col == app->keypad_x) ? selected_ink(app) : ink, 40);
+        }
+    }
+    for (row = 0; row < 3; row++) {
+        int picked = app->keypad_y == 7 && app->keypad_x == row;
+        SDL_Rect cell;
+        cell.x = 16 + row * 200;
+        cell.y = 96 + 7 * 36;
+        cell.w = 180;
+        cell.h = 32;
+        if (picked)
+            draw_focus_fill(app->renderer, cell, color_of(app->theme.highlight, 0xE8, 0xA0, 0xCC), selected_ink(app));
+        draw_text(app, app->font_small ? app->font_small : app->font, actions[row], cell.x + 12, cell.y + 6,
+                  picked ? selected_ink(app) : ink, 160);
+    }
+    draw_onion_footer(app, footer_legend(app), NULL);
+}
+
+static int run_wait(char *const argv[])
+{
+    pid_t pid;
+    int status = 0;
+    if (!argv || !argv[0])
+        return -1;
+    pid = fork();
+    if (pid < 0)
+        return -1;
+    if (pid == 0) {
+        execvp(argv[0], argv);
+        _exit(127);
+    }
+    while (waitpid(pid, &status, 0) < 0)
+        ;
+    return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+}
+
+static int run_capture(char *const argv[], char *dst, size_t dst_len)
+{
+    int fds[2];
+    pid_t pid;
+    size_t used = 0;
+    int status = 0;
+    if (!dst || dst_len == 0)
+        return -1;
+    dst[0] = '\0';
+    if (pipe(fds) != 0)
+        return -1;
+    pid = fork();
+    if (pid < 0) {
+        close(fds[0]);
+        close(fds[1]);
+        return -1;
+    }
+    if (pid == 0) {
+        dup2(fds[1], STDOUT_FILENO);
+        dup2(fds[1], STDERR_FILENO);
+        close(fds[0]);
+        close(fds[1]);
+        execvp(argv[0], argv);
+        _exit(127);
+    }
+    close(fds[1]);
+    while (used + 1 < dst_len) {
+        ssize_t n = read(fds[0], dst + used, dst_len - 1 - used);
+        if (n <= 0)
+            break;
+        used += (size_t)n;
+    }
+    dst[used] = '\0';
+    close(fds[0]);
+    while (waitpid(pid, &status, 0) < 0)
+        ;
+    return 0;
+}
+
+static int run_capture_rc(char *const argv[], char *dst, size_t dst_len)
+{
+    int fds[2];
+    pid_t pid;
+    size_t used = 0;
+    int status = 0;
+    if (!dst || dst_len == 0)
+        return -1;
+    dst[0] = '\0';
+    if (pipe(fds) != 0)
+        return -1;
+    pid = fork();
+    if (pid < 0) {
+        close(fds[0]);
+        close(fds[1]);
+        return -1;
+    }
+    if (pid == 0) {
+        dup2(fds[1], STDOUT_FILENO);
+        dup2(fds[1], STDERR_FILENO);
+        close(fds[0]);
+        close(fds[1]);
+        execvp(argv[0], argv);
+        _exit(127);
+    }
+    close(fds[1]);
+    while (used + 1 < dst_len) {
+        ssize_t n = read(fds[0], dst + used, dst_len - 1 - used);
+        if (n <= 0)
+            break;
+        used += (size_t)n;
+    }
+    dst[used] = '\0';
+    close(fds[0]);
+    while (waitpid(pid, &status, 0) < 0)
+        ;
+    return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+}
+
+static void rediviva_set(const char *key, const char *value)
+{
+    char *argv[] = {"sh", "-c", ". /etc/profile >/dev/null 2>&1; set_setting \"$1\" \"$2\"", "set", NULL, NULL, NULL};
+    argv[4] = (char *)(key ? key : "");
+    argv[5] = (char *)(value ? value : "");
+    run_wait(argv);
+}
+
+static int rediviva_get(const char *key, char *dst, size_t dst_len)
+{
+    char *argv[] = {"sh", "-c", ". /etc/profile >/dev/null 2>&1; get_setting \"$1\"", "get", NULL, NULL};
+    if (!dst || dst_len == 0)
+        return -1;
+    dst[0] = '\0';
+    argv[4] = (char *)(key ? key : "");
+    if (run_capture(argv, dst, dst_len) != 0)
+        return -1;
+    trim_text(dst);
+    return 0;
+}
+
+static void touch_file(const char *path)
+{
+    char dir[192];
+    char *slash;
+    int fd;
+    if (!path || !path[0])
+        return;
+    str_copy(dir, sizeof(dir), path);
+    slash = strrchr(dir, '/');
+    if (slash && slash != dir) {
+        *slash = '\0';
+        mkdir_p(dir);
+    }
+    fd = open(path, O_CREAT | O_WRONLY, 0644);
+    if (fd >= 0)
+        close(fd);
+}
+
+static void apply_service_plan(const ServicePlan *plan)
+{
+    int i;
+    if (!plan || !plan->setting[0])
+        return;
+    rediviva_set(plan->setting, plan->value);
+    if (plan->conf_present == 1)
+        touch_file(plan->conf_path);
+    else if (plan->conf_present == 0 && plan->conf_path[0])
+        unlink(plan->conf_path);
+    if (plan->samba_runtime) {
+        char *prep[] = {"sh", "-c", "mkdir -p /run/samba && ln -sfn /etc/samba/smb.conf /run/samba/smb.conf", NULL};
+        run_wait(prep);
+    }
+    for (i = 0; i < plan->unit_count && i < 2; i++) {
+        char unit[48];
+        char *argv[] = {"systemctl", NULL, unit, NULL};
+        str_copy(unit, sizeof(unit), plan->units[i]);
+        if (!unit[0])
+            continue;
+        argv[1] = plan->start ? "start" : "stop";
+        run_wait(argv);
+    }
+}
+
+static void add_net(App *app, const char *label, const char *action, const char *id)
+{
+    Item *item;
+    if (app->item_count >= UI_MAX_ITEMS)
+        return;
+    item = &app->items[app->item_count++];
+    memset(item, 0, sizeof(*item));
+    item->kind = KIND_NET;
+    item->system_index = -1;
+    item->game_index = -1;
+    item->theme_index = -1;
+    str_copy(item->label, sizeof(item->label), label);
+    str_copy(item->icon_stem, sizeof(item->icon_stem), action);
+    if (id)
+        str_copy(item->image, sizeof(item->image), id);
+}
+
+static int wlan_number(const char *name)
+{
+    int n = 0;
+    const char *p;
+    if (!name || strncmp(name, "wlan", 4) != 0 || !name[4])
+        return -1;
+    for (p = name + 4; *p; p++) {
+        if (*p < '0' || *p > '9')
+            return -1;
+        n = n * 10 + (*p - '0');
+    }
+    return n;
+}
+
+static int iface_is_sdio(const char *name)
+{
+    char path[160];
+    char link[256];
+    ssize_t n;
+    snprintf(path, sizeof(path), "/sys/class/net/%s/device/subsystem", name);
+    n = readlink(path, link, sizeof(link) - 1);
+    if (n < 0)
+        return 0;
+    link[n] = '\0';
+    return strstr(link, "sdio") != NULL;
+}
+
+/* Same rule as wifictl: prefer the SDIO wlan*, otherwise the lowest-numbered wlan*. */
+static void wifi_iface(char *dst, size_t dst_len)
+{
+    DIR *dir;
+    struct dirent *entry;
+    char sdio[32];
+    char any[32];
+    int sdio_n = 100000;
+    int any_n = 100000;
+    if (!dst || dst_len == 0)
+        return;
+    dst[0] = '\0';
+    sdio[0] = '\0';
+    any[0] = '\0';
+    dir = opendir("/sys/class/net");
+    if (!dir)
+        return;
+    while ((entry = readdir(dir)) != NULL) {
+        int n = wlan_number(entry->d_name);
+        if (n < 0)
+            continue;
+        if (iface_is_sdio(entry->d_name) && n < sdio_n) {
+            sdio_n = n;
+            str_copy(sdio, sizeof(sdio), entry->d_name);
+        }
+        if (n < any_n) {
+            any_n = n;
+            str_copy(any, sizeof(any), entry->d_name);
+        }
+    }
+    closedir(dir);
+    if (sdio[0])
+        str_copy(dst, dst_len, sdio);
+    else if (any[0])
+        str_copy(dst, dst_len, any);
+}
+
+static void refresh_wifi_link(App *app)
+{
+    char iface[32];
+    char path[160];
+    char state[32];
+    FILE *file;
+    app->wifi_link_up = 0;
+    app->wifi_link_ms = SDL_GetTicks();
+    wifi_iface(iface, sizeof(iface));
+    if (!iface[0])
+        return;
+    snprintf(path, sizeof(path), "/sys/class/net/%s/operstate", iface);
+    file = fopen(path, "r");
+    if (!file)
+        return;
+    if (fgets(state, (int)sizeof(state), file) && strncmp(state, "up", 2) == 0)
+        app->wifi_link_up = 1;
+    fclose(file);
+}
+
+static void trim_text(char *text)
+{
+    char *end;
+    size_t skip = 0;
+    if (!text)
+        return;
+    while (text[skip] == ' ' || text[skip] == '\t' || text[skip] == '\n' || text[skip] == '\r')
+        skip++;
+    if (skip)
+        memmove(text, text + skip, strlen(text + skip) + 1);
+    end = text + strlen(text);
+    while (end > text && (end[-1] == ' ' || end[-1] == '\n' || end[-1] == '\r' || end[-1] == '\t'))
+        *--end = '\0';
+}
+
+static void status_field(const char *buf, const char *key, char *dst, size_t dst_len)
+{
+    const char *cursor;
+    size_t klen;
+    if (!dst || dst_len == 0)
+        return;
+    dst[0] = '\0';
+    if (!buf || !key)
+        return;
+    klen = strlen(key);
+    cursor = buf;
+    while (*cursor) {
+        const char *nl = strchr(cursor, '\n');
+        size_t len = nl ? (size_t)(nl - cursor) : strlen(cursor);
+        if (len > klen + 1 && strncmp(cursor, key, klen) == 0 && cursor[klen] == ' ') {
+            size_t vlen = len - klen - 1;
+            if (vlen >= dst_len)
+                vlen = dst_len - 1;
+            memcpy(dst, cursor + klen + 1, vlen);
+            dst[vlen] = '\0';
+            trim_text(dst);
+            if (strcmp(dst, "-") == 0)
+                dst[0] = '\0';
+            return;
+        }
+        if (!nl)
+            break;
+        cursor = nl + 1;
+    }
+}
+
+static void dash_none(char *dst, size_t dst_len)
+{
+    if (dst && dst_len && !dst[0])
+        str_copy(dst, dst_len, "none");
+}
+
+static void wifi_snapshot(char *state, size_t state_len, char *ip, size_t ip_len, char *gateway, size_t gateway_len,
+                          char *dns, size_t dns_len, char *mac, size_t mac_len)
+{
+    char iface[32];
+    char buf[1024];
+    char *argv[] = {"wifictl", "status", NULL};
+    wifi_iface(iface, sizeof(iface));
+    if (state && state_len)
+        state[0] = '\0';
+    if (ip && ip_len)
+        ip[0] = '\0';
+    if (gateway && gateway_len)
+        gateway[0] = '\0';
+    if (dns && dns_len)
+        dns[0] = '\0';
+    if (mac && mac_len)
+        mac[0] = '\0';
+    run_capture_rc(argv, buf, sizeof(buf));
+    if (state && state_len)
+        status_field(buf, "state", state, state_len);
+    if (ip && ip_len)
+        status_field(buf, "ipv4", ip, ip_len);
+    if (gateway && gateway_len)
+        status_field(buf, "gateway", gateway, gateway_len);
+    if (dns && dns_len)
+        status_field(buf, "dns", dns, dns_len);
+    if (iface[0] && mac && mac_len) {
+        char path[160];
+        FILE *file;
+        snprintf(path, sizeof(path), "/sys/class/net/%s/address", iface);
+        file = fopen(path, "r");
+        if (file) {
+            if (!fgets(mac, (int)mac_len, file))
+                mac[0] = '\0';
+            trim_text(mac);
+            fclose(file);
+        }
+    }
+    if (state && state_len) {
+        if (strcmp(state, "no-adapter") == 0)
+            str_copy(state, state_len, "No Wi-Fi Adapter");
+        else if (strcmp(state, "ap-host") == 0)
+            str_copy(state, state_len, "Netplay Host");
+        else if (strcmp(state, "ap-client") == 0)
+            str_copy(state, state_len, "Netplay Client");
+        else if (!state[0])
+            str_copy(state, state_len, "Disconnected");
+        else
+            state[0] = (char)toupper((unsigned char)state[0]);
+    }
+    dash_none(ip, ip_len);
+    dash_none(gateway, gateway_len);
+    dash_none(dns, dns_len);
+    dash_none(mac, mac_len);
+}
+
+static void select_stem(App *app, const char *stem)
+{
+    int i;
+    for (i = 0; i < app->item_count; i++) {
+        if (strcmp(app->items[i].icon_stem, stem) == 0) {
+            app->selected = i;
+            ensure_visible(app);
+            return;
+        }
+    }
+}
+
+/* True if an "ssid" row with this name is already in the list. */
+static int has_ssid(const App *app, const char *ssid)
+{
+    int i;
+    for (i = 0; i < app->item_count; i++)
+        if (strcmp(app->items[i].icon_stem, "ssid") == 0 && strcmp(app->items[i].label, ssid) == 0)
+            return 1;
+    return 0;
+}
+
+static int split_wifi_row(char *line, char **state, char **ssid)
+{
+    char *p = line;
+    while (*p == ' ' || *p == '\t')
+        p++;
+    *state = p;
+    while (*p && *p != ' ' && *p != '\t')
+        p++;
+    if (!*p)
+        return -1;
+    *p++ = '\0';
+    while (*p == ' ' || *p == '\t')
+        p++;
+    while (*p && *p != ' ' && *p != '\t')
+        p++;
+    if (!*p)
+        return -1;
+    *p++ = '\0';
+    while (*p == ' ' || *p == '\t')
+        p++;
+    if (!*p)
+        return -1;
+    *ssid = p;
+    return 0;
+}
+
+static void add_netplay_rows(App *app)
+{
+    add_net(app, "Start Netplay Host", "netplay-host", "");
+    add_net(app, "Join Netplay", "netplay-join", "");
+    add_net(app, "Stop Netplay Link", "netplay-stop", "");
+}
+
+static void open_wifi(App *app)
+{
+    char buf[8192];
+    char *argv[] = {"wifictl", "list", NULL};
+    char *cursor;
+    int networks = 0;
+    int rc;
+    app->view = VIEW_WIFI;
+    app->back_view = VIEW_SETTINGS;
+    app->item_count = 0;
+    app->open_system = NULL;
+    str_copy(app->title, sizeof(app->title), "Wi-Fi");
+    add_net(app, "Enable Wi-Fi", "wifi-on", "");
+    add_net(app, "Disable Wi-Fi", "wifi-off", "");
+    add_net(app, "Network Details", "wifi-status", "");
+    add_net(app, "Search for Wi-Fi Networks", "wifi-scan", "");
+    rc = run_capture_rc(argv, buf, sizeof(buf));
+    if (rc == 2) {
+        add_item(app, KIND_INFO, "No Wi-Fi Adapter", -1, NULL);
+    } else {
+        for (cursor = buf; cursor && *cursor && app->item_count < UI_MAX_ITEMS - 3;) {
+            char *nl = strchr(cursor, '\n');
+            char *state = NULL;
+            char *ssid = NULL;
+            if (nl)
+                *nl = '\0';
+            if (split_wifi_row(cursor, &state, &ssid) == 0 && ssid[0] && !has_ssid(app, ssid)) {
+                add_net(app, ssid, "ssid", ssid);
+                networks++;
+                if (strcmp(state, "connected") == 0)
+                    str_copy(app->items[app->item_count - 1].badge, sizeof(app->items[0].badge), "Connected");
+                else if (strcmp(state, "known") == 0)
+                    str_copy(app->items[app->item_count - 1].badge, sizeof(app->items[0].badge), "Saved");
+            }
+            if (!nl)
+                break;
+            cursor = nl + 1;
+        }
+        if (networks == 0)
+            add_item(app, KIND_INFO, "No Networks Yet. Use Search for Wi-Fi Networks.", -1, NULL);
+    }
+    add_netplay_rows(app);
+    refresh_wifi_link(app);
+    reset_selection(app);
+}
+
+static void open_bluetooth(App *app)
+{
+    char buf[4096];
+    char *argv[] = {"rediviva-bluetooth", "list", NULL};
+    char *cursor;
+    app->view = VIEW_BLUETOOTH;
+    app->back_view = VIEW_SETTINGS;
+    app->item_count = 0;
+    app->open_system = NULL;
+    str_copy(app->title, sizeof(app->title), "Bluetooth");
+    add_net(app, "Enable Bluetooth", "bt-on", "");
+    add_net(app, "Disable Bluetooth", "bt-off", "");
+    add_net(app, "Scan for devices", "bt-scan", "");
+    if (run_capture(argv, buf, sizeof(buf)) == 0) {
+        for (cursor = buf; cursor && *cursor; ) {
+            char *nl = strchr(cursor, '\n');
+            char *id;
+            char *name;
+            char *end;
+            if (nl)
+                *nl = '\0';
+            id = strstr(cursor, "id=\"");
+            name = strstr(cursor, "name=\"");
+            if (id && name) {
+                char mac[32];
+                char label[160];
+                id += 4;
+                end = strchr(id, '"');
+                if (end && (size_t)(end - id) < sizeof(mac)) {
+                    memcpy(mac, id, (size_t)(end - id));
+                    mac[end - id] = '\0';
+                    name += 6;
+                    end = strchr(name, '"');
+                    if (end) {
+                        *end = '\0';
+                        snprintf(label, sizeof(label), "%s", name[0] ? name : mac);
+                        add_net(app, label, "btdev", mac);
+                    }
+                }
+            }
+            if (!nl)
+                break;
+            cursor = nl + 1;
+        }
+    }
+    if (app->item_count == 3)
+        add_item(app, KIND_INFO, "No Paired Devices.", -1, NULL);
+    reset_selection(app);
+}
+
+static void open_keypad(App *app, const char *ssid)
+{
+    app->view = VIEW_KEYPAD;
+    app->secret[0] = '\0';
+    app->keypad_x = 0;
+    app->keypad_y = 0;
+    str_copy(app->pending_id, sizeof(app->pending_id), ssid ? ssid : "");
+    str_copy(app->title, sizeof(app->title), "Wi-Fi Password");
+}
+
+static void keypad_type(App *app, char letter)
+{
+    size_t n = strlen(app->secret);
+    if (n + 1 >= sizeof(app->secret))
+        return;
+    app->secret[n] = letter;
+    app->secret[n + 1] = '\0';
+}
+
+static void show_status(App *app, const char *text)
+{
+    draw_background(app);
+    draw_text(app, app->font, text, 24, 200, color_of(app->theme.title_color, 255, 255, 255), 580);
+    SDL_RenderPresent(app->renderer);
+}
+
+static void draw_lines(App *app, const char *text, int x, int y, SDL_Color color, int max_lines)
+{
+    const char *cursor = text ? text : "";
+    int line = 0;
+    while (*cursor && line < max_lines) {
+        char row[96];
+        int used = 0;
+        while (*cursor && *cursor != '\n' && used + 1 < (int)sizeof(row))
+            row[used++] = *cursor++;
+        row[used] = '\0';
+        if (*cursor == '\n')
+            cursor++;
+        if (row[0])
+            draw_text(app, app->font_small ? app->font_small : app->font, row, x, y + line * 22, color, 590);
+        line++;
+    }
+}
+
+static void draw_wait(App *app, const char *title, int elapsed_ms, int budget_ms, const char *body)
+{
+    SDL_Rect track;
+    SDL_Rect fill;
+    char clock[64];
+    float fraction;
+    int left;
+    SDL_Color title_ink = color_of(app->theme.title_color, 0xF4, 0xEB, 0xDD);
+    SDL_Color ink = color_of(app->theme.list_color, 0xF4, 0xEB, 0xDD);
+    SDL_Color bar = color_of(app->theme.highlight, 0xE8, 0xA0, 0xCC);
+    SDL_Color page = color_of(app->theme.background, 0x2B, 0x2A, 0x28);
+    SDL_Color stroke = color_of(app->theme.hint_color, 0xD8, 0xBC, 0x7E);
+    SDL_Rect border;
+    draw_background(app);
+    draw_text(app, app->font, title, 24, 150, title_ink, 580);
+    fraction = budget_ms > 0 ? (float)elapsed_ms / (float)budget_ms : 1.f;
+    if (fraction < 0.f)
+        fraction = 0.f;
+    if (fraction > 1.f)
+        fraction = 1.f;
+    left = budget_ms > elapsed_ms ? (budget_ms - elapsed_ms + 999) / 1000 : 0;
+    snprintf(clock, sizeof(clock), "%ds Left", left);
+    draw_text(app, app->font_small ? app->font_small : app->font, clock, 24, 196, ink, 200);
+    track.x = 24;
+    track.y = 236;
+    track.w = 592;
+    track.h = 18;
+    /* Outline the track in the secondary color and leave a gap before the fill.
+       A single gray cannot clear 3:1 against both charcoal and the pink fill. */
+    if (contrast_ratio(stroke, page) < 3.0)
+        stroke = color_of(app->theme.title_color, 0xF4, 0xEB, 0xDD);
+    SDL_SetRenderDrawColor(app->renderer, stroke.r, stroke.g, stroke.b, 255);
+    border = track;
+    SDL_RenderDrawRect(app->renderer, &border);
+    border.x += 1;
+    border.y += 1;
+    border.w -= 2;
+    border.h -= 2;
+    if (border.w > 0 && border.h > 0)
+        SDL_RenderDrawRect(app->renderer, &border);
+    fill.x = track.x + 3;
+    fill.y = track.y + 3;
+    fill.h = track.h - 6;
+    fill.w = (int)((float)(track.w - 6) * fraction);
+    if (fill.w < 2 && elapsed_ms > 0)
+        fill.w = 2;
+    if (fill.h > 0 && fill.w > 0) {
+        SDL_SetRenderDrawColor(app->renderer, bar.r, bar.g, bar.b, 255);
+        SDL_RenderFillRect(app->renderer, &fill);
+    }
+    if (body && body[0])
+        draw_lines(app, body, 24, 270, ink, 6);
+    SDL_RenderPresent(app->renderer);
+}
+
+static void drain_input(void)
+{
+    SDL_Event event;
+    while (SDL_PollEvent(&event))
+        ;
+}
+
+static int run_progress(App *app, char *const argv[], const char *stdin_text, char *dst, size_t dst_len, int budget_ms,
+                          const char *title)
+{
+    int fds[2];
+    int in_fds[2] = {-1, -1};
+    pid_t pid;
+    size_t used = 0;
+    int status = 0;
+    Uint32 start;
+    if (!dst || dst_len == 0)
+        return -1;
+    dst[0] = '\0';
+    if (pipe(fds) != 0)
+        return -1;
+    if (stdin_text && pipe(in_fds) != 0) {
+        close(fds[0]);
+        close(fds[1]);
+        return -1;
+    }
+    pid = fork();
+    if (pid < 0) {
+        close(fds[0]);
+        close(fds[1]);
+        if (stdin_text) {
+            close(in_fds[0]);
+            close(in_fds[1]);
+        }
+        return -1;
+    }
+    if (pid == 0) {
+        launch_locale();
+        if (stdin_text) {
+            dup2(in_fds[0], STDIN_FILENO);
+            close(in_fds[0]);
+            close(in_fds[1]);
+        }
+        dup2(fds[1], STDOUT_FILENO);
+        dup2(fds[1], STDERR_FILENO);
+        close(fds[0]);
+        close(fds[1]);
+        execvp(argv[0], argv);
+        _exit(127);
+    }
+    close(fds[1]);
+    if (stdin_text) {
+        size_t left = strlen(stdin_text);
+        const char *cursor = stdin_text;
+        close(in_fds[0]);
+        while (left > 0) {
+            ssize_t n = write(in_fds[1], cursor, left);
+            if (n < 0) {
+                if (errno == EINTR)
+                    continue;
+                break;
+            }
+            cursor += n;
+            left -= (size_t)n;
+        }
+        close(in_fds[1]);
+    }
+    fcntl(fds[0], F_SETFL, O_NONBLOCK);
+    start = SDL_GetTicks();
+    for (;;) {
+        char chunk[512];
+        ssize_t n;
+        int done;
+        Uint32 elapsed = SDL_GetTicks() - start;
+        while ((n = read(fds[0], chunk, sizeof(chunk))) > 0) {
+            size_t take = (size_t)n;
+            if (used + take + 1 >= dst_len)
+                take = dst_len - 1 - used;
+            if ((ssize_t)take > 0) {
+                memcpy(dst + used, chunk, take);
+                used += take;
+                dst[used] = '\0';
+            }
+        }
+        draw_wait(app, title, (int)elapsed, budget_ms, NULL);
+        drain_input();
+        done = waitpid(pid, &status, WNOHANG);
+        if (done == pid || (done < 0 && errno != EINTR))
+            break;
+        if ((int)elapsed > budget_ms + 3000) {
+            kill(pid, SIGTERM);
+            waitpid(pid, &status, 0);
+            if (used + 24 < dst_len)
+                strcat(dst, "\nTimed Out.");
+            break;
+        }
+        SDL_Delay(40);
+    }
+    for (;;) {
+        char chunk[512];
+        ssize_t n = read(fds[0], chunk, sizeof(chunk));
+        size_t take;
+        if (n <= 0)
+            break;
+        take = (size_t)n;
+        if (used + take + 1 >= dst_len)
+            take = dst_len - 1 - used;
+        if ((ssize_t)take > 0) {
+            memcpy(dst + used, chunk, take);
+            used += take;
+            dst[used] = '\0';
+        }
+    }
+    close(fds[0]);
+    trim_text(dst);
+    return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+}
+
+static void wait_dismiss(App *app, const char *title, const char *body, int ok)
+{
+    SDL_Color page = color_of(app->theme.background, 0x2B, 0x2A, 0x28);
+    SDL_Color title_ink = ok ? semantic_on(page, sdl_rgb(46, 184, 92), sdl_rgb(0x0A, 0x4F, 0x22))
+                             : semantic_on(page, sdl_rgb(255, 107, 107), sdl_rgb(0x7A, 0x1C, 0x28));
+    SDL_Color ink = color_of(app->theme.list_color, 255, 255, 255);
+    for (;;) {
+        SDL_Event event;
+        draw_background(app);
+        draw_text(app, app->font, title, 24, 36, title_ink, 580);
+        draw_lines(app, body, 24, 88, ink, 14);
+        draw_onion_footer(app, "A Continue  |  B Back", NULL);
+        SDL_RenderPresent(app->renderer);
+        while (SDL_PollEvent(&event)) {
+            if (event.type == SDL_KEYDOWN) {
+                SDL_Keycode key = event.key.keysym.sym;
+                if (key == SDLK_RETURN || key == SDLK_a || key == SDLK_BACKSPACE || key == SDLK_b || key == SDLK_ESCAPE)
+                    return;
+            } else if (event.type == SDL_CONTROLLERBUTTONDOWN) {
+                SDL_GameControllerButton button = event.cbutton.button;
+                if (button == SDL_CONTROLLER_BUTTON_A || button == SDL_CONTROLLER_BUTTON_B)
+                    return;
+            }
+        }
+        SDL_Delay(16);
+    }
+}
+
+/* Read-only row: label on the left, value drawn as a right-aligned badge. */
+static void add_info(App *app, const char *label, const char *value)
+{
+    add_item(app, KIND_INFO, label, -1, NULL);
+    if (app->item_count > 0)
+        str_copy(app->items[app->item_count - 1].badge, sizeof(app->items[0].badge),
+                 value && value[0] ? value : "None");
+}
+
+static void open_netinfo(App *app)
+{
+    char state[64];
+    char ip[160];
+    char gateway[160];
+    char dns[256];
+    char mac[64];
+    wifi_snapshot(state, sizeof(state), ip, sizeof(ip), gateway, sizeof(gateway), dns, sizeof(dns), mac, sizeof(mac));
+    app->view = VIEW_NETINFO;
+    app->back_view = VIEW_WIFI;
+    app->item_count = 0;
+    app->open_system = NULL;
+    str_copy(app->title, sizeof(app->title), "Network Details");
+    if (!state[0])
+        str_copy(state, sizeof(state), "unknown");
+    state[0] = (char)toupper((unsigned char)state[0]);
+    add_info(app, "State", state);
+    add_info(app, "IP Address", ip);
+    add_info(app, "Gateway", gateway);
+    add_info(app, "DNS", dns);
+    add_info(app, "Physical Address", mac);
+    reset_selection(app);
+}
+
+static void wipe_secret(char *text, size_t n)
+{
+    volatile unsigned char *p = (volatile unsigned char *)text;
+    if (!text)
+        return;
+    while (n > 0) {
+        *p++ = 0;
+        n--;
+    }
+}
+
+static void wifi_notice(App *app, int rc, const char *ok_title, const char *ok_body, const char *fail_body)
+{
+    const char *title = "Failed";
+    const char *body = fail_body;
+    int ok = 0;
+    if (rc == 0) {
+        title = ok_title;
+        body = ok_body;
+        ok = 1;
+    } else if (rc == 2) {
+        title = "No Wi-Fi Adapter";
+    }
+    wait_dismiss(app, title, body, ok);
+    open_wifi(app);
+}
+
+static void wifi_connect_now(App *app)
+{
+    char buf[64];
+    char *enable[] = {"wifictl", "enable", NULL};
+    char *connect[] = {"wifictl", "connect", app->pending_id, NULL};
+    int rc;
+    rediviva_set("wifi.enabled", "1");
+    run_progress(app, enable, NULL, buf, sizeof(buf), 8000, "Enabling Wi-Fi");
+    rc = run_progress(app, connect, app->secret, buf, sizeof(buf), 45000, "Connecting");
+    wipe_secret(app->secret, sizeof(app->secret));
+    buf[0] = '\0';
+    wifi_notice(app, rc, "Connected", "The network is connected.", "The network did not connect.");
+}
+
+static void bluetooth_scan(App *app)
+{
+    char buf[8192];
+    char *enable[] = {"rediviva-bluetooth", "enable", NULL};
+    char *scan[] = {"bluetoothctl", "--timeout", "6", "scan", "on", NULL};
+    char *devices[] = {"bluetoothctl", "devices", NULL};
+    char *cursor;
+    show_status(app, "Scanning");
+    run_wait(enable);
+    run_wait(scan);
+    app->view = VIEW_BLUETOOTH;
+    app->item_count = 0;
+    str_copy(app->title, sizeof(app->title), "Bluetooth");
+    add_net(app, "Enable Bluetooth", "bt-on", "");
+    add_net(app, "Disable Bluetooth", "bt-off", "");
+    add_net(app, "Scan For Devices", "bt-scan", "");
+    if (run_capture(devices, buf, sizeof(buf)) == 0) {
+        for (cursor = buf; cursor && *cursor && app->item_count < 40; ) {
+            char *nl = strchr(cursor, '\n');
+            if (nl)
+                *nl = '\0';
+            if (strncmp(cursor, "Device ", 7) == 0) {
+                char *mac = cursor + 7;
+                char *name = strchr(mac, ' ');
+                if (name) {
+                    *name++ = '\0';
+                    add_net(app, name[0] ? name : mac, "btdev", mac);
+                }
+            }
+            if (!nl)
+                break;
+            cursor = nl + 1;
+        }
+    }
+    if (app->item_count == 3)
+        add_item(app, KIND_INFO, "No Devices Found.", -1, NULL);
+    reset_selection(app);
+}
+
+static void netplay_client_id(char *dst, size_t dst_len)
+{
+    char raw[32];
+    char *end = NULL;
+    long id = 2;
+    raw[0] = '\0';
+    rediviva_get("wifi.adhoc.id", raw, sizeof(raw));
+    if (raw[0]) {
+        id = strtol(raw, &end, 10);
+        if (!end || end == raw || *end || id < 2 || id > 254)
+            id = 2;
+    }
+    snprintf(dst, dst_len, "%ld", id);
+}
+
+static void activate_net(App *app, const Item *item)
+{
+    char stem[64];
+    char id[160];
+    char label[160];
+    char badge[24];
+    /* Copy first. Enabling or scanning replaces the item list under this pointer. */
+    str_copy(stem, sizeof(stem), item->icon_stem);
+    str_copy(id, sizeof(id), item->image);
+    str_copy(label, sizeof(label), item->label);
+    str_copy(badge, sizeof(badge), item->badge);
+    if (strcmp(stem, "wifi-on") == 0) {
+        char *argv[] = {"wifictl", "enable", NULL};
+        show_status(app, "Enabling Wi-Fi");
+        rediviva_set("wifi.enabled", "1");
+        run_wait(argv);
+        open_wifi(app);
+    } else if (strcmp(stem, "wifi-status") == 0) {
+        open_netinfo(app);
+    } else if (strcmp(stem, "wifi-off") == 0) {
+        char *argv[] = {"wifictl", "disable", NULL};
+        rediviva_set("wifi.enabled", "0");
+        run_wait(argv);
+        open_wifi(app);
+    }
+    else if (strcmp(stem, "wifi-scan") == 0)
+    {
+        char buf[64];
+        char *argv[] = {"wifictl", "scan", NULL};
+        run_progress(app, argv, NULL, buf, sizeof(buf), 20000, "Searching for Networks");
+        open_wifi(app);
+        select_stem(app, "wifi-scan");
+        select_stem(app, "ssid");
+    }
+    else if (strcmp(stem, "ssid") == 0)
+    {
+        if (strcmp(badge, "Connected") == 0) {
+            open_netinfo(app);
+        } else if (strcmp(badge, "Saved") == 0) {
+            app->secret[0] = '\0';
+            str_copy(app->pending_id, sizeof(app->pending_id), id[0] ? id : label);
+            wifi_connect_now(app);
+        } else {
+            open_keypad(app, id[0] ? id : label);
+        }
+    }
+    else if (strcmp(stem, "netplay-host") == 0)
+    {
+        char buf[64];
+        char *argv[] = {"wifictl", "ap-start", NULL};
+        int rc;
+        rediviva_set("wifi.adhoc.enabled", "1");
+        rediviva_set("wifi.adhoc.id", "1");
+        rc = run_progress(app, argv, NULL, buf, sizeof(buf), 20000, "Starting Netplay");
+        wifi_notice(app, rc, "Netplay Host", "This handheld is hosting netplay.", "Netplay did not start.");
+    }
+    else if (strcmp(stem, "netplay-join") == 0)
+    {
+        char buf[64];
+        char client[16];
+        char *argv[] = {"wifictl", "ap-join", NULL};
+        int rc;
+        netplay_client_id(client, sizeof(client));
+        rediviva_set("wifi.adhoc.enabled", "1");
+        rediviva_set("wifi.adhoc.id", client);
+        rc = run_progress(app, argv, NULL, buf, sizeof(buf), 45000, "Joining Netplay");
+        wifi_notice(app, rc, "Netplay Client", "Joined the netplay link.", "Netplay did not join.");
+    }
+    else if (strcmp(stem, "netplay-stop") == 0)
+    {
+        char buf[64];
+        char *argv[] = {"wifictl", "ap-stop", NULL};
+        int rc;
+        rediviva_set("wifi.adhoc.enabled", "0");
+        rc = run_progress(app, argv, NULL, buf, sizeof(buf), 15000, "Stopping Netplay");
+        wifi_notice(app, rc, "Netplay Stopped", "The netplay link is stopped.", "Netplay did not stop.");
+    }
+    else if (strcmp(stem, "bt-on") == 0)
+    {
+        char *argv[] = {"rediviva-bluetooth", "enable", NULL};
+        show_status(app, "Enabling Bluetooth");
+        run_wait(argv);
+        open_bluetooth(app);
+    }
+    else if (strcmp(stem, "bt-off") == 0)
+    {
+        char *argv[] = {"rediviva-bluetooth", "disable", NULL};
+        run_wait(argv);
+        open_bluetooth(app);
+    }
+    else if (strcmp(stem, "rootpass-new") == 0)
+    {
+        char *argv[] = {"setrootpass", NULL};
+        show_status(app, "Generating Password");
+        run_wait(argv);
+        open_services(app);
+        select_stem(app, "rootpass-new");
+    }
+    else if (strcmp(stem, "bt-scan") == 0)
+    {
+        bluetooth_scan(app);
+    }
+    else if (strcmp(stem, "btdev") == 0 && id[0])
+    {
+        char *trust[] = {"rediviva-bluetooth", "trust", id, NULL};
+        char *connect[] = {"rediviva-bluetooth", "connect", id, NULL};
+        show_status(app, "Pairing");
+        run_wait(trust);
+        run_wait(connect);
+        open_bluetooth(app);
+    }
+}
+
+static void keypad_press(App *app)
+{
+    if (app->keypad_y < 7) {
+        const char *text = keypad_row(app->keypad_y);
+        if (text && app->keypad_x >= 0 && app->keypad_x < (int)strlen(text))
+            keypad_type(app, text[app->keypad_x]);
+        return;
+    }
+    if (app->keypad_x == 0) {
+        size_t n = strlen(app->secret);
+        if (n > 0)
+            app->secret[n - 1] = '\0';
+    } else if (app->keypad_x == 1) {
+        keypad_type(app, ' ');
+    } else if (app->keypad_x == 2) {
+        wifi_connect_now(app);
+    }
+}
+
+static void keypad_move(App *app, int dx, int dy)
+{
+    int cols;
+    app->keypad_y += dy;
+    if (app->keypad_y < 0)
+        app->keypad_y = 0;
+    if (app->keypad_y > 7)
+        app->keypad_y = 7;
+    cols = keypad_cols(app->keypad_y);
+    if (cols < 1)
+        cols = 1;
+    app->keypad_x += dx;
+    if (app->keypad_x < 0)
+        app->keypad_x = 0;
+    if (app->keypad_x >= cols)
+        app->keypad_x = cols - 1;
+}
+
+static void open_services(App *app)
+{
+    char password[64];
+    int i;
+    app->view = VIEW_SERVICES;
+    app->back_view = VIEW_SETTINGS;
+    app->item_count = 0;
+    app->open_system = NULL;
+    str_copy(app->title, sizeof(app->title), "Services");
+    for (i = 0; i < service_count(); i++) {
+        const ServiceDef *def = service_at(i);
+        char value[64];
+        Item *item;
+        if (!def)
+            continue;
+        value[0] = '\0';
+        rediviva_get(def->setting, value, sizeof(value));
+        add_item(app, KIND_SERVICE, def->label, -1, def->id);
+        item = &app->items[app->item_count - 1];
+        str_copy(item->badge, sizeof(item->badge), service_badge(service_setting_enabled(value)));
+    }
+    rediviva_get("root.password", password, sizeof(password));
+    add_net(app, "Generate New Password", "rootpass-new", "");
+    add_info(app, "Root Password", password[0] ? password : "Not Set");
+    reset_selection(app);
+}
+
+static void activate_service(App *app, const Item *item)
+{
+    char id[64];
+    char value[64];
+    const ServiceDef *def;
+    ServicePlan plan;
+    int selected;
+    str_copy(id, sizeof(id), item->icon_stem);
+    selected = app->selected;
+    def = service_by_id(id);
+    if (!def)
+        return;
+    value[0] = '\0';
+    rediviva_get(def->setting, value, sizeof(value));
+    if (service_plan_toggle(def, service_setting_enabled(value), &plan) != 0)
+        return;
+    show_status(app, plan.start ? "Enabling" : "Disabling");
+    apply_service_plan(&plan);
+    open_services(app);
+    if (selected >= 0 && selected < app->item_count) {
+        app->selected = selected;
+        ensure_visible(app);
+    }
+}
+
+static void refresh_sync_text(App *app)
+{
+    if (!app)
+        return;
+    clock_sync_text(app->auto_time, app->clock_24, app->sync_text, sizeof(app->sync_text));
+    app->sync_ms = SDL_GetTicks();
+}
+
+static void refresh_clock_rows(App *app)
+{
+    time_t now;
+    struct tm wall;
+    int i;
+    if (!app || app->view != VIEW_CLOCK)
+        return;
+    now = time(NULL);
+    localtime_r(&now, &wall);
+    if (!app->sync_text[0])
+        refresh_sync_text(app);
+    for (i = 0; i < app->item_count; i++) {
+        Item *item = &app->items[i];
+        if (strcmp(item->label, "Automatic Time") == 0)
+            str_copy(item->badge, sizeof(item->badge), app->auto_time ? "On" : "Off");
+        else if (strcmp(item->label, "Time Zone") == 0)
+            str_copy(item->badge, sizeof(item->badge), app->timezone);
+        else if (strcmp(item->label, "Date") == 0) {
+            struct tm shown = app->clock_edit == CLOCK_EDIT_DATE ? app->clock_draft : wall;
+            clock_format_date(&shown, item->badge, sizeof(item->badge));
+            item->disabled = app->auto_time ? 1 : 0;
+        } else if (strcmp(item->label, "Time") == 0) {
+            struct tm shown = app->clock_edit == CLOCK_EDIT_TIME ? app->clock_draft : wall;
+            clock_format_time(&shown, app->clock_24, item->badge, sizeof(item->badge));
+            item->disabled = app->auto_time ? 1 : 0;
+        } else if (strcmp(item->label, "24-Hour Clock") == 0)
+            str_copy(item->badge, sizeof(item->badge), app->clock_24 ? "On" : "Off");
+        else if (strcmp(item->label, "Last Synced") == 0)
+            str_copy(item->badge, sizeof(item->badge), app->sync_text);
+    }
+}
+
+static void select_label(App *app, const char *label)
+{
+    int i;
+    if (!app || !label)
+        return;
+    for (i = 0; i < app->item_count; i++) {
+        if (strcmp(app->items[i].label, label) == 0) {
+            app->selected = i;
+            ensure_visible(app);
+            return;
+        }
+    }
+}
+
+static void open_clock(App *app)
+{
+    app->view = VIEW_CLOCK;
+    app->back_view = VIEW_SETTINGS;
+    app->clock_edit = 0;
+    app->item_count = 0;
+    app->open_system = NULL;
+    app->open_dir[0] = '\0';
+    str_copy(app->title, sizeof(app->title), "Clock");
+    add_item(app, KIND_CLOCK_TOGGLE, "Automatic Time", -1, NULL);
+    add_item(app, KIND_TZ, "Time Zone", -1, NULL);
+    add_item(app, KIND_CLOCK_VALUE, "Date", -1, NULL);
+    add_item(app, KIND_CLOCK_VALUE, "Time", -1, NULL);
+    add_item(app, KIND_CLOCK_TOGGLE, "24-Hour Clock", -1, NULL);
+    add_item(app, KIND_INFO, "Last Synced", -1, NULL);
+    refresh_sync_text(app);
+    refresh_clock_rows(app);
+    reset_selection(app);
+}
+
+static TzEntry *tz_cache;
+static int tz_cache_count;
+static int tz_cache_ready;
+
+static void tz_ensure(void)
+{
+    if (tz_cache_ready)
+        return;
+    tz_cache = calloc(640, sizeof(TzEntry));
+    if (!tz_cache) {
+        tz_cache_count = 0;
+        tz_cache_ready = 1;
+        return;
+    }
+    tz_cache_count = tz_load(tz_cache, 640, time(NULL));
+    tz_cache_ready = 1;
+}
+
+static void open_timezones(App *app)
+{
+    int i;
+    int current = 0;
+    int page;
+    app->view = VIEW_TZ;
+    app->back_view = VIEW_CLOCK;
+    app->clock_edit = 0;
+    app->item_count = 0;
+    app->open_system = NULL;
+    str_copy(app->title, sizeof(app->title), "Time Zone");
+    tz_ensure();
+    for (i = 0; i < tz_cache_count && app->item_count < UI_MAX_ITEMS; i++) {
+        int is_current = strcmp(tz_cache[i].id, app->timezone) == 0;
+        Item *item;
+        add_item(app, KIND_TZ, tz_cache[i].label, -1, NULL);
+        item = &app->items[app->item_count - 1];
+        str_copy(item->image, sizeof(item->image), tz_cache[i].id);
+        if (is_current) {
+            str_copy(item->badge, sizeof(item->badge), "Current");
+            current = app->item_count - 1;
+        } else {
+            tz_format_offset(tz_cache[i].offset_min, item->badge, sizeof(item->badge));
+        }
+    }
+    if (app->item_count == 0)
+        add_item(app, KIND_INFO, "No time zones found.", -1, NULL);
+    /* Open with the current zone on the fourth row when the list is long enough. */
+    app->selected = current;
+    page = page_size(app);
+    if (page < 1)
+        page = 1;
+    app->scroll = current - 3;
+    if (app->scroll < 0)
+        app->scroll = 0;
+    if (app->item_count > page && app->scroll > app->item_count - page)
+        app->scroll = app->item_count - page;
+    if (app->selected < app->scroll || app->selected >= app->scroll + page)
+        ensure_visible(app);
+}
+
+static void apply_timezone(App *app, const char *id)
+{
+    if (!app || !id || !id[0])
+        return;
+    str_copy(app->timezone, sizeof(app->timezone), id);
+    if (app->dump_mode) {
+        setenv("TZ", id, 1);
+        tzset();
+        return;
+    }
+    rediviva_set("system.timezone", id);
+    clock_apply_zone(id);
+}
+
+static void clock_shift_field(App *app, int direction)
+{
+    int count;
+    if (!app || direction == 0)
+        return;
+    count = clock_field_count(app->clock_edit, app->clock_24);
+    app->clock_field += direction > 0 ? 1 : -1;
+    if (app->clock_field < 0)
+        app->clock_field = 0;
+    if (app->clock_field >= count)
+        app->clock_field = count - 1;
+}
+
+static int item_skippable_cb(int index, void *user)
+{
+    const App *app = user;
+    if (!app || index < 0 || index >= app->item_count)
+        return 1;
+    return row_unselectable(&app->items[index]);
+}
+
+/* D-pad Left/Right on a text list. Home and the system grid do not use
+   this: home is four fixed slots, and the system grid moves one column.
+   Shoulder paging on that grid already snaps a full page in ensure_visible,
+   so it stays on move_selection.
+   Brightness, menu volume, sleep, automatic time, and the 24-hour switch
+   keep Left/Right as a value change and never call this. The left stick
+   still steps one row, so a nudge does not jump a page. */
+static void list_page(App *app, int direction)
+{
+    if (!app || direction == 0)
+        return;
+    if (app->view == VIEW_HOME || app->view == VIEW_RECENTS || layout_grid(app))
+        return;
+    list_page_move(&app->selected, &app->scroll, app->item_count, page_size(app),
+                   direction > 0 ? 1 : -1, item_skippable_cb, app);
+}
+
+static void page_action(App *app, int direction)
+{
+    if (!app || direction == 0 || app->clock_edit)
+        return;
+    if (app->view == VIEW_HOME || app->view == VIEW_RECENTS || layout_grid(app))
+        move_selection(app, direction > 0 ? page_size(app) : -page_size(app));
+    else
+        list_page(app, direction);
+}
+
+static void activate(App *app)
+{
+    const Item *item;
+    if (app->view == VIEW_KEYPAD) {
+        keypad_press(app);
+        return;
+    }
+    if (app->clock_edit) {
+        if (!app->dump_mode)
+            clock_commit_time(&app->clock_draft);
+        app->clock_edit = 0;
+        return;
+    }
+    if (app->item_count <= 0)
+        return;
+    item = &app->items[app->selected];
+    if (item->kind == KIND_INFO || item->disabled)
+        return;
+    if (item->kind == KIND_CLOCK && app->view == VIEW_SETTINGS) {
+        open_clock(app);
+        return;
+    }
+    if (app->view == VIEW_CLOCK && item->kind == KIND_TZ) {
+        open_timezones(app);
+        return;
+    }
+    if (app->view == VIEW_TZ && item->kind == KIND_TZ) {
+        apply_timezone(app, item->image);
+        open_clock(app);
+        select_label(app, "Time Zone");
+        return;
+    }
+    if (app->view == VIEW_CLOCK && item->kind == KIND_CLOCK_VALUE) {
+        time_t now = time(NULL);
+        localtime_r(&now, &app->clock_draft);
+        app->clock_field = 0;
+        app->clock_edit = strcmp(item->label, "Date") == 0 ? CLOCK_EDIT_DATE : CLOCK_EDIT_TIME;
+        return;
+    }
+    if (item->kind == KIND_WIFI) {
+        open_wifi(app);
+        return;
+    }
+    if (item->kind == KIND_BLUETOOTH) {
+        open_bluetooth(app);
+        return;
+    }
+    if (item->kind == KIND_SERVICES) {
+        open_services(app);
+        return;
+    }
+    if (item->kind == KIND_SERVICE) {
+        activate_service(app, item);
+        return;
+    }
+    if (item->kind == KIND_NET) {
+        activate_net(app, item);
+        return;
+    }
+    if (app->view == VIEW_HOME)
+        app->home_index = app->selected;
+    if (item->kind == KIND_GAMES) {
+        open_systems(app);
+        return;
+    }
+    if (item->kind == KIND_RECENTS) {
+        reload_systems(app);
+        open_saved_list(app, VIEW_RECENTS, &app->recents, "Recents");
+        return;
+    }
+    if (item->kind == KIND_FAVORITES) {
+        reload_systems(app);
+        open_saved_list(app, VIEW_FAVORITES, &app->favorites, "Favorites");
+        return;
+    }
+    if (item->kind == KIND_THEMES && (app->view == VIEW_HOME || app->view == VIEW_SETTINGS)) {
+        open_themes(app);
+        return;
+    }
+    if (item->kind == KIND_SETTINGS && app->view == VIEW_HOME) {
+        open_settings(app);
+        return;
+    }
+    if (item->kind == KIND_POWER) {
+        int reboot = strcmp(item->icon_stem, "restart") == 0;
+        str_copy(app->title, sizeof(app->title), reboot ? "Restarting" : "Shutting Down");
+        request_power(reboot ? "reboot" : "poweroff");
+        return;
+    }
+    if (app->view == VIEW_THEMES && item->theme_index >= 0) {
+        View back = app->back_view;
+        apply_theme_index(app, item->theme_index);
+        if (back == VIEW_HOME) {
+            reload_systems(app);
+            rebuild_home(app);
+            return;
+        }
+        open_settings(app);
+        select_kind(app, KIND_THEMES);
+        return;
+    }
+    if (item->kind == KIND_SYSTEM && item->system_index >= 0) {
+        const System *system = &app->catalog.systems[item->system_index];
+        char title[128];
+        app->back_view = VIEW_SYSTEMS;
+        system_menu_title(system, title, sizeof(title));
+        open_directory(app, system, system->path, title[0] ? title : system->fullname);
+        return;
+    }
+    if (item->kind == KIND_GAME) {
+        Game game;
+        ListEntry entry;
+        if (!current_game(app, &game, &entry))
+            return;
+        if (game.is_dir) {
+            if (app->view == VIEW_SETTINGS)
+                app->back_view = VIEW_SETTINGS;
+            open_directory(app, app->open_system, game.path, game.name);
+            return;
+        }
+        if (!entry.command[0])
+            list_entry_command(&entry, &app->catalog, entry.command, sizeof(entry.command));
+        launch_command(app, entry.command, &entry);
+    }
+}
+
+static void go_back(App *app)
+{
+    if (app->clock_edit) {
+        app->clock_edit = 0;
+        return;
+    }
+    if (app->view == VIEW_HOME)
+        return;
+    if (app->view == VIEW_TZ) {
+        open_clock(app);
+        select_label(app, "Time Zone");
+        return;
+    }
+    if (app->view == VIEW_CLOCK) {
+        open_settings(app);
+        select_kind(app, KIND_CLOCK);
+        return;
+    }
+    if (app->view == VIEW_KEYPAD) {
+        open_wifi(app);
+        return;
+    }
+    if (app->view == VIEW_NETINFO) {
+        open_wifi(app);
+        select_stem(app, "wifi-status");
+        return;
+    }
+    if (app->view == VIEW_WIFI) {
+        open_settings(app);
+        select_kind(app, KIND_WIFI);
+        return;
+    }
+    if (app->view == VIEW_BLUETOOTH) {
+        open_settings(app);
+        select_kind(app, KIND_BLUETOOTH);
+        return;
+    }
+    if (app->view == VIEW_SERVICES) {
+        open_settings(app);
+        select_kind(app, KIND_SERVICES);
+        return;
+    }
+    if (app->view == VIEW_THEMES) {
+        if (app->back_view == VIEW_HOME) {
+            reload_systems(app);
+            rebuild_home(app);
+            return;
+        }
+        open_settings(app);
+        select_kind(app, KIND_THEMES);
+        return;
+    }
+    if (app->view == VIEW_GAMES && app->open_system && strcmp(app->open_dir, app->open_system->path) != 0) {
+        char parent[384];
+        char *slash;
+        str_copy(parent, sizeof(parent), app->open_dir);
+        slash = strrchr(parent, '/');
+        if (slash && slash != parent) {
+            *slash = '\0';
+            if (parent[0] && strncmp(parent, app->open_system->path, strlen(app->open_system->path)) == 0) {
+                const char *base = strrchr(parent, '/');
+                char short_title[128];
+                const char *title;
+                system_menu_title(app->open_system, short_title, sizeof(short_title));
+                title = strcmp(parent, app->open_system->path) == 0
+                            ? (short_title[0] ? short_title : app->open_system->fullname)
+                            : (base ? base + 1 : parent);
+                if (strcmp(parent, app->open_system->path) == 0 && app->back_view == VIEW_SETTINGS) {
+                    open_settings(app);
+                    return;
+                }
+                open_directory(app, app->open_system, parent, title);
+                return;
+            }
+        }
+    }
+    if (app->view == VIEW_GAMES) {
+        open_systems(app);
+        return;
+    }
+    reload_systems(app);
+    rebuild_home(app);
+}
+
+static void toggle_favorite(App *app)
+{
+    ListEntry entry;
+    Game game;
+    if (!current_game(app, &game, &entry) || game.is_dir)
+        return;
+    gamelist_toggle(&app->favorites, &entry);
+    gamelist_save(&app->favorites);
+    if (app->view == VIEW_FAVORITES) {
+        open_saved_list(app, VIEW_FAVORITES, &app->favorites, "Favorites");
+    }
+}
+
+static void on_y(App *app)
+{
+    if (app->view == VIEW_WIFI && app->selected >= 0 && app->selected < app->item_count) {
+        const Item *item = &app->items[app->selected];
+        if (wifi_row_forgettable(app))
+        {
+            char ssid[160];
+            char *argv[] = {"wifictl", "forget", ssid, NULL};
+            str_copy(ssid, sizeof(ssid), item->image[0] ? item->image : item->label);
+            run_wait(argv);
+            open_wifi(app);
+            return;
+        }
+    }
+    toggle_favorite(app);
+}
+
+/* Onion's Menu sound row loops the theme track. 0 is silent. */
+#define BGM_RATE 44100
+#define BGM_CH 2
+#define BGM_MAX_SECONDS 180
+
+static void bgm_callback(void *userdata, Uint8 *stream, int len)
+{
+    App *app = userdata;
+    Sint16 *out = (Sint16 *)stream;
+    int frames;
+    int i;
+    int vol;
+    int bytes;
+    frames = len / (int)(sizeof(Sint16) * BGM_CH);
+    bytes = frames * (int)(sizeof(Sint16) * BGM_CH);
+    if (bytes < len)
+        memset(stream + bytes, 0, (size_t)(len - bytes));
+    vol = app ? app->menu_volume : 0;
+    if (vol < 0)
+        vol = 0;
+    if (vol > 20)
+        vol = 20;
+    if (!app || !app->bgm_pcm || app->bgm_frames <= 0 || vol <= 0) {
+        memset(stream, 0, (size_t)len);
+        return;
+    }
+    for (i = 0; i < frames; i++) {
+        int src = app->bgm_pos;
+        int left;
+        int right;
+        if (src < 0 || src >= app->bgm_frames)
+            src = 0;
+        left = app->bgm_pcm[src * BGM_CH] * vol / 20;
+        right = app->bgm_pcm[src * BGM_CH + 1] * vol / 20;
+        out[i * BGM_CH] = (Sint16)left;
+        out[i * BGM_CH + 1] = (Sint16)right;
+        src++;
+        if (src >= app->bgm_frames)
+            src = 0;
+        app->bgm_pos = src;
+    }
+}
+
+static Sint16 *mix_bgm(const mp3d_sample_t *src, int src_frames, int channels, int hz, int *frames_out)
+{
+    int dst_frames;
+    Sint16 *dst;
+    int i;
+    if (!src || src_frames <= 0 || channels <= 0 || hz <= 0)
+        return NULL;
+    dst_frames = (int)((long long)src_frames * BGM_RATE / hz);
+    if (dst_frames > BGM_RATE * BGM_MAX_SECONDS)
+        dst_frames = BGM_RATE * BGM_MAX_SECONDS;
+    if (dst_frames <= 0)
+        return NULL;
+    dst = malloc((size_t)dst_frames * BGM_CH * sizeof(Sint16));
+    if (!dst)
+        return NULL;
+    for (i = 0; i < dst_frames; i++) {
+        double pos = (double)i * (double)hz / (double)BGM_RATE;
+        int i0 = (int)pos;
+        int i1;
+        double frac;
+        int c;
+        if (i0 >= src_frames)
+            i0 = src_frames - 1;
+        i1 = i0 + 1;
+        if (i1 >= src_frames)
+            i1 = src_frames - 1;
+        frac = pos - (double)i0;
+        for (c = 0; c < BGM_CH; c++) {
+            int sch = channels == 1 ? 0 : c;
+            int s0;
+            int s1;
+            if (sch >= channels)
+                sch = 0;
+            s0 = src[i0 * channels + sch];
+            s1 = src[i1 * channels + sch];
+            dst[i * BGM_CH + c] = (Sint16)(s0 + (int)((double)(s1 - s0) * frac));
+        }
+    }
+    *frames_out = dst_frames;
+    return dst;
+}
+
+static Sint16 *decode_bgm_file(const char *path, int *frames_out)
+{
+    FILE *file;
+    long length;
+    unsigned char *data;
+    size_t got;
+    mp3dec_t dec;
+    mp3dec_frame_info_t info;
+    int offset = 0;
+    mp3d_sample_t *pcm = NULL;
+    size_t pcm_samples = 0;
+    size_t pcm_cap = 0;
+    int hz = 0;
+    int channels = 0;
+    Sint16 *mixed;
+    file = fopen(path, "rb");
+    if (!file)
+        return NULL;
+    if (fseek(file, 0, SEEK_END) != 0 || (length = ftell(file)) <= 0 || length > 16L * 1024L * 1024L ||
+        fseek(file, 0, SEEK_SET) != 0) {
+        fclose(file);
+        return NULL;
+    }
+    data = malloc((size_t)length);
+    if (!data) {
+        fclose(file);
+        return NULL;
+    }
+    got = fread(data, 1, (size_t)length, file);
+    fclose(file);
+    if (got == 0) {
+        free(data);
+        return NULL;
+    }
+    mp3dec_init(&dec);
+    memset(&info, 0, sizeof(info));
+    while (offset < (int)got) {
+        mp3d_sample_t frame[MINIMP3_MAX_SAMPLES_PER_FRAME];
+        int samples;
+        int remain = (int)got - offset;
+        size_t need;
+        if (remain <= 0)
+            break;
+        samples = mp3dec_decode_frame(&dec, data + offset, remain, frame, &info);
+        if (info.frame_bytes <= 0)
+            break;
+        offset += info.frame_bytes;
+        if (samples <= 0 || info.channels <= 0 || info.hz <= 0)
+            continue;
+        if (!hz) {
+            hz = info.hz;
+            channels = info.channels;
+        }
+        if (info.hz != hz || info.channels != channels)
+            continue;
+        need = (size_t)samples * (size_t)channels;
+        if (pcm_samples + need > pcm_cap) {
+            size_t cap = pcm_cap ? pcm_cap * 2 : 65536;
+            mp3d_sample_t *grown;
+            while (cap < pcm_samples + need)
+                cap *= 2;
+            grown = realloc(pcm, cap * sizeof(mp3d_sample_t));
+            if (!grown)
+                break;
+            pcm = grown;
+            pcm_cap = cap;
+        }
+        memcpy(pcm + pcm_samples, frame, need * sizeof(mp3d_sample_t));
+        pcm_samples += need;
+        if (pcm_samples / (size_t)channels / (size_t)hz >= (size_t)BGM_MAX_SECONDS)
+            break;
+    }
+    free(data);
+    if (!pcm || hz <= 0 || channels <= 0) {
+        free(pcm);
+        return NULL;
+    }
+    fprintf(stderr, "onion-launcher: menu sound decoded %d Hz %d ch\n", hz, channels);
+    mixed = mix_bgm(pcm, (int)(pcm_samples / (size_t)channels), channels, hz, frames_out);
+    free(pcm);
+    return mixed;
+}
+
+static int find_dir_ci(const char *dir, const char *name, char *dst, size_t dst_len)
+{
+    DIR *folder;
+    struct dirent *entry;
+    if (!dir || !name || !dir_exists(dir))
+        return 0;
+    folder = opendir(dir);
+    if (!folder)
+        return 0;
+    while ((entry = readdir(folder)) != NULL) {
+        char path[576];
+        struct stat st;
+        if (entry->d_name[0] == '.')
+            continue;
+        if (strcasecmp(entry->d_name, name) != 0)
+            continue;
+        snprintf(path, sizeof(path), "%s/%s", dir, entry->d_name);
+        if (stat(path, &st) == 0 && S_ISDIR(st.st_mode)) {
+            str_copy(dst, dst_len, path);
+            closedir(folder);
+            return 1;
+        }
+    }
+    closedir(folder);
+    return 0;
+}
+
+static int theme_bgm_path(const App *app, char *dst, size_t dst_len)
+{
+    char sound[576];
+    if (!app)
+        return 0;
+    if (find_dir_ci(app->theme.dir, "sound", sound, sizeof(sound)) &&
+        find_file_ci(sound, "bgm.mp3", dst, dst_len))
+        return 1;
+    if (find_file_ci(app->theme.dir, "bgm.mp3", dst, dst_len))
+        return 1;
+    return 0;
+}
+
+static void close_menu_audio(App *app)
+{
+    if (!app || !app->audio_ready)
+        return;
+    SDL_CloseAudioDevice(app->audio_dev);
+    app->audio_dev = 0;
+    app->audio_ready = 0;
+}
+
+static int open_audio_once(App *app)
+{
+    SDL_AudioSpec want;
+    SDL_AudioSpec have;
+    const char *driver;
+    if (SDL_InitSubSystem(SDL_INIT_AUDIO) != 0) {
+        fprintf(stderr, "onion-launcher: menu sound init: %s\n", SDL_GetError());
+        return 0;
+    }
+    memset(&want, 0, sizeof(want));
+    want.freq = BGM_RATE;
+    want.format = AUDIO_S16SYS;
+    want.channels = BGM_CH;
+    want.samples = 2048;
+    want.callback = bgm_callback;
+    want.userdata = app;
+    app->audio_dev = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
+    driver = SDL_GetCurrentAudioDriver();
+    if (app->audio_dev == 0) {
+        fprintf(stderr, "onion-launcher: menu sound %s: %s\n", driver ? driver : "audio", SDL_GetError());
+        return 0;
+    }
+    app->audio_ready = 1;
+    SDL_PauseAudioDevice(app->audio_dev, app->menu_volume <= 0);
+    fprintf(stderr, "onion-launcher: menu sound %s volume %d/20\n", driver ? driver : "audio", app->menu_volume);
+    return 1;
+}
+
+static void open_menu_audio(App *app)
+{
+    const char *saved;
+    if (!app || app->dump_mode || app->audio_ready)
+        return;
+    if (!app->bgm_pcm || app->bgm_frames <= 0)
+        return;
+    if (open_audio_once(app))
+        return;
+    saved = getenv("SDL_AUDIODRIVER");
+    if (saved && strcmp(saved, "alsa") == 0)
+        return;
+    fprintf(stderr, "onion-launcher: menu sound retrying with alsa\n");
+    SDL_QuitSubSystem(SDL_INIT_AUDIO);
+    setenv("SDL_AUDIODRIVER", "alsa", 1);
+    if (!open_audio_once(app) && saved)
+        setenv("SDL_AUDIODRIVER", saved, 1);
+}
+
+static void load_theme_bgm(App *app)
+{
+    char path[576];
+    Sint16 *pcm = NULL;
+    Sint16 *old;
+    int frames = 0;
+    int resume;
+    if (!app || app->dump_mode)
+        return;
+    path[0] = '\0';
+    resume = app->audio_ready;
+    if (resume)
+        close_menu_audio(app);
+    if (!theme_bgm_path(app, path, sizeof(path)))
+        fprintf(stderr, "onion-launcher: menu sound no bgm.mp3 in %s\n", app->theme.dir);
+    else {
+        pcm = decode_bgm_file(path, &frames);
+        if (pcm)
+            fprintf(stderr, "onion-launcher: menu sound %s frames=%d\n", path, frames);
+        else
+            fprintf(stderr, "onion-launcher: menu sound could not play %s\n", path);
+    }
+    old = app->bgm_pcm;
+    app->bgm_pcm = pcm;
+    app->bgm_frames = frames;
+    app->bgm_pos = 0;
+    free(old);
+    if (resume)
+        open_menu_audio(app);
+}
+
+static int row_is_adjuster(const App *app)
+{
+    const Item *item;
+    if (!app || app->clock_edit || app->selected < 0 || app->selected >= app->item_count)
+        return 0;
+    if (app->view != VIEW_SETTINGS && app->view != VIEW_CLOCK)
+        return 0;
+    item = &app->items[app->selected];
+    if (item->disabled || item->kind == KIND_INFO)
+        return 0;
+    return adjuster_kind(item->kind);
+}
+
+static void nudge_adjust(App *app, int sign)
+{
+    Item *item;
+    int changed = 0;
+    char buf[16];
+    if (!app || sign == 0 || app->selected < 0 || app->selected >= app->item_count)
+        return;
+    item = &app->items[app->selected];
+    if (item->kind == KIND_BRIGHTNESS) {
+        int percent = read_backlight_percent();
+        int next;
+        /* One settings nudge is one hotkey step: 5%, shown as n/20. */
+        if (percent < 0)
+            percent = app->brightness_step * 5;
+        if (sign < 0) {
+            if (percent <= 5)
+                next = percent;
+            else {
+                next = percent - 5;
+                if (next < 5)
+                    next = 5;
+            }
+        } else if (percent >= 100) {
+            next = percent;
+        } else {
+            next = percent + 5;
+            if (next > 100)
+                next = 100;
+        }
+        if (next != percent) {
+            app->brightness_step = step_from_percent(next);
+            changed = 1;
+            if (!app->dump_mode) {
+                apply_brightness_percent(app, next);
+                snprintf(buf, sizeof(buf), "%d", app->brightness_step);
+                rediviva_set("backlight.level", buf);
+                snprintf(buf, sizeof(buf), "%d", next);
+                rediviva_set("display.brightness", buf);
+            }
+        }
+    } else if (item->kind == KIND_MENUSOUND) {
+        int next = app->menu_volume + sign;
+        if (next < 0)
+            next = 0;
+        if (next > 20)
+            next = 20;
+        if (next != app->menu_volume) {
+            app->menu_volume = next;
+            changed = 1;
+            if (!app->dump_mode) {
+                snprintf(buf, sizeof(buf), "%d", next);
+                rediviva_set("audio.menu", buf);
+            }
+        }
+    } else if (item->kind == KIND_SLEEP) {
+        int index = sleep_index(app->sleep_minutes);
+        int next = index + sign;
+        if (next < 0)
+            next = 0;
+        if (next >= SLEEP_CHOICE_COUNT)
+            next = SLEEP_CHOICE_COUNT - 1;
+        if (SLEEP_CHOICES[next] != app->sleep_minutes) {
+            app->sleep_minutes = SLEEP_CHOICES[next];
+            changed = 1;
+            if (!app->dump_mode) {
+                snprintf(buf, sizeof(buf), "%d", app->sleep_minutes);
+                rediviva_set("system.sleep.minutes", buf);
+            }
+        }
+    } else if (item->kind == KIND_CLOCK_TOGGLE) {
+        /* Left sets the switch off, right sets it on. Either side is a no-op
+           when the switch is already there, same as the sleep row's ends. */
+        int next = sign > 0 ? 1 : 0;
+        if (strcmp(item->label, "Automatic Time") == 0) {
+            if (next == app->auto_time)
+                return;
+            app->auto_time = next;
+            if (!app->dump_mode) {
+                rediviva_set("system.autotime", next ? "1" : "0");
+                clock_apply_ntp(next);
+            }
+            refresh_sync_text(app);
+            refresh_clock_rows(app);
+            app->selected = skip_info(app, app->selected, 1);
+        } else {
+            if (next == app->clock_24)
+                return;
+            app->clock_24 = next;
+            if (!app->dump_mode)
+                rediviva_set("system.clock24", next ? "1" : "0");
+            refresh_sync_text(app);
+            refresh_clock_rows(app);
+        }
+        return;
+    } else {
+        return;
+    }
+    if (!changed)
+        return;
+    format_adjust_badge(app, item);
+    if (item->kind == KIND_MENUSOUND && app->audio_ready)
+        SDL_PauseAudioDevice(app->audio_dev, app->menu_volume <= 0);
+}
+
+static void move_selection(App *app, int delta)
+{
+    if (app->item_count <= 0 || delta == 0)
+        return;
+    app->selected += delta;
+    if (app->selected < 0)
+        app->selected = 0;
+    if (app->selected >= app->item_count)
+        app->selected = app->item_count - 1;
+    app->selected = skip_info(app, app->selected, delta > 0 ? 1 : -1);
+    ensure_visible(app);
+}
+
+static void side_action(App *app, int sign)
+{
+    if (app->clock_edit) {
+        clock_shift_field(app, sign);
+        return;
+    }
+    if (row_is_adjuster(app))
+        nudge_adjust(app, sign);
+    else if (app->view == VIEW_HOME || app->view == VIEW_RECENTS || layout_grid(app))
+        move_selection(app, step_col(app, sign));
+    else
+        list_page(app, sign);
+}
+
+static int sdl_start(App *app)
+{
+    Uint32 flags = SDL_WINDOW_SHOWN;
+    SDL_SetHint("SDL_APP_NAME", "emulationstation");
+    SDL_SetHint("SDL_VIDEO_WAYLAND_WMCLASS", "emulationstation");
+    if (app->dump_mode) {
+        SDL_SetHint(SDL_HINT_VIDEODRIVER, "offscreen");
+        SDL_SetHint(SDL_HINT_RENDER_DRIVER, "software");
+    } else if (!getenv("SDL_VIDEODRIVER")) {
+        SDL_SetHint(SDL_HINT_VIDEODRIVER, "wayland");
+    }
+    if (SDL_Init(SDL_INIT_VIDEO | (app->dump_mode ? 0 : SDL_INIT_GAMECONTROLLER)) != 0) {
+        fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
+        return -1;
+    }
+    if (TTF_Init() != 0) {
+        fprintf(stderr, "TTF_Init: %s\n", TTF_GetError());
+        return -1;
+    }
+    IMG_Init(IMG_INIT_PNG | IMG_INIT_JPG);
+    if (!app->dump_mode)
+        flags |= SDL_WINDOW_FULLSCREEN_DESKTOP;
+    app->window = SDL_CreateWindow("emulationstation", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+                                   SCREEN_W, SCREEN_H, flags);
+    if (!app->window) {
+        fprintf(stderr, "SDL_CreateWindow: %s\n", SDL_GetError());
+        return -1;
+    }
+    app->renderer = SDL_CreateRenderer(app->window, -1, SDL_RENDERER_ACCELERATED | SDL_RENDERER_PRESENTVSYNC);
+    if (!app->renderer)
+        app->renderer = SDL_CreateRenderer(app->window, -1, SDL_RENDERER_SOFTWARE);
+    if (!app->renderer) {
+        fprintf(stderr, "SDL_CreateRenderer: %s\n", SDL_GetError());
+        return -1;
+    }
+    SDL_RenderSetLogicalSize(app->renderer, SCREEN_W, SCREEN_H);
+    SDL_SetRenderDrawBlendMode(app->renderer, SDL_BLENDMODE_BLEND);
+    return 0;
+}
+
+static int save_ppm(SDL_Renderer *renderer, const char *path)
+{
+    SDL_Surface *surface;
+    FILE *file;
+    int y;
+    if (!path)
+        return 0;
+    surface = SDL_CreateRGBSurfaceWithFormat(0, SCREEN_W, SCREEN_H, 24, SDL_PIXELFORMAT_RGB24);
+    if (!surface)
+        return -1;
+    if (SDL_RenderReadPixels(renderer, NULL, SDL_PIXELFORMAT_RGB24, surface->pixels, surface->pitch) != 0) {
+        SDL_FreeSurface(surface);
+        return -1;
+    }
+    file = fopen(path, "wb");
+    if (!file) {
+        SDL_FreeSurface(surface);
+        return -1;
+    }
+    fprintf(file, "P6\n%d %d\n255\n", SCREEN_W, SCREEN_H);
+    for (y = 0; y < SCREEN_H; y++)
+        fwrite((unsigned char *)surface->pixels + y * surface->pitch, 1, (size_t)SCREEN_W * 3, file);
+    fclose(file);
+    SDL_FreeSurface(surface);
+    return 0;
+}
+
+static void poll_controllers(void)
+{
+    int i;
+    for (i = 0; i < SDL_NumJoysticks(); i++) {
+        if (SDL_IsGameController(i) && !SDL_GameControllerFromInstanceID(SDL_JoystickGetDeviceInstanceID(i)))
+            SDL_GameControllerOpen(i);
+    }
+}
+
+int ui_run(void)
+{
+    App app;
+    int running = 1;
+    Uint32 next_repeat = 0;
+    int repeat_delta = 0;
+    int repeat_keypad = 0;
+    int repeat_adjust = 0;
+    int repeat_clock = 0;
+
+    if (app_init(&app, 0) != 0)
+        return 1;
+    if (sdl_start(&app) != 0) {
+        app_shutdown(&app);
+        return 1;
+    }
+    open_fonts(&app);
+    open_menu_audio(&app);
+    poll_controllers();
+    refresh_wifi_link(&app);
+
+    while (running) {
+        SDL_Event event;
+        while (SDL_PollEvent(&event)) {
+            if (event.type == SDL_QUIT)
+                running = 0;
+            else if (event.type == SDL_CONTROLLERDEVICEADDED || event.type == SDL_CONTROLLERDEVICEREMOVED)
+                poll_controllers();
+            else if (event.type == SDL_KEYDOWN) {
+                SDL_Keycode key = event.key.keysym.sym;
+                if (key == SDLK_ESCAPE)
+                    running = 0;
+                else if (app.view == VIEW_KEYPAD) {
+                    if (key == SDLK_UP)
+                        keypad_move(&app, 0, -1);
+                    else if (key == SDLK_DOWN)
+                        keypad_move(&app, 0, 1);
+                    else if (key == SDLK_LEFT)
+                        keypad_move(&app, -1, 0);
+                    else if (key == SDLK_RIGHT)
+                        keypad_move(&app, 1, 0);
+                    else if (key == SDLK_RETURN || key == SDLK_a)
+                        keypad_press(&app);
+                    else if (key == SDLK_BACKSPACE || key == SDLK_b)
+                        go_back(&app);
+                } else if (app.clock_edit && (key == SDLK_UP || key == SDLK_DOWN))
+                    clock_nudge_field(&app.clock_draft, app.clock_edit, app.clock_field,
+                                      key == SDLK_UP ? 1 : -1, app.clock_24);
+                else if (key == SDLK_UP)
+                    move_selection(&app, step_row(&app, -1));
+                else if (key == SDLK_DOWN)
+                    move_selection(&app, step_row(&app, 1));
+                else if (key == SDLK_LEFT)
+                    side_action(&app, -1);
+                else if (key == SDLK_RIGHT)
+                    side_action(&app, 1);
+                else if (key == SDLK_PAGEUP)
+                    page_action(&app, -1);
+                else if (key == SDLK_PAGEDOWN)
+                    page_action(&app, 1);
+                else if (key == SDLK_RETURN || key == SDLK_a)
+                    activate(&app);
+                else if (key == SDLK_BACKSPACE || key == SDLK_b)
+                    go_back(&app);
+                else if (key == SDLK_y)
+                    on_y(&app);
+            }             else if (event.type == SDL_CONTROLLERBUTTONDOWN) {
+                SDL_GameControllerButton button = event.cbutton.button;
+                if (app.view == VIEW_KEYPAD) {
+                    if (button == SDL_CONTROLLER_BUTTON_DPAD_UP)
+                        keypad_move(&app, 0, -1);
+                    else if (button == SDL_CONTROLLER_BUTTON_DPAD_DOWN)
+                        keypad_move(&app, 0, 1);
+                    else if (button == SDL_CONTROLLER_BUTTON_DPAD_LEFT)
+                        keypad_move(&app, -1, 0);
+                    else if (button == SDL_CONTROLLER_BUTTON_DPAD_RIGHT)
+                        keypad_move(&app, 1, 0);
+                    /* Printed A confirms a key. Printed B leaves the keypad. */
+                    else if (button == SDL_CONTROLLER_BUTTON_A)
+                        keypad_press(&app);
+                    else if (button == SDL_CONTROLLER_BUTTON_B)
+                        go_back(&app);
+                } else if (app.clock_edit && (button == SDL_CONTROLLER_BUTTON_DPAD_UP ||
+                                             button == SDL_CONTROLLER_BUTTON_DPAD_DOWN))
+                    clock_nudge_field(&app.clock_draft, app.clock_edit, app.clock_field,
+                                      button == SDL_CONTROLLER_BUTTON_DPAD_UP ? 1 : -1, app.clock_24);
+                else if (button == SDL_CONTROLLER_BUTTON_DPAD_UP)
+                    move_selection(&app, step_row(&app, -1));
+                else if (button == SDL_CONTROLLER_BUTTON_DPAD_DOWN)
+                    move_selection(&app, step_row(&app, 1));
+                else if (button == SDL_CONTROLLER_BUTTON_DPAD_LEFT)
+                    side_action(&app, -1);
+                else if (button == SDL_CONTROLLER_BUTTON_DPAD_RIGHT)
+                    side_action(&app, 1);
+                /* Printed A is the east button and confirms. Printed B is south and goes back. */
+                else if (button == SDL_CONTROLLER_BUTTON_A)
+                    activate(&app);
+                else if (button == SDL_CONTROLLER_BUTTON_B)
+                    go_back(&app);
+                else if (button == SDL_CONTROLLER_BUTTON_Y)
+                    on_y(&app);
+                else if (button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER)
+                    page_action(&app, -1);
+                else if (button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER)
+                    page_action(&app, 1);
+            } else if (event.type == SDL_CONTROLLERAXISMOTION &&
+                       (event.caxis.axis == SDL_CONTROLLER_AXIS_LEFTY || event.caxis.axis == SDL_CONTROLLER_AXIS_LEFTX)) {
+                int vertical = event.caxis.axis == SDL_CONTROLLER_AXIS_LEFTY;
+                int delta = 0;
+                if (event.caxis.value > 16000)
+                    delta = vertical ? step_row(&app, 1) : 1;
+                else if (event.caxis.value < -16000)
+                    delta = vertical ? step_row(&app, -1) : -1;
+                if (delta && SDL_GetTicks() > next_repeat) {
+                    if (app.view == VIEW_KEYPAD) {
+                        keypad_move(&app, vertical ? 0 : (delta > 0 ? 1 : -1), vertical ? (delta > 0 ? 1 : -1) : 0);
+                        repeat_keypad = vertical ? 1 : 2;
+                        repeat_adjust = 0;
+                        repeat_clock = 0;
+                        repeat_delta = delta > 0 ? 1 : -1;
+                    } else if (app.clock_edit) {
+                        if (vertical)
+                            clock_nudge_field(&app.clock_draft, app.clock_edit, app.clock_field,
+                                              delta > 0 ? -1 : 1, app.clock_24);
+                        else
+                            clock_shift_field(&app, delta > 0 ? 1 : -1);
+                        repeat_keypad = 0;
+                        repeat_adjust = 0;
+                        repeat_clock = vertical ? 1 : 2;
+                        repeat_delta = delta > 0 ? 1 : -1;
+                    } else if (!vertical && row_is_adjuster(&app)) {
+                        nudge_adjust(&app, delta > 0 ? 1 : -1);
+                        repeat_keypad = 0;
+                        repeat_adjust = 1;
+                        repeat_clock = 0;
+                        repeat_delta = delta > 0 ? 1 : -1;
+                    } else {
+                        /* Horizontal stick steps one row. Paging is the D-pad. */
+                        move_selection(&app, delta);
+                        repeat_keypad = 0;
+                        repeat_adjust = 0;
+                        repeat_clock = 0;
+                        repeat_delta = delta;
+                    }
+                    next_repeat = SDL_GetTicks() + 180;
+                }
+                if (!delta) {
+                    repeat_delta = 0;
+                    repeat_adjust = 0;
+                    repeat_clock = 0;
+                }
+            }
+        }
+        if (repeat_delta && SDL_GetTicks() > next_repeat) {
+            if (repeat_clock == 1 && app.clock_edit)
+                clock_nudge_field(&app.clock_draft, app.clock_edit, app.clock_field,
+                                  repeat_delta > 0 ? -1 : 1, app.clock_24);
+            else if (repeat_clock == 2 && app.clock_edit)
+                clock_shift_field(&app, repeat_delta);
+            else if (repeat_adjust)
+                nudge_adjust(&app, repeat_delta);
+            else if (app.view == VIEW_KEYPAD && repeat_keypad)
+                keypad_move(&app, repeat_keypad == 2 ? repeat_delta : 0, repeat_keypad == 1 ? repeat_delta : 0);
+            else if (app.view != VIEW_KEYPAD && !repeat_clock)
+                move_selection(&app, repeat_delta);
+            next_repeat = SDL_GetTicks() + 70;
+        }
+        if (SDL_TICKS_PASSED(SDL_GetTicks(), app.wifi_link_ms + 60000)) {
+            refresh_wifi_link(&app);
+            refresh_sync_text(&app);
+        }
+        draw_list(&app);
+        SDL_RenderPresent(app.renderer);
+        SDL_Delay(16);
+    }
+
+    app_shutdown(&app);
+    TTF_Quit();
+    IMG_Quit();
+    SDL_Quit();
+    return 0;
+}
+
+int ui_dump(const char *home_ppm, const char *systems_ppm, const char *roms_ppm)
+{
+    App app;
+    int i;
+    int rc = 0;
+    if (app_init(&app, 1) != 0)
+        return 1;
+    if (sdl_start(&app) != 0) {
+        app_shutdown(&app);
+        SDL_Quit();
+        return 1;
+    }
+    open_fonts(&app);
+    draw_list(&app);
+    SDL_RenderPresent(app.renderer);
+    if (home_ppm && save_ppm(app.renderer, home_ppm) != 0)
+        rc = 1;
+    for (i = 0; i < app.item_count; i++) {
+        if (app.items[i].kind == KIND_GAMES) {
+            app.selected = i;
+            activate(&app);
+            break;
+        }
+    }
+    draw_list(&app);
+    SDL_RenderPresent(app.renderer);
+    if (systems_ppm && save_ppm(app.renderer, systems_ppm) != 0)
+        rc = 1;
+    for (i = 0; i < app.item_count; i++) {
+        if (app.items[i].kind == KIND_SYSTEM) {
+            app.selected = i;
+            activate(&app);
+            break;
+        }
+    }
+    ensure_visible(&app);
+    for (i = 0; i < app.item_count; i++) {
+        if (app.items[i].image[0]) {
+            app.selected = i;
+            ensure_visible(&app);
+            break;
+        }
+    }
+    draw_list(&app);
+    SDL_RenderPresent(app.renderer);
+    if (roms_ppm && save_ppm(app.renderer, roms_ppm) != 0)
+        rc = 1;
+    app_shutdown(&app);
+    TTF_Quit();
+    IMG_Quit();
+    SDL_Quit();
+    return rc;
+}
+
+int ui_dump_settings(const char *settings_ppm)
+{
+    App app;
+    int rc = 0;
+    if (!settings_ppm)
+        return 0;
+    if (app_init(&app, 1) != 0)
+        return 1;
+    if (sdl_start(&app) != 0) {
+        app_shutdown(&app);
+        SDL_Quit();
+        return 1;
+    }
+    open_fonts(&app);
+    open_settings(&app);
+    app.selected = 0;
+    ensure_visible(&app);
+    draw_list(&app);
+    SDL_RenderPresent(app.renderer);
+    if (save_ppm(app.renderer, settings_ppm) != 0)
+        rc = 1;
+    app_shutdown(&app);
+    TTF_Quit();
+    IMG_Quit();
+    SDL_Quit();
+    return rc;
+}
+
+static SDL_Surface *grab_frame(SDL_Renderer *renderer)
+{
+    SDL_Surface *surface = SDL_CreateRGBSurfaceWithFormat(0, SCREEN_W, SCREEN_H, 24, SDL_PIXELFORMAT_RGB24);
+    if (!surface)
+        return NULL;
+    if (SDL_RenderReadPixels(renderer, NULL, SDL_PIXELFORMAT_RGB24, surface->pixels, surface->pitch) != 0) {
+        SDL_FreeSurface(surface);
+        return NULL;
+    }
+    return surface;
+}
+
+static void frame_pixel(const SDL_Surface *frame, int x, int y, SDL_Color *out)
+{
+    const unsigned char *px;
+    out->a = 255;
+    if (!frame || x < 0 || y < 0 || x >= frame->w || y >= frame->h) {
+        out->r = out->g = out->b = 0;
+        return;
+    }
+    px = (const unsigned char *)frame->pixels + y * frame->pitch + x * 3;
+    out->r = px[0];
+    out->g = px[1];
+    out->b = px[2];
+}
+
+static int color_near(SDL_Color got, SDL_Color want, int tol)
+{
+    return abs((int)got.r - (int)want.r) <= tol &&
+           abs((int)got.g - (int)want.g) <= tol &&
+           abs((int)got.b - (int)want.b) <= tol;
+}
+
+static int count_near(const SDL_Surface *frame, int x0, int y0, int x1, int y1, SDL_Color want, int tol)
+{
+    int x;
+    int y;
+    int hits = 0;
+    if (!frame)
+        return 0;
+    if (x0 < 0)
+        x0 = 0;
+    if (y0 < 0)
+        y0 = 0;
+    if (x1 > frame->w)
+        x1 = frame->w;
+    if (y1 > frame->h)
+        y1 = frame->h;
+    for (y = y0; y < y1; y++) {
+        for (x = x0; x < x1; x++) {
+            SDL_Color px;
+            frame_pixel(frame, x, y, &px);
+            if (color_near(px, want, tol))
+                hits++;
+        }
+    }
+    return hits;
+}
+
+/* The system pictures are 120x130. The top-left bracket is the 3px stroke
+   just outside that rectangle, so (art_x - 2, art_y - 2) is on the stroke. */
+static void system_bracket_point(int slot, int *x, int *y)
+{
+    int col = slot % 4;
+    int row = slot / 4;
+    int art_x = col * 160 + 20;
+    int art_y = row == 0 ? 52 : 224;
+    *x = art_x - 2;
+    *y = art_y - 2;
+}
+
+static int frame_shows_text_span(const SDL_Surface *frame, TTF_Font *font, const char *text, SDL_Color color, int x_max)
+{
+    SDL_Surface *glyph;
+    SDL_Surface *rgba;
+    int x;
+    int y;
+    int opaque = 0;
+    int gy;
+    int gx;
+    if (!frame || !font || !text || !text[0])
+        return 0;
+    glyph = TTF_RenderUTF8_Blended(font, text, color);
+    if (!glyph)
+        return 0;
+    rgba = SDL_ConvertSurfaceFormat(glyph, SDL_PIXELFORMAT_RGBA32, 0);
+    SDL_FreeSurface(glyph);
+    if (!rgba)
+        return 0;
+    for (gy = 0; gy < rgba->h; gy++) {
+        for (gx = 0; gx < rgba->w; gx++) {
+            Uint32 pix = *(Uint32 *)((unsigned char *)rgba->pixels + gy * rgba->pitch + gx * 4);
+            Uint8 r, g, b, a;
+            SDL_GetRGBA(pix, rgba->format, &r, &g, &b, &a);
+            if (a >= 200)
+                opaque++;
+        }
+    }
+    if (opaque < 8) {
+        SDL_FreeSurface(rgba);
+        return 0;
+    }
+    for (y = 400; y + rgba->h <= frame->h; y++) {
+        if (x_max > frame->w)
+            x_max = frame->w;
+        for (x = 0; x + rgba->w <= x_max; x++) {
+            int hits = 0;
+            int need = 0;
+            for (gy = 0; gy < rgba->h; gy++) {
+                for (gx = 0; gx < rgba->w; gx++) {
+                    Uint32 pix = *(Uint32 *)((unsigned char *)rgba->pixels + gy * rgba->pitch + gx * 4);
+                    Uint8 r, g, b, a;
+                    SDL_Color screen;
+                    SDL_GetRGBA(pix, rgba->format, &r, &g, &b, &a);
+                    if (a < 200)
+                        continue;
+                    need++;
+                    frame_pixel(frame, x + gx, y + gy, &screen);
+                    if (abs((int)screen.r - (int)r) + abs((int)screen.g - (int)g) + abs((int)screen.b - (int)b) <= 90)
+                        hits++;
+                }
+            }
+            if (need > 0 && hits * 100 >= need * 65) {
+                SDL_FreeSurface(rgba);
+                return 1;
+            }
+        }
+    }
+    SDL_FreeSurface(rgba);
+    return 0;
+}
+
+static int draw_save(App *app, const char *dir, const char *name, SDL_Surface **frame)
+{
+    char path[512];
+    draw_list(app);
+    if (frame) {
+        SDL_FreeSurface(*frame);
+        *frame = grab_frame(app->renderer);
+        if (!*frame)
+            return -1;
+    }
+    snprintf(path, sizeof(path), "%s/%s", dir, name);
+    return save_ppm(app->renderer, path);
+}
+
+static int expect_mark(const SDL_Surface *frame, int slot, int on, SDL_Color mark, SDL_Color page)
+{
+    int x;
+    int y;
+    SDL_Color px;
+    SDL_Color want = on ? mark : page;
+    system_bracket_point(slot, &x, &y);
+    frame_pixel(frame, x, y, &px);
+    if (color_near(px, want, on ? 12 : 20))
+        return 0;
+    fprintf(stderr, "system slot %d %s: pixel %d,%d is #%02x%02x%02x, wanted #%02x%02x%02x\n",
+            slot, on ? "focused" : "idle", x, y, px.r, px.g, px.b, want.r, want.g, want.b);
+    return -1;
+}
+
+static int frame_shows_text(const SDL_Surface *frame, TTF_Font *font, const char *text, SDL_Color color)
+{
+    return frame_shows_text_span(frame, font, text, color, 460);
+}
+
+static int expect_phrase(const SDL_Surface *frame, TTF_Font *font, const char *text, SDL_Color color, int present)
+{
+    int found = frame_shows_text(frame, font, text, color);
+    if (found == present)
+        return 0;
+    fprintf(stderr, "footer %s \"%s\"\n", present ? "missing" : "unexpected", text);
+    return -1;
+}
+
+static int write_solid_png(const char *path, int w, int h, Uint8 r, Uint8 g, Uint8 b)
+{
+    SDL_Surface *surface = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_RGBA32);
+    int rc;
+    if (!surface)
+        return -1;
+    SDL_FillRect(surface, NULL, SDL_MapRGBA(surface->format, r, g, b, 255));
+    rc = IMG_SavePNG(surface, path);
+    SDL_FreeSurface(surface);
+    return rc;
+}
+
+static int art_pixel(const SDL_Surface *frame, int x, int y, SDL_Color want, int yes)
+{
+    SDL_Color px;
+    frame_pixel(frame, x, y, &px);
+    if (color_near(px, want, 12) == yes)
+        return 0;
+    fprintf(stderr, "list art pixel %d,%d is #%02x%02x%02x, %s #%02x%02x%02x\n",
+            x, y, px.r, px.g, px.b, yes ? "wanted" : "did not want", want.r, want.g, want.b);
+    return -1;
+}
+
+/* 400x100 and 200x400 placeholders. The filenames contain spaces and
+   parentheses, which is the Favorites art that did not draw. */
+static int check_list_art(App *app, const char *dir, SDL_Surface **frame)
+{
+    char wide_path[512];
+    char tall_path[512];
+    char bad_path[512];
+    const char *ax = "Ax Battler - A Legend of Golden Axe (USA, Europe, Brazil) (En)";
+    SDL_Color red = sdl_rgb(220, 30, 40);
+    SDL_Color blue = sdl_rgb(30, 70, 220);
+    SDL_Color ink;
+    int hits;
+    int rc = 0;
+    int i;
+    FILE *bad;
+    snprintf(wide_path, sizeof(wide_path), "%s/Horizon (USA).png", dir);
+    snprintf(tall_path, sizeof(tall_path), "%s/%s.png", dir, ax);
+    snprintf(bad_path, sizeof(bad_path), "%s/Broken (USA).png", dir);
+    if (write_solid_png(wide_path, 400, 100, red.r, red.g, red.b) != 0 ||
+        write_solid_png(tall_path, 200, 400, blue.r, blue.g, blue.b) != 0) {
+        fprintf(stderr, "list art placeholder did not write\n");
+        return -1;
+    }
+    bad = fopen(bad_path, "w");
+    if (!bad)
+        return -1;
+    fputs("not a png", bad);
+    fclose(bad);
+
+    app->view = VIEW_GAMES;
+    app->clock_edit = 0;
+    str_copy(app->title, sizeof(app->title), "Game Gear");
+    app->item_count = 3;
+    app->scroll = 0;
+    for (i = 0; i < 3; i++) {
+        memset(&app->items[i], 0, sizeof(app->items[i]));
+        app->items[i].kind = KIND_GAME;
+        app->items[i].game_index = -1;
+        snprintf(app->items[i].label, sizeof(app->items[i].label), "%s", ax);
+    }
+    str_copy(app->items[0].image, sizeof(app->items[0].image), wide_path);
+    str_copy(app->items[1].image, sizeof(app->items[1].image), tall_path);
+    str_copy(app->items[2].image, sizeof(app->items[2].image), bad_path);
+    app->selected = 0;
+    if (draw_save(app, dir, "list-art-wide.ppm", frame) != 0)
+        return -1;
+    /* 400x100 fits as 256x64, right edge on the screen, centered in y 60..420.
+       The old 164x220 box did not reach x=400, and it was much taller. */
+    if (art_pixel(*frame, 400, 240, red, 1) != 0 ||
+        art_pixel(*frame, 630, 240, red, 1) != 0 ||
+        art_pixel(*frame, 512, 100, red, 0) != 0 ||
+        art_pixel(*frame, 512, 300, red, 0) != 0)
+        rc = -1;
+    ink = color_of(app->theme.list_color, 0xF4, 0xEB, 0xDD);
+    /* Row 1 is idle and sits above the short bar. The old reserve stopped
+       the label near x=430. */
+    hits = count_near(*frame, 480, 112, 580, 136, ink, 48);
+    if (hits < 15) {
+        fprintf(stderr, "game list label was clipped before the art (%d ink pixels)\n", hits);
+        rc = -1;
+    }
+
+    app->view = VIEW_FAVORITES;
+    str_copy(app->title, sizeof(app->title), "Favorites");
+    app->selected = 1;
+    if (draw_save(app, dir, "list-art-tall.ppm", frame) != 0)
+        return -1;
+    /* 200x400 fits as 180x360 at x=460, y=60. The old box ended near y=270. */
+    if (art_pixel(*frame, 500, 80, blue, 1) != 0 ||
+        art_pixel(*frame, 630, 240, blue, 1) != 0 ||
+        art_pixel(*frame, 500, 400, blue, 1) != 0 ||
+        art_pixel(*frame, 620, 400, blue, 1) != 0 ||
+        art_pixel(*frame, 430, 240, blue, 0) != 0 ||
+        art_pixel(*frame, 200, 20, blue, 0) != 0 ||
+        art_pixel(*frame, 500, 430, blue, 0) != 0)
+        rc = -1;
+
+    app->selected = 2;
+    if (draw_save(app, dir, "list-art-missing.ppm", frame) != 0)
+        return -1;
+    if (art_pixel(*frame, 512, 240, red, 0) != 0 ||
+        art_pixel(*frame, 500, 200, blue, 0) != 0)
+        rc = -1;
+    return rc;
+}
+
+/* Tighter than art_pixel. The well and some theme backgrounds are only
+   about 12 levels apart, which that helper treats as the same color. */
+static int tight_pixel(const SDL_Surface *frame, int x, int y, SDL_Color want)
+{
+    SDL_Color px;
+    frame_pixel(frame, x, y, &px);
+    if (color_near(px, want, 4))
+        return 0;
+    fprintf(stderr, "recents pixel %d,%d is #%02x%02x%02x, wanted #%02x%02x%02x\n",
+            x, y, px.r, px.g, px.b, want.r, want.g, want.b);
+    return -1;
+}
+
+/* Page numbers sit on the right. The footer search used elsewhere stops at x=460. */
+static int expect_page_mark(const SDL_Surface *frame, TTF_Font *font, const char *text, SDL_Color color, int present)
+{
+    int found = frame_shows_text_span(frame, font, text, color, frame ? frame->w : SCREEN_W);
+    if (found == present)
+        return 0;
+    fprintf(stderr, "page mark %s \"%s\"\n", present ? "missing" : "unexpected", text);
+    return -1;
+}
+
+static int set_mtime(const char *path, time_t when)
+{
+    struct timespec times[2];
+    times[0].tv_sec = when;
+    times[0].tv_nsec = 0;
+    times[1].tv_sec = when;
+    times[1].tv_nsec = 0;
+    return utimensat(AT_FDCWD, path, times, 0);
+}
+
+static int push_recent(App *app, const char *label, const char *rom, const char *system, const char *image)
+{
+    ListEntry entry;
+    memset(&entry, 0, sizeof(entry));
+    str_copy(entry.label, sizeof(entry.label), label);
+    str_copy(entry.rompath, sizeof(entry.rompath), rom);
+    str_copy(entry.system, sizeof(entry.system), system);
+    if (image)
+        str_copy(entry.imgpath, sizeof(entry.imgpath), image);
+    return gamelist_push_front(&app->recents, &entry);
+}
+
+static void show_recent_count(App *app, int count, int selected)
+{
+    app->item_count = count;
+    app->selected = selected;
+    ensure_visible(app);
+}
+
+/* Empty, one tile, one full page, the short second page, and a five-game 1/3 page.
+   The left picture is a 160x144 save state. The right picture is tall box art. */
+static int check_recents(App *app, const char *dir, SDL_Surface **frame)
+{
+    char state_gb[512];
+    char state_gg[512];
+    char river_rom[512];
+    char lumen_rom[512];
+    char pocket_rom[512];
+    char north_rom[512];
+    char glass_rom[512];
+    char ignored[512];
+    char older[512];
+    char auto_png[512];
+    char newest[512];
+    char lumen_ignored[512];
+    char box[512];
+    char broken[512];
+    const char *river = "River Trail (USA)";
+    SDL_Color page = color_of(app->theme.background, 0x2B, 0x2A, 0x28);
+    SDL_Color ivory = color_of(app->theme.list_color, 0xF4, 0xEB, 0xDD);
+    SDL_Color hint = color_of(app->theme.hint_color, 0xD8, 0xBC, 0x7E);
+    SDL_Color mark = focus_mark(app);
+    SDL_Color well = sdl_rgb(0x1C, 0x1B, 0x1A);
+    SDL_Color red = sdl_rgb(220, 30, 40);
+    SDL_Color blue = sdl_rgb(30, 70, 220);
+    SDL_Color green = sdl_rgb(34, 204, 68);
+    int rc = 0;
+    FILE *bad;
+    if (!app->rom_prefix[0]) {
+        fprintf(stderr, "recents test needs ONION_ROM_PREFIX\n");
+        return -1;
+    }
+    snprintf(state_gb, sizeof(state_gb), "%s/savestates/gb", app->rom_prefix);
+    snprintf(state_gg, sizeof(state_gg), "%s/savestates/gg", app->rom_prefix);
+    mkdir_p(state_gb);
+    mkdir_p(state_gg);
+    snprintf(river_rom, sizeof(river_rom), "%s/gb/%s.gb", app->rom_prefix, river);
+    snprintf(lumen_rom, sizeof(lumen_rom), "%s/gg/Lumen Vale (USA).gg", app->rom_prefix);
+    snprintf(pocket_rom, sizeof(pocket_rom), "%s/gb/Pocket Quest.gb", app->rom_prefix);
+    snprintf(north_rom, sizeof(north_rom), "%s/gg/North Wind.gg", app->rom_prefix);
+    snprintf(glass_rom, sizeof(glass_rom), "%s/gb/Glass Harbor.gb", app->rom_prefix);
+    snprintf(ignored, sizeof(ignored), "%s/%s.0.png", state_gb, river);
+    snprintf(older, sizeof(older), "%s/%s.0.state.png", state_gb, river);
+    snprintf(auto_png, sizeof(auto_png), "%s/%s.state.auto.png", state_gb, river);
+    snprintf(newest, sizeof(newest), "%s/%s.1.state.png", state_gb, river);
+    snprintf(lumen_ignored, sizeof(lumen_ignored), "%s/Lumen Vale (USA).0.png", state_gg);
+    snprintf(box, sizeof(box), "%s/lumen-box.png", dir);
+    snprintf(broken, sizeof(broken), "%s/Pocket Quest.state.png", state_gb);
+    if (write_solid_png(ignored, 32, 32, green.r, green.g, green.b) != 0 ||
+        write_solid_png(older, 160, 144, blue.r, blue.g, blue.b) != 0 ||
+        write_solid_png(auto_png, 160, 144, blue.r, blue.g, blue.b) != 0 ||
+        write_solid_png(newest, 160, 144, red.r, red.g, red.b) != 0 ||
+        write_solid_png(lumen_ignored, 32, 32, green.r, green.g, green.b) != 0 ||
+        write_solid_png(box, 250, 343, blue.r, blue.g, blue.b) != 0) {
+        fprintf(stderr, "recents placeholder did not write\n");
+        return -1;
+    }
+    bad = fopen(broken, "w");
+    if (!bad)
+        return -1;
+    fputs("not a png", bad);
+    fclose(bad);
+    if (set_mtime(older, 1000) != 0 || set_mtime(auto_png, 2000) != 0 ||
+        set_mtime(newest, 3000) != 0 || set_mtime(ignored, 5000) != 0 ||
+        set_mtime(lumen_ignored, 9000) != 0) {
+        fprintf(stderr, "recents mtime was not set\n");
+        return -1;
+    }
+    if (push_recent(app, "Glass Harbor", glass_rom, "gb", NULL) != 0 ||
+        push_recent(app, "North Wind", north_rom, "gg", NULL) != 0 ||
+        push_recent(app, "Pocket Quest", pocket_rom, "gb", NULL) != 0 ||
+        push_recent(app, "Lumen Vale: The Lantern Festival", lumen_rom, "gg", box) != 0 ||
+        push_recent(app, "River Trail", river_rom, "gb", NULL) != 0) {
+        fprintf(stderr, "recents list did not take the fixtures\n");
+        return -1;
+    }
+    open_saved_list(app, VIEW_RECENTS, &app->recents, "Recents");
+    if (app->item_count != 5 ||
+        !strstr(app->items[0].image, "River Trail (USA).1.state.png") ||
+        strcmp(app->items[1].image, box) != 0 ||
+        !strstr(app->items[2].image, "Pocket Quest.state.png")) {
+        fprintf(stderr, "recents pictures: [%s] [%s] [%s]\n",
+                app->items[0].image, app->items[1].image, app->items[2].image);
+        return -1;
+    }
+
+    show_recent_count(app, 0, 0);
+    if (draw_save(app, dir, "recents-empty.ppm", frame) != 0)
+        return -1;
+    if (tight_pixel(*frame, 26, 68, page) != 0 ||
+        tight_pixel(*frame, 100, 160, page) != 0 ||
+        tight_pixel(*frame, 420, 160, page) != 0)
+        rc = -1;
+    if (count_near(*frame, 160, 210, 480, 270, ivory, 24) < 20) {
+        fprintf(stderr, "empty recents message is missing\n");
+        rc = -1;
+    }
+    if (count_near(*frame, 16, 12, 130, 48, ivory, 18) < 8 ||
+        count_near(*frame, 220, 12, 420, 48, ivory, 18) != 0) {
+        fprintf(stderr, "Recents title is not at the left (left %d, center %d)\n",
+                count_near(*frame, 16, 12, 130, 48, ivory, 18),
+                count_near(*frame, 220, 12, 420, 48, ivory, 18));
+        rc = -1;
+    }
+    if (expect_phrase(*frame, app->font_small, "Left/Right Page", hint, 1) != 0 ||
+        expect_phrase(*frame, app->font_small, "Y Favorite", hint, 1) != 0)
+        rc = -1;
+    /* The page number's corner. A short string such as "1/1" false-matches
+       other footer glyphs, so an empty list is checked by the pixels instead. */
+    if (count_near(*frame, 588, 436, 628, 464, page, 4) < 40 * 28) {
+        fprintf(stderr, "empty recents drew a page number\n");
+        rc = -1;
+    }
+
+    show_recent_count(app, 1, 0);
+    if (draw_save(app, dir, "recents-one.ppm", frame) != 0)
+        return -1;
+    /* 160x144 letterboxes to 278x250 at y=84, so y=78 is the well and y=160 is the shot. */
+    if (art_pixel(*frame, 26, 68, mark, 1) != 0 ||
+        tight_pixel(*frame, 332, 68, page) != 0 ||
+        tight_pixel(*frame, 40, 78, well) != 0 ||
+        art_pixel(*frame, 100, 160, red, 1) != 0 ||
+        tight_pixel(*frame, 40, 340, well) != 0 ||
+        art_pixel(*frame, 100, 160, green, 0) != 0 ||
+        tight_pixel(*frame, 420, 160, page) != 0)
+        rc = -1;
+    if (count_near(*frame, 40, 356, 300, 388, mark, 28) < 8) {
+        fprintf(stderr, "selected recents caption is not orchid\n");
+        rc = -1;
+    }
+    if (expect_page_mark(*frame, app->font_small, "1/1", hint, 1) != 0)
+        rc = -1;
+    move_selection(app, 1);
+    if (app->selected != 0 || app->scroll != 0) {
+        fprintf(stderr, "right from the only tile landed on %d scroll %d\n", app->selected, app->scroll);
+        rc = -1;
+    }
+    move_selection(app, -1);
+    if (app->selected != 0 || app->scroll != 0) {
+        fprintf(stderr, "left from the first tile landed on %d scroll %d\n", app->selected, app->scroll);
+        rc = -1;
+    }
+
+    show_recent_count(app, 2, 0);
+    if (draw_save(app, dir, "recents-two-left.ppm", frame) != 0)
+        return -1;
+    if (art_pixel(*frame, 26, 68, mark, 1) != 0 ||
+        tight_pixel(*frame, 332, 68, page) != 0 ||
+        art_pixel(*frame, 100, 160, red, 1) != 0 ||
+        tight_pixel(*frame, 350, 160, well) != 0 ||
+        art_pixel(*frame, 420, 160, blue, 1) != 0 ||
+        tight_pixel(*frame, 600, 160, well) != 0 ||
+        tight_pixel(*frame, 167, 410, page) != 0)
+        rc = -1;
+    if (count_near(*frame, 40, 356, 300, 388, mark, 28) < 8 ||
+        count_near(*frame, 340, 356, 608, 388, ivory, 24) < 8 ||
+        count_near(*frame, 616, 356, 639, 388, page, 8) < 400) {
+        fprintf(stderr, "two-tile captions (selected %d, idle %d, overflow clear %d)\n",
+                count_near(*frame, 40, 356, 300, 388, mark, 28),
+                count_near(*frame, 340, 356, 608, 388, ivory, 24),
+                count_near(*frame, 616, 356, 639, 388, page, 8));
+        rc = -1;
+    }
+    if (expect_page_mark(*frame, app->font_small, "1/1", hint, 1) != 0)
+        rc = -1;
+    move_selection(app, 1);
+    if (app->selected != 1 || app->scroll != 0) {
+        fprintf(stderr, "right onto the second tile landed on %d scroll %d\n", app->selected, app->scroll);
+        rc = -1;
+    }
+    if (draw_save(app, dir, "recents-two-right.ppm", frame) != 0)
+        return -1;
+    if (art_pixel(*frame, 26, 68, page, 1) != 0 ||
+        art_pixel(*frame, 332, 68, mark, 1) != 0 ||
+        art_pixel(*frame, 100, 160, red, 1) != 0 ||
+        art_pixel(*frame, 420, 160, blue, 1) != 0)
+        rc = -1;
+    if (count_near(*frame, 40, 356, 300, 388, mark, 28) != 0 ||
+        count_near(*frame, 340, 356, 608, 388, mark, 28) < 8) {
+        fprintf(stderr, "right-tile caption did not take the orchid\n");
+        rc = -1;
+    }
+    move_selection(app, 1);
+    if (app->selected != 1 || app->scroll != 0) {
+        fprintf(stderr, "right from the last tile of a full page landed on %d scroll %d\n",
+                app->selected, app->scroll);
+        rc = -1;
+    }
+    move_selection(app, -1);
+    if (app->selected != 0 || app->scroll != 0) {
+        fprintf(stderr, "left back to the first tile landed on %d scroll %d\n", app->selected, app->scroll);
+        rc = -1;
+    }
+
+    show_recent_count(app, 3, 1);
+    move_selection(app, 1);
+    if (app->selected != 2 || app->scroll != 2) {
+        fprintf(stderr, "right from the right tile landed on %d scroll %d\n", app->selected, app->scroll);
+        rc = -1;
+    }
+    if (draw_save(app, dir, "recents-page2.ppm", frame) != 0)
+        return -1;
+    if (art_pixel(*frame, 26, 68, mark, 1) != 0 ||
+        tight_pixel(*frame, 100, 160, well) != 0 ||
+        art_pixel(*frame, 100, 160, red, 0) != 0 ||
+        tight_pixel(*frame, 420, 160, page) != 0)
+        rc = -1;
+    if (expect_page_mark(*frame, app->font_small, "2/2", hint, 1) != 0)
+        rc = -1;
+    move_selection(app, 1);
+    if (app->selected != 2) {
+        fprintf(stderr, "right from the short page wrapped to %d\n", app->selected);
+        rc = -1;
+    }
+    move_selection(app, -1);
+    if (app->selected != 1 || app->scroll != 0) {
+        fprintf(stderr, "left from the short page landed on %d scroll %d\n", app->selected, app->scroll);
+        rc = -1;
+    }
+    show_recent_count(app, 3, 0);
+    move_selection(app, step_row(app, 1));
+    if (app->selected != 2 || app->scroll != 2) {
+        fprintf(stderr, "down a page landed on %d scroll %d\n", app->selected, app->scroll);
+        rc = -1;
+    }
+    move_selection(app, step_row(app, -1));
+    if (app->selected != 0 || app->scroll != 0) {
+        fprintf(stderr, "up a page landed on %d scroll %d\n", app->selected, app->scroll);
+        rc = -1;
+    }
+    show_recent_count(app, 3, 1);
+    move_selection(app, step_row(app, 1));
+    if (app->selected != 2) {
+        fprintf(stderr, "down from the right tile landed on %d\n", app->selected);
+        rc = -1;
+    }
+
+    show_recent_count(app, 5, 0);
+    if (draw_save(app, dir, "recents-five-left.ppm", frame) != 0)
+        return -1;
+    if (art_pixel(*frame, 100, 160, red, 1) != 0 ||
+        art_pixel(*frame, 420, 160, blue, 1) != 0 ||
+        tight_pixel(*frame, 167, 410, page) != 0)
+        rc = -1;
+    if (expect_page_mark(*frame, app->font_small, "1/3", hint, 1) != 0)
+        rc = -1;
+    move_selection(app, 1);
+    if (app->selected != 1 || app->scroll != 0) {
+        fprintf(stderr, "five-game right step landed on %d scroll %d\n", app->selected, app->scroll);
+        rc = -1;
+    }
+    if (draw_save(app, dir, "recents-five-right.ppm", frame) != 0)
+        return -1;
+    if (art_pixel(*frame, 332, 68, mark, 1) != 0 ||
+        expect_page_mark(*frame, app->font_small, "1/3", hint, 1) != 0)
+        rc = -1;
+    return rc;
+}
+
+static int ink_box(const SDL_Surface *frame, int x0, int y0, int x1, int y1,
+                   SDL_Color want, int tol, SDL_Rect *box)
+{
+    int x;
+    int y;
+    int hits = 0;
+    int min_x;
+    int min_y;
+    int max_x;
+    int max_y;
+    if (!frame || !box)
+        return -1;
+    if (x0 < 0)
+        x0 = 0;
+    if (y0 < 0)
+        y0 = 0;
+    if (x1 > frame->w)
+        x1 = frame->w;
+    if (y1 > frame->h)
+        y1 = frame->h;
+    min_x = x1;
+    min_y = y1;
+    max_x = x0 - 1;
+    max_y = y0 - 1;
+    for (y = y0; y < y1; y++) {
+        for (x = x0; x < x1; x++) {
+            SDL_Color px;
+            frame_pixel(frame, x, y, &px);
+            if (!color_near(px, want, tol))
+                continue;
+            hits++;
+            if (x < min_x)
+                min_x = x;
+            if (y < min_y)
+                min_y = y;
+            if (x > max_x)
+                max_x = x;
+            if (y > max_y)
+                max_y = y;
+        }
+    }
+    if (hits < 8)
+        return -1;
+    box->x = min_x;
+    box->y = min_y;
+    box->w = max_x - min_x + 1;
+    box->h = max_y - min_y + 1;
+    return hits;
+}
+
+/* First footer row with hint-colored ink. The legend and the page counter
+   are the same color, so the x range picks one of them. */
+static int hint_row(const SDL_Surface *frame, int x0, int x1, SDL_Color hint)
+{
+    int y;
+    int x;
+    if (!frame)
+        return -1;
+    if (x1 > frame->w)
+        x1 = frame->w;
+    for (y = 420; y < frame->h; y++) {
+        int hits = 0;
+        for (x = x0; x < x1; x++) {
+            SDL_Color px;
+            frame_pixel(frame, x, y, &px);
+            if (color_near(px, hint, 20))
+                hits++;
+        }
+        /* "1" is only a couple of pixels wide at the hint size. */
+        if (hits >= 2)
+            return y;
+    }
+    return -1;
+}
+
+static int same_title(const SDL_Surface *frame, const SDL_Rect *ref, SDL_Color ivory, const char *name)
+{
+    SDL_Rect box;
+    if (ink_box(frame, 0, 0, 460, 46, ivory, 16, &box) < 0) {
+        fprintf(stderr, "%s title ink was not found\n", name);
+        return -1;
+    }
+    if (box.x != ref->x || box.y != ref->y || box.w != ref->w || box.h != ref->h) {
+        fprintf(stderr, "%s title box %d,%d %dx%d, wanted %d,%d %dx%d\n",
+                name, box.x, box.y, box.w, box.h, ref->x, ref->y, ref->w, ref->h);
+        return -1;
+    }
+    return 0;
+}
+
+static int same_footer(const SDL_Surface *frame, int legend_y, SDL_Color hint, const char *name, int want_page)
+{
+    int legend = hint_row(frame, 12, 80, hint);
+    int page = hint_row(frame, 560, 636, hint);
+    if (legend < 0 || legend != legend_y) {
+        fprintf(stderr, "%s footer legend y %d, wanted %d\n", name, legend, legend_y);
+        return -1;
+    }
+    /* Digits and the legend's capital sit on one row. Their ink tops can
+       differ by a pixel. */
+    if (want_page && (page < 0 || page < legend - 2 || page > legend + 2)) {
+        fprintf(stderr, "%s page y %d, legend y %d\n", name, page, legend);
+        return -1;
+    }
+    return 0;
+}
+
+/* The same title string on every titled screen, and the footer on one row. */
+static int check_shared_chrome(App *app, const char *dir, SDL_Surface **frame)
+{
+    SDL_Color ivory = color_of(app->theme.title_color, 0xF4, 0xEB, 0xDD);
+    SDL_Color hint = color_of(app->theme.hint_color, 0xD8, 0xBC, 0x7E);
+    SDL_Color clock = color_of(app->theme.battery_color, 0xD8, 0xBC, 0x7E);
+    SDL_Rect ref;
+    SDL_Rect title;
+    SDL_Rect status;
+    int legend_y;
+    int rc = 0;
+    const char *same = "Night Market";
+    const char *long_title = "Night Market Lanterns Over the Old Harbor Road Tonight";
+
+    open_systems(app);
+    str_copy(app->title, sizeof(app->title), same);
+    if (draw_save(app, dir, "chrome-systems.ppm", frame) != 0)
+        return -1;
+    if (ink_box(*frame, 0, 0, 460, 46, ivory, 16, &ref) < 0) {
+        fprintf(stderr, "systems title ink was not found\n");
+        return -1;
+    }
+    legend_y = hint_row(*frame, 12, 80, hint);
+    if (same_footer(*frame, legend_y, hint, "systems", 1) != 0)
+        rc = -1;
+
+    if (app->item_count > 0 && app->items[0].kind == KIND_SYSTEM) {
+        app->selected = 0;
+        activate(app);
+        str_copy(app->title, sizeof(app->title), same);
+        if (draw_save(app, dir, "chrome-games.ppm", frame) != 0)
+            return -1;
+        if (same_title(*frame, &ref, ivory, "games") != 0 ||
+            same_footer(*frame, legend_y, hint, "games", 1) != 0)
+            rc = -1;
+    } else {
+        fprintf(stderr, "shared chrome could not open a game list\n");
+        rc = -1;
+    }
+
+    open_saved_list(app, VIEW_RECENTS, &app->recents, same);
+    if (draw_save(app, dir, "chrome-recents.ppm", frame) != 0)
+        return -1;
+    if (same_title(*frame, &ref, ivory, "recents") != 0 ||
+        same_footer(*frame, legend_y, hint, "recents", app->item_count > 0) != 0)
+        rc = -1;
+
+    open_saved_list(app, VIEW_FAVORITES, &app->favorites, same);
+    if (draw_save(app, dir, "chrome-favorites.ppm", frame) != 0)
+        return -1;
+    if (same_title(*frame, &ref, ivory, "favorites") != 0 ||
+        same_footer(*frame, legend_y, hint, "favorites", 1) != 0)
+        rc = -1;
+
+    open_settings(app);
+    str_copy(app->title, sizeof(app->title), same);
+    if (draw_save(app, dir, "chrome-settings.ppm", frame) != 0)
+        return -1;
+    if (same_title(*frame, &ref, ivory, "settings") != 0 ||
+        same_footer(*frame, legend_y, hint, "settings", 1) != 0)
+        rc = -1;
+
+    open_themes(app);
+    str_copy(app->title, sizeof(app->title), same);
+    if (draw_save(app, dir, "chrome-themes.ppm", frame) != 0)
+        return -1;
+    if (same_title(*frame, &ref, ivory, "themes") != 0 ||
+        same_footer(*frame, legend_y, hint, "themes", 1) != 0)
+        rc = -1;
+
+    open_clock(app);
+    str_copy(app->title, sizeof(app->title), same);
+    if (draw_save(app, dir, "chrome-clock.ppm", frame) != 0)
+        return -1;
+    if (same_title(*frame, &ref, ivory, "clock") != 0 ||
+        same_footer(*frame, legend_y, hint, "clock", 1) != 0)
+        rc = -1;
+
+    app->view = VIEW_WIFI;
+    app->item_count = 0;
+    app->selected = 0;
+    app->scroll = 0;
+    str_copy(app->title, sizeof(app->title), same);
+    if (draw_save(app, dir, "chrome-wifi.ppm", frame) != 0)
+        return -1;
+    if (same_title(*frame, &ref, ivory, "wifi") != 0 ||
+        same_footer(*frame, legend_y, hint, "wifi", 1) != 0)
+        rc = -1;
+
+    rebuild_home(app);
+    str_copy(app->title, sizeof(app->title), same);
+    if (draw_save(app, dir, "chrome-home.ppm", frame) != 0)
+        return -1;
+    if (same_title(*frame, &ref, ivory, "home") != 0 ||
+        same_footer(*frame, legend_y, hint, "home", 0) != 0)
+        rc = -1;
+
+    open_settings(app);
+    str_copy(app->title, sizeof(app->title), long_title);
+    if (draw_save(app, dir, "chrome-long.ppm", frame) != 0)
+        return -1;
+    if (ink_box(*frame, 0, 0, SCREEN_W, 46, ivory, 16, &title) < 0 ||
+        ink_box(*frame, 200, 0, SCREEN_W, 46, clock, 16, &status) < 0) {
+        fprintf(stderr, "long title or clock ink was not found\n");
+        return -1;
+    }
+    if (title.x != ref.x || title.y != ref.y) {
+        fprintf(stderr, "long title origin %d,%d, short title %d,%d\n",
+                title.x, title.y, ref.x, ref.y);
+        rc = -1;
+    }
+    if (title.x + title.w + 8 > status.x) {
+        fprintf(stderr, "long title ends at %d, clock starts at %d\n",
+                title.x + title.w, status.x);
+        rc = -1;
+    }
+    return rc;
+}
+
+/* B in Themes returns to the screen that opened it. Applying one does too. */
+static int check_theme_back(App *app, const char *dir, SDL_Surface **frame)
+{
+    int i;
+    int themes_at = -1;
+
+    open_settings(app);
+    for (i = 0; i < app->item_count; i++) {
+        if (app->items[i].kind == KIND_THEMES)
+            themes_at = i;
+    }
+    if (themes_at < 0) {
+        fprintf(stderr, "Settings has no Themes row\n");
+        return -1;
+    }
+    app->selected = themes_at;
+    ensure_visible(app);
+    activate(app);
+    if (app->view != VIEW_THEMES || app->back_view != VIEW_SETTINGS) {
+        fprintf(stderr, "Themes opened from Settings as view %d back %d\n",
+                (int)app->view, (int)app->back_view);
+        return -1;
+    }
+    go_back(app);
+    if (app->view != VIEW_SETTINGS || app->selected < 0 || app->selected >= app->item_count ||
+        app->items[app->selected].kind != KIND_THEMES) {
+        fprintf(stderr, "B from Themes did not return to Settings\n");
+        return -1;
+    }
+    if (draw_save(app, dir, "themes-back.ppm", frame) != 0)
+        return -1;
+
+    activate(app);
+    if (app->view != VIEW_THEMES) {
+        fprintf(stderr, "Themes did not open the second time\n");
+        return -1;
+    }
+    if (app->theme_count < 1 || app->selected < 0 || app->selected >= app->item_count ||
+        app->items[app->selected].theme_index < 0) {
+        fprintf(stderr, "no theme to apply\n");
+        return -1;
+    }
+    activate(app);
+    if (app->view != VIEW_SETTINGS || app->items[app->selected].kind != KIND_THEMES) {
+        fprintf(stderr, "applying a theme did not return to Settings\n");
+        return -1;
+    }
+
+    app->view = VIEW_HOME;
+    open_themes(app);
+    if (app->view != VIEW_THEMES || app->back_view != VIEW_HOME) {
+        fprintf(stderr, "Themes opened from Home did not record Home\n");
+        return -1;
+    }
+    go_back(app);
+    if (app->view != VIEW_HOME) {
+        fprintf(stderr, "B from Themes opened at Home landed on view %d\n", (int)app->view);
+        return -1;
+    }
+    open_settings(app);
+    go_back(app);
+    if (app->view != VIEW_HOME) {
+        fprintf(stderr, "B from Settings did not return Home\n");
+        return -1;
+    }
+    return 0;
+}
+
+int ui_dump_navigation(const char *dir)
+{
+    App app;
+    SDL_Surface *frame = NULL;
+    SDL_Color mark;
+    SDL_Color page;
+    SDL_Color hint;
+    int rc = 0;
+    int games;
+    int center_r = -1;
+    int center_g = -1;
+    int center_b = -1;
+    if (!dir || !dir[0])
+        return 1;
+    if (app_init(&app, 1) != 0)
+        return 1;
+    if (sdl_start(&app) != 0) {
+        app_shutdown(&app);
+        SDL_Quit();
+        return 1;
+    }
+    open_fonts(&app);
+    mark = focus_mark(&app);
+    page = color_of(app.theme.background, 0x2B, 0x2A, 0x28);
+    hint = color_of(app.theme.hint_color, 0xD8, 0xBC, 0x7E);
+
+    app.selected = 0;
+    if (draw_save(&app, dir, "home-recents.ppm", &frame) != 0)
+        rc = 1;
+    if (expect_phrase(frame, app.font_small, "A Select", hint, 1) != 0 ||
+        expect_phrase(frame, app.font_small, "B Back", hint, 1) != 0 ||
+        expect_phrase(frame, app.font_small, "Y Favorite", hint, 0) != 0)
+        rc = 1;
+    {
+        SDL_Surface *recents = frame ? SDL_ConvertSurfaceFormat(frame, SDL_PIXELFORMAT_RGB24, 0) : NULL;
+        int changed_recent = 0;
+        int changed_favorite = 0;
+        int ix;
+        int iy;
+        app.selected = 1;
+        if (draw_save(&app, dir, "home-favorites.ppm", &frame) != 0)
+            rc = 1;
+        if (recents && frame) {
+            /* Home icons are 156x278, blitted at x {10, 165, 320, 475} and
+               y = 230 - 278/2 = 91. The -f file differs from -n only in the
+               baked brackets. Their box is local (9, 9)-(147, 155), which is
+               screen y 100..245 and the full slot: x 10..165 and 165..320.
+               The old window (y 100..159, x 20..119 and 175..274) sat on the
+               glyph and missed those corners. */
+            for (iy = 100; iy < 246; iy++) {
+                for (ix = 10; ix < 166; ix++) {
+                    SDL_Color a;
+                    SDL_Color b;
+                    frame_pixel(recents, ix, iy, &a);
+                    frame_pixel(frame, ix, iy, &b);
+                    if (!color_near(a, b, 8))
+                        changed_recent++;
+                }
+                for (ix = 165; ix < 321; ix++) {
+                    SDL_Color a;
+                    SDL_Color b;
+                    frame_pixel(recents, ix, iy, &a);
+                    frame_pixel(frame, ix, iy, &b);
+                    if (!color_near(a, b, 8))
+                        changed_favorite++;
+                }
+            }
+        }
+        /* Captions are drawn at y=268, under the art (empty below local
+           y 155, screen y 246). The selected word is caption_ink(). */
+        if (count_near(recents, 10, 268, 166, 298, mark, 24) < 8 ||
+            count_near(recents, 165, 268, 321, 298, mark, 24) != 0 ||
+            count_near(frame, 165, 268, 321, 298, mark, 24) < 8 ||
+            count_near(frame, 10, 268, 166, 298, mark, 24) != 0) {
+            fprintf(stderr, "home selected caption is not the focus color (%d/%d recents, %d/%d favorites)\n",
+                    count_near(recents, 10, 268, 166, 298, mark, 24),
+                    count_near(recents, 165, 268, 321, 298, mark, 24),
+                    count_near(frame, 165, 268, 321, 298, mark, 24),
+                    count_near(frame, 10, 268, 166, 298, mark, 24));
+            rc = 1;
+        }
+        SDL_FreeSurface(recents);
+        if (changed_recent < 200 || changed_favorite < 200) {
+            fprintf(stderr, "home selection did not move (%d recent pixels, %d favorite pixels)\n",
+                    changed_recent, changed_favorite);
+            rc = 1;
+        }
+    }
+
+    for (games = 0; games < app.item_count; games++) {
+        if (app.items[games].kind == KIND_GAMES) {
+            app.selected = games;
+            activate(&app);
+            break;
+        }
+    }
+    if (app.view != VIEW_SYSTEMS || app.item_count < 1 || !app.items[0].icon_stem[0]) {
+        fprintf(stderr, "system grid did not open\n");
+        rc = 1;
+        goto done;
+    }
+
+    app.selected = 0;
+    ensure_visible(&app);
+    if (draw_save(&app, dir, "grid-page1-first.ppm", &frame) != 0)
+        rc = 1;
+    if (expect_mark(frame, 0, 1, mark, page) != 0 || expect_mark(frame, 1, 0, mark, page) != 0)
+        rc = 1;
+    /* 120x130 art at y=52. The caption is art bottom + 2, so y=184. */
+    if (count_near(frame, 4, 184, 156, 206, mark, 24) < 8 ||
+        count_near(frame, 164, 184, 316, 206, mark, 24) != 0) {
+        fprintf(stderr, "grid selected caption is not the focus color (%d first, %d second)\n",
+                count_near(frame, 4, 184, 156, 206, mark, 24),
+                count_near(frame, 164, 184, 316, 206, mark, 24));
+        rc = 1;
+    }
+    if (expect_phrase(frame, app.font_small, "A Select", hint, 1) != 0 ||
+        expect_phrase(frame, app.font_small, "B Back", hint, 1) != 0 ||
+        expect_phrase(frame, app.font_small, "Y Favorite", hint, 0) != 0)
+        rc = 1;
+    {
+        SDL_Color ivory = sdl_rgb(0xF4, 0xEB, 0xDD);
+        int left = count_near(frame, 16, 12, 180, 48, ivory, 18);
+        int mid = count_near(frame, 240, 12, 460, 48, ivory, 18);
+        /* "Games" uses the shared left title, the same placement as Recents. */
+        if (left < 8 || mid != 0) {
+            fprintf(stderr, "system title is not at the left (left %d, center %d)\n", left, mid);
+            rc = 1;
+        }
+    }
+    {
+        SDL_Color mid;
+        frame_pixel(frame, 80, 117, &mid);
+        center_r = mid.r;
+        center_g = mid.g;
+        center_b = mid.b;
+    }
+
+    if (app.item_count > 1) {
+        int dest = app.item_count > 3 ? 3 : app.item_count - 1;
+        move_selection(&app, dest - app.selected);
+        if (draw_save(&app, dir, "grid-page1-fourth.ppm", &frame) != 0)
+            rc = 1;
+        if (expect_mark(frame, dest, 1, mark, page) != 0 || expect_mark(frame, 0, 0, mark, page) != 0)
+            rc = 1;
+        {
+            int col = dest % 4;
+            int row = dest / 4;
+            int x0 = col * 160 + 4;
+            int y0 = (row == 0 ? 52 : 224) + 130 + 2;
+            if (count_near(frame, x0, y0, x0 + 152, y0 + 22, mark, 24) < 8 ||
+                count_near(frame, 4, 184, 156, 206, mark, 24) != 0) {
+                fprintf(stderr, "grid caption did not follow the selection (%d selected, %d first)\n",
+                        count_near(frame, x0, y0, x0 + 152, y0 + 22, mark, 24),
+                        count_near(frame, 4, 184, 156, 206, mark, 24));
+                rc = 1;
+            }
+        }
+    }
+    {
+        SDL_Color mid;
+        frame_pixel(frame, 80, 117, &mid);
+        if (mid.r != center_r || mid.g != center_g || mid.b != center_b) {
+            fprintf(stderr, "moving the selection repainted the idle system picture\n");
+            rc = 1;
+        }
+    }
+
+    if (app.item_count > 8) {
+        int last = app.item_count - 1;
+        int last_slot;
+        move_selection(&app, 8 - app.selected);
+        if (app.scroll != 8) {
+            fprintf(stderr, "page 2 did not start at item 8 (scroll %d)\n", app.scroll);
+            rc = 1;
+        }
+        if (draw_save(&app, dir, "grid-page2-first.ppm", &frame) != 0)
+            rc = 1;
+        if (expect_mark(frame, 0, 1, mark, page) != 0 || expect_mark(frame, 1, 0, mark, page) != 0)
+            rc = 1;
+        move_selection(&app, last - app.selected);
+        last_slot = last - app.scroll;
+        if (draw_save(&app, dir, "grid-page2-last.ppm", &frame) != 0)
+            rc = 1;
+        if (expect_mark(frame, last_slot, 1, mark, page) != 0 || expect_mark(frame, 0, 0, mark, page) != 0)
+            rc = 1;
+        if (last_slot < 7 && expect_mark(frame, 7, 0, mark, page) != 0)
+            rc = 1;
+    }
+
+    app.selected = 0;
+    ensure_visible(&app);
+    activate(&app);
+    if (app.view != VIEW_GAMES) {
+        fprintf(stderr, "opening a system did not reach the game list\n");
+        rc = 1;
+    } else if (draw_save(&app, dir, "gamelist.ppm", &frame) != 0) {
+        rc = 1;
+    } else if (expect_phrase(frame, app.font_small, "A Select", hint, 1) != 0 ||
+               expect_phrase(frame, app.font_small, "B Back", hint, 1) != 0 ||
+               expect_phrase(frame, app.font_small, "Y Favorite", hint, 1) != 0 ||
+               expect_phrase(frame, app.font_small, "A Open", hint, 0) != 0) {
+        rc = 1;
+    }
+    go_back(&app);
+    if (app.view != VIEW_SYSTEMS) {
+        fprintf(stderr, "back from the game list did not return to the grid\n");
+        rc = 1;
+    } else if (draw_save(&app, dir, "grid-return.ppm", &frame) != 0) {
+        rc = 1;
+    } else if (expect_mark(frame, 0, 1, mark, page) != 0 ||
+               expect_phrase(frame, app.font_small, "A Select", hint, 1) != 0) {
+        rc = 1;
+    }
+
+    /* Text lists page with the cursor held on the same row. The system
+       grid above keeps its own column steps and is not part of this. */
+    {
+        int i;
+        int sleep_at = -1;
+        int clock_at = -1;
+        SDL_Color counter = color_of(app.theme.page_color, 0xD8, 0xBC, 0x7E);
+        app.view = VIEW_GAMES;
+        app.clock_edit = 0;
+        app.item_count = 30;
+        for (i = 0; i < 30; i++) {
+            memset(&app.items[i], 0, sizeof(app.items[i]));
+            app.items[i].kind = KIND_GAME;
+            app.items[i].game_index = -1;
+            snprintf(app.items[i].label, sizeof(app.items[i].label), "Row %d", i + 1);
+        }
+        app.selected = 0;
+        app.scroll = 0;
+        list_page(&app, -1);
+        if (app.selected != 0 || app.scroll != 0) {
+            fprintf(stderr, "paging first page up landed on %d scroll %d\n", app.selected, app.scroll);
+            rc = 1;
+        }
+        list_page(&app, 1);
+        if (app.selected != 7 || app.scroll != 7 || app.selected - app.scroll != 0) {
+            fprintf(stderr, "paging first page down landed on %d scroll %d\n", app.selected, app.scroll);
+            rc = 1;
+        }
+        app.selected = 10;
+        app.scroll = 7;
+        list_page(&app, 1);
+        if (app.selected != 17 || app.scroll != 14 || app.selected - app.scroll != 3) {
+            fprintf(stderr, "paging middle did not keep the row (%d scroll %d)\n", app.selected, app.scroll);
+            rc = 1;
+        }
+        list_page(&app, -1);
+        if (app.selected != 10 || app.scroll != 7 || app.selected - app.scroll != 3) {
+            fprintf(stderr, "paging back did not keep the row (%d scroll %d)\n", app.selected, app.scroll);
+            rc = 1;
+        }
+        app.item_count = 20;
+        app.selected = 17;
+        app.scroll = 14;
+        list_page(&app, 1);
+        if (app.selected != 19) {
+            fprintf(stderr, "paging last partial page landed on %d, wanted the last item\n", app.selected);
+            rc = 1;
+        }
+        app.item_count = 3;
+        app.selected = 1;
+        app.scroll = 4;
+        list_page(&app, 1);
+        if (app.selected != 2 || app.scroll != 0) {
+            fprintf(stderr, "paging short list down landed on %d scroll %d\n", app.selected, app.scroll);
+            rc = 1;
+        }
+        list_page(&app, -1);
+        if (app.selected != 0 || app.scroll != 0) {
+            fprintf(stderr, "paging short list up landed on %d scroll %d\n", app.selected, app.scroll);
+            rc = 1;
+        }
+
+        open_settings(&app);
+        for (i = 0; i < app.item_count; i++) {
+            if (strcmp(app.items[i].label, "Sleep Timer") == 0)
+                sleep_at = i;
+            if (strcmp(app.items[i].label, "Clock") == 0)
+                clock_at = i;
+        }
+        if (clock_at < 0 || clock_at != sleep_at + 1) {
+            fprintf(stderr, "Clock row is %d, Sleep Timer is %d\n", clock_at, sleep_at);
+            rc = 1;
+        }
+        app.selected = 0;
+        app.scroll = 0;
+        if (app.item_count > 7) {
+            list_page(&app, 1);
+            if (app.selected != 7 || app.scroll != 7) {
+                fprintf(stderr, "settings page down landed on %d scroll %d\n", app.selected, app.scroll);
+                rc = 1;
+            }
+        }
+        select_label(&app, "Brightness");
+        {
+            int held = app.selected;
+            side_action(&app, 1);
+            if (app.selected != held) {
+                fprintf(stderr, "brightness Left/Right paged the list to %d\n", app.selected);
+                rc = 1;
+            }
+        }
+
+        open_clock(&app);
+        app.selected = 0;
+        app.scroll = 0;
+        list_page(&app, 1);
+        if (app.selected < 0 || app.selected >= app.item_count ||
+            app.items[app.selected].kind == KIND_INFO || app.items[app.selected].disabled) {
+            fprintf(stderr, "clock page down landed on an unselectable row %d\n", app.selected);
+            rc = 1;
+        }
+        select_label(&app, "Time");
+        app.auto_time = 0;
+        refresh_clock_rows(&app);
+        app.clock_field = 0;
+        app.clock_edit = CLOCK_EDIT_TIME;
+        if (draw_save(&app, dir, "clock-edit-time.ppm", &frame) != 0 ||
+            expect_phrase(frame, app.font_small, "HH:MM", hint, 1) != 0 ||
+            expect_phrase(frame, app.font_small, "Up/Down Change", hint, 1) != 0)
+            rc = 1;
+        app.clock_edit = CLOCK_EDIT_DATE;
+        select_label(&app, "Date");
+        if (draw_save(&app, dir, "clock-edit-date.ppm", &frame) != 0 ||
+            expect_phrase(frame, app.font_small, "MM-DD-YYYY", hint, 1) != 0)
+            rc = 1;
+        app.clock_edit = 0;
+        open_timezones(&app);
+        if (draw_save(&app, dir, "clock-zones.ppm", &frame) != 0 ||
+            expect_phrase(frame, app.font_small, "Page Up/Down", hint, 1) != 0)
+            rc = 1;
+        /* The last segment sits past the 460px search used for the left footer. */
+        else if (!frame_shows_text_span(frame, app.font_small, "+1/-1", hint, frame ? frame->w : 640)) {
+            fprintf(stderr, "footer missing \"+1/-1\"\n");
+            rc = 1;
+        }
+
+        app.view = VIEW_GAMES;
+        app.clock_edit = 0;
+        app.item_count = 408;
+        for (i = 0; i < 408; i++) {
+            memset(&app.items[i], 0, sizeof(app.items[i]));
+            app.items[i].kind = KIND_GAME;
+            app.items[i].game_index = -1;
+            snprintf(app.items[i].label, sizeof(app.items[i].label), "Zone %d", i + 1);
+        }
+        app.selected = 130;
+        app.scroll = 126;
+        if (draw_save(&app, dir, "page-counter.ppm", &frame) != 0)
+            rc = 1;
+        else if (!frame_shows_text_span(frame, app.font_small, "131/408", counter, frame ? frame->w : 640)) {
+            fprintf(stderr, "page counter 131/408 was clipped or missing\n");
+            rc = 1;
+        }
+    }
+
+    if (check_list_art(&app, dir, &frame) != 0)
+        rc = 1;
+    if (check_recents(&app, dir, &frame) != 0)
+        rc = 1;
+    if (check_shared_chrome(&app, dir, &frame) != 0)
+        rc = 1;
+    if (check_theme_back(&app, dir, &frame) != 0)
+        rc = 1;
+
+done:
+    SDL_FreeSurface(frame);
+    app_shutdown(&app);
+    TTF_Quit();
+    IMG_Quit();
+    SDL_Quit();
+    return rc;
+}

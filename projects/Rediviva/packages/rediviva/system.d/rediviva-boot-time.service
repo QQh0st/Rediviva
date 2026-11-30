@@ -1,0 +1,12 @@
+[Unit]
+Description=Record boot timing
+After=onion-launcher.service
+ConditionPathExists=/storage
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/rediviva-boot-time
+TimeoutStartSec=120
+
+[Install]
+WantedBy=rediviva.target
