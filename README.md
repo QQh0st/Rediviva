@@ -13,7 +13,14 @@ Rediviva is a custom Linux firmware for Allwinner H700 handhelds with a 4:3 640Ã
 * RG28XX
 * RG35XX
 
-The tree is a fork of [ROCKNIX](https://github.com/ROCKNIX/distribution). The interface takes its layout and navigation from [OnionOS](https://github.com/OnionUI/Onion), and the system underneath includes changes made for this H700 hardware. The image can be flashed to a micro SD card with [Rediviva Flasher] (https://github.com/QQh0st/Rediviva-Flasher) which offers many benefits over using a generic flasher, such as the ability to change memory type and bootloader.
+The tree is a fork of [ROCKNIX](https://github.com/ROCKNIX/distribution). The interface takes its layout and navigation from [OnionOS](https://github.com/OnionUI/Onion), and the system underneath includes changes made for this H700 hardware.
+
+## Flashing
+
+The supported tool is [Rediviva Flasher](https://github.com/QQh0st/Rediviva-Flasher). Steps, the image file name, and first boot are in [docs/flashing.md](docs/flashing.md).
+
+* Firmware images: https://github.com/QQh0st/Rediviva/releases
+* Flasher releases: https://github.com/QQh0st/Rediviva-Flasher/releases
 
 ## Name
 

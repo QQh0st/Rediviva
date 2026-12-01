@@ -22,7 +22,16 @@ Rediviva wordmark patch in patches/0001-rediviva-wordmark.patch.
 
 On a normal boot this wordmark is the fallback. The picture that plays
 is the bloom animator in the rediviva-splash package. That program execs
-this one when its asset is missing or corrupt.
+this one when its asset is missing or corrupt, before the first frame
+is painted.
+
+The binary is installed in the initramfs at
+/usr/bin/rediviva-wordmark-splash. It is not on a running system.
+/usr/bin/rediviva-splash and /usr/bin/rediviva-splash-stop are the splash
+programs in the system image. Init calls the wordmark by its absolute
+path while the initramfs is still the root. After a build, the initramfs
+staging file is
+build.Rediviva-H700.aarch64/initramfs/usr/bin/rediviva-wordmark-splash.
 
 The Art Deco poster and the system and home-screen pictures are different
 works. Their notices are under the onion-launcher branding directory and

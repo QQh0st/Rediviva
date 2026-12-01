@@ -1,14 +1,15 @@
-# Rediviva default theme - BGM prototype #4 ("Snowglobe Morning")
+# Snowglobe Morning source
 
-**For review only. This is not integrated into the repository.** If it is chosen, rename it to `themes/Rediviva/sound/bgm.mp3`.
+This directory is the generator for the Default theme menu track. The shipped file is `bgm.mp3` in `projects/Rediviva/packages/ui/onion-launcher/sources/themes/default/sound/`. The notes beside that file are `README-bgm.md`. The license note installed with the theme is `projects/Rediviva/packages/ui/onion-launcher/sources/themes/default/LICENSE-BGM.txt`.
 
 ## Files
-- `rediviva-bgm-snowglobe-morning.mp3`: 48 kHz mono, LAME CBR 160 kb/s. It includes the LAME/Xing header with encoder delay and padding, used for gapless playback.
-- `snowglobe-morning_master.wav`: lossless 48 kHz, 24-bit mono master. It is 3,840,000 samples (80.000 s, exact at 84 BPM).
-- `generate_snowglobe.py`: commented, deterministic Python/numpy generator. It writes the WAV and `melody.json`.
+- `generate_snowglobe.py`: commented, deterministic Python/numpy generator. When run, it writes `snowglobe-morning_master.wav` and `melody.json` in this directory.
+- `melody.json`: lead contour data. It is in this directory.
 - `plot_contour.py`: draws `melody-contour.png` from `melody.json` and prints the section ranges below.
 - `melody-contour.png`: lead pitch over time with the sections labelled.
 - `LICENSE-CC-BY-4.0.txt`: official legal code from creativecommons.org.
+- The shipped MP3 is not in this directory. It is `projects/Rediviva/packages/ui/onion-launcher/sources/themes/default/sound/bgm.mp3`: 48 kHz mono, LAME CBR 160 kb/s, with the LAME/Xing header (encoder delay and padding) used for gapless playback.
+- There is no `snowglobe-morning_master.wav` in the repository. The script's WAV is 48 kHz, 24-bit mono, 3,840,000 samples (80.000 s, exact at 84 BPM). The measurements below include that WAV.
 
 ## Composition
 - 84 BPM, 4/4, 28 bars, G major. Loop length 80.0 s.
@@ -58,8 +59,8 @@ Of the 86 melodic intervals:
 ## Provenance
 This track was composed and rendered by Grok Bot (an AI assistant) using procedural synthesis (additive tones and two-operator FM) in numpy. It uses no samples, soundfonts, borrowed melodies or generation services. The melody, bass line, chord plan and form are new and are not derived from "Lantern Save", "Evening Route", "Hearthlight" or any existing tune. The chords are common progressions that nobody owns. The request asked for melody-writing principles from a public songwriting article (memorable shape, rising section ranges, steps mixed with small leaps, a repeated motif). Only those general principles were used. No music was taken from it. Machine-assisted works may have limited or uncertain copyright protection in some jurisdictions. This README is not a legal guarantee.
 
-## Proposed attribution
-> "Snowglobe Morning" (Rediviva default theme music) by the Rediviva project, https://github.com/QQh0st/Rocknix, licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+## Attribution
+> "Snowglobe Morning" (Rediviva default theme music) by the Rediviva project, https://github.com/QQh0st/Rediviva, licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
 
 ## Measurements (ffmpeg ebur128 with true peak, measured over 3 consecutive loops)
 - Integrated loudness: -26.0 LUFS for both the WAV and the MP3. LRA is 2.9 LU for the WAV and 3.0 LU for the MP3.
@@ -73,6 +74,6 @@ This track was composed and rendered by Grok Bot (an AI assistant) using procedu
 - MP3: ffmpeg decodes exactly 3,840,000 samples, so it honours the delay and padding. The decoded seam step is 1.3e-3, against a median of 1.5e-3. ffprobe reports start_time 0.023 s and a duration of 80.040 s.
 
 ## Caveats
-- Nobody has listened to this track yet. All checks are numerical, so no claim is made that it has no audible click or that the loop is gapless on the device's player.
+- Daniel has heard this track on three handhelds. He says it sounds good and is not too loud. The numerical checks do not by themselves prove that every player loops it without a click.
 - Players that ignore the LAME header will add about 24-50 ms of silence at each loop.
 - The quiet level is intentional. Do not normalise it.

@@ -179,6 +179,10 @@ def check_fallback(binary, work):
     env = os.environ.copy()
     env["PATH"] = str(stub_dir) + os.pathsep + env.get("PATH", "")
     env["REDIVIVA_FALLBACK_MARK"] = str(work / "mark.txt")
+    # No /dev/fb0 on a host. The file stand-in is what the playback check
+    # uses. Without it, open_fb returns before the corrupt asset is read.
+    env["REDIVIVA_FB_FILE"] = str(work / "fb.raw")
+    env["REDIVIVA_FB_GEOM"] = "640x480"
     missing = subprocess.run([str(binary), "--check", str(work / "missing.rvbl")], check=False)
     if missing.returncode == 0:
         fail("--check accepted a missing asset")

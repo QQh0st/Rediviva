@@ -1,0 +1,29 @@
+Menu music license
+
+"Snowglobe Morning" (sound/bgm.mp3) by the Rediviva project
+(https://github.com/QQh0st/Rediviva), CC BY 4.0.
+
+Daniel chose Creative Commons Attribution 4.0 International for this track.
+The legal text is CC-BY-4.0.txt in this folder. It is the unmodified
+plaintext from
+https://creativecommons.org/licenses/by/4.0/legalcode.txt
+This note is not part of that legal text.
+
+Covered
+
+sound/bgm.mp3, installed with Default at
+/usr/share/onion-launcher/themes/default/sound/bgm.mp3.
+The composition notes beside the file are sound/README-bgm.md.
+
+Not installed from this folder
+
+The generator, the contour plot, melody.json, and a second copy of the
+legal text live in
+packs/Rediviva-audio-source/snowglobe-morning/.
+There is no master WAV in this repository.
+
+How it was made
+
+The track was composed and rendered by procedural synthesis in numpy.
+No samples, soundfonts, or borrowed melodies were used. sound/README-bgm.md
+is the record of the form, the measurements, and the attribution line.

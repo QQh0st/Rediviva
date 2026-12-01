@@ -47,6 +47,8 @@ Roboto, Exo 2, launcher code, theme.json, and upstream Rediviva, OnionUI,
 and CyberOnion material are not licensed by this file.
 The Art Deco bitterroot JPEG is also CC BY 4.0, under its own notice in
 sources/branding/. It is not one of these system or home pictures.
+The menu track sound/bgm.mp3 is also CC BY 4.0, under LICENSE-BGM.txt
+in this folder. It is not one of these pictures.
 
 How the pictures were made
 

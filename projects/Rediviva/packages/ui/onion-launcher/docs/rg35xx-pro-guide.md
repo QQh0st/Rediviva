@@ -2,6 +2,8 @@
 
 This is for the Anbernic RG35XX Pro running the Rediviva H700 image with the Onion-style launcher. TF1 is the OS card. The screen is 640×480.
 
+Writing the image onto the card is covered in `docs/flashing.md`. This page starts after the image is on the card.
+
 The east button (printed A) confirms. The south button (printed B) goes back. On the home screen the d-pad moves across Recents, Favorites, Games, and Settings. Game lists stay in the text layout.
 
 ## 1. Copy ROMs onto the card

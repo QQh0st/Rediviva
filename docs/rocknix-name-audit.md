@@ -2,7 +2,7 @@
 
 Rediviva is the distro name. Display text uses `Rediviva`. Identifiers, paths, and lowercase names use `rediviva`. There is no installed base, so this change has no compatibility aliases, no old-key readers, and no one-release symlinks.
 
-The inventory this replaced is the draft in PR #46. That PR can close once this lands. This file is the record of what changed and what stayed.
+The inventory this replaced is the draft in PR #46. That PR is closed. The rename landed in PR #47. This file is the record of what changed and what stayed.
 
 ## How to check
 
@@ -38,13 +38,17 @@ On-device names:
 - `tools/imgburn.sh` selects `target/Rediviva-*.img.gz`. `-N` exits with an error. There is no nightly download.
 - The root password in `distributions/Rediviva/options` is `Rediviva`. It was already that value.
 
-The static wordmark program still builds from the upstream splash archive. `package.mk` renames the installed binary to `/usr/bin/rediviva-wordmark-splash`. Init and `rediviva-splash` call that name. The package directory stays `rocknix-splash` because the archive URL and the extracted directory use that name.
+The static wordmark program still builds from the upstream splash archive. The upstream Makefile at the pinned commit installs `rocknix-splash` to `$(DESTDIR)/usr/bin` (`PREFIX=/usr`). `package.mk` renames that file to `/usr/bin/rediviva-wordmark-splash` during the init install. The initramfs package depends on `rocknix-splash:init`. The system image package depends on `rediviva-splash` and does not build `rocknix-splash`, so a running system has `/usr/bin/rediviva-splash` and `/usr/bin/rediviva-splash-stop` and does not have `/usr/bin/rediviva-wordmark-splash`.
+
+The install scripts place the wordmark at `build.Rediviva-H700.aarch64/initramfs/usr/bin/rediviva-wordmark-splash`. `scripts/install` uses `build.Rediviva-H700.aarch64/initramfs` as `INSTALL` for an init package, and `projects/Rediviva/packages/linux/package.mk` passes that directory to `CONFIG_INITRAMFS_SOURCE`. Listing that path after an aarch64 image build is the check, without booting hardware. The system image staging directory is `build.Rediviva-H700.aarch64/image/system` (`config/path`). The wordmark binary is not part of that tree.
+
+Init's `load_splash` calls `/usr/bin/rediviva-wordmark-splash` with that absolute path while the initramfs is still the root, before `switch_root`. `rediviva-splash` execs the same name only if the bloom asset fails before the first painted frame, which is the same window. The package directory stays `rocknix-splash` because the archive URL and the extracted directory use that name.
 
 ## Kept, and why
 
 Copyright and license headers, the license index, and credit sentences still name the upstream project, JELOS, and 351ELEC. `LICENSE.md` paths that pointed at `projects/ROCKNIX/` and `distributions/ROCKNIX/` now point at `projects/Rediviva/` and `distributions/Rediviva/` so the index still finds the files. The attribution sentences were not rewritten. `distributions/Rediviva/logos/rocknix-logo.png` keeps its filename because the license index names that file.
 
-Upstream `PKG_SITE` homepages and fetch URLs stay, including `github.com/ROCKNIX/...`, `github.com/rocknix/rockchip-wlroots`, `rocknix.org`, and `DISTRO_MIRROR`. The audio credit URL `github.com/QQh0st/Rocknix` stays. It is an attribution link.
+Upstream `PKG_SITE` homepages and fetch URLs stay, including `github.com/ROCKNIX/...`, `github.com/rocknix/rockchip-wlroots`, `rocknix.org`, and `DISTRO_MIRROR`. The menu-track credit used to point at `github.com/QQh0st/Rocknix`. That repository no longer exists. The credit now points at `https://github.com/QQh0st/Rediviva`.
 
 These names stay because they are inside an external download, or they have to match one:
 
