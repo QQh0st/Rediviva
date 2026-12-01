@@ -1,0 +1,139 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Show a themed volume, brightness, or screenshot notification.
+# --dry-run prints the mako-notify fields and does not touch the bus.
+
+set -euo pipefail
+
+HERE="$(cd "$(dirname "$0")" && pwd)"
+OSD_STYLE="${OSD_STYLE:-${HERE}/osd-style}"
+MAKO_NOTIFY="${MAKO_NOTIFY:-/usr/bin/mako-notify}"
+OSD_CACHE_DIR="${OSD_CACHE_DIR:-/storage/.config/mako/icons}"
+
+dry=0
+kind=""
+flags=()
+
+for arg in "$@"; do
+    case "${arg}" in
+        --dry-run)
+            dry=1
+            ;;
+        -no-es|-no-ra)
+            flags+=("${arg}")
+            ;;
+        volume|brightness|screenshot)
+            kind="${arg}"
+            ;;
+        *)
+            echo "osd-notify: unknown argument ${arg}" >&2
+            exit 1
+            ;;
+    esac
+done
+
+if [ -z "${kind}" ]; then
+    echo "Usage: osd-notify {volume|brightness|screenshot} [-no-es|-no-ra] [--dry-run]" >&2
+    exit 1
+fi
+
+read_level() {
+    local key="$1"
+    local override="$2"
+    local value=""
+    if [ -n "${override}" ]; then
+        value="${override}"
+    elif [ -f /etc/profile.d/001-functions ]; then
+        # shellcheck disable=SC1091
+        . /etc/profile.d/001-functions
+        value="$(get_setting "${key}" || true)"
+    fi
+    case "${value}" in
+        ""|*[!0-9]*)
+            return 1
+            ;;
+    esac
+    value=$((10#${value}))
+    if [ "${value}" -gt 100 ]; then
+        value=100
+    fi
+    printf '%s\n' "${value}"
+}
+
+app=""
+icon=""
+summary=""
+tag=""
+value=""
+send_value=0
+
+case "${kind}" in
+    volume)
+        value="$(read_level audio.volume "${OSD_VOLUME-}")" || exit 0
+        app="osd-volume"
+        tag="osd-volume"
+        if [ "${value}" -eq 0 ]; then
+            icon="${OSD_CACHE_DIR}/volume-muted.png"
+        else
+            icon="${OSD_CACHE_DIR}/volume.png"
+        fi
+        summary=""
+        send_value=1
+        ;;
+    brightness)
+        value="$(read_level display.brightness "${OSD_BRIGHTNESS-}")" || exit 0
+        app="osd-brightness"
+        tag="osd-brightness"
+        icon="${OSD_CACHE_DIR}/brightness.png"
+        summary=""
+        send_value=1
+        ;;
+    screenshot)
+        app="osd-screenshot"
+        tag="osd-screenshot"
+        icon=""
+        summary="Screenshot Saved"
+        send_value=0
+        ;;
+esac
+
+if [ "${dry}" -eq 0 ]; then
+    exec 9>/tmp/osd-notify.lock
+    if command -v flock >/dev/null 2>&1; then
+        flock 9
+    fi
+else
+    export OSD_SKIP_RELOAD=1
+fi
+"${OSD_STYLE}" apply
+
+if [ "${dry}" -eq 1 ]; then
+    printf 'app-name=%s\n' "${app}"
+    printf 'category=%s\n' "${app}"
+    printf 'icon=%s\n' "${icon}"
+    printf 'summary=%s\n' "${summary}"
+    if [ "${send_value}" -eq 1 ]; then
+        printf 'value=%s\n' "${value}"
+    fi
+    printf 'tag=%s\n' "${tag}"
+    printf 'timeout=-1\n'
+    if [ "${#flags[@]}" -gt 0 ]; then
+        printf 'flag=%s\n' "${flags[@]}"
+    fi
+    exit 0
+fi
+
+cmd=("${MAKO_NOTIFY}" --app-name "${app}" --category "${app}" --tag "${tag}" --timeout -1)
+if [ -n "${icon}" ]; then
+    cmd+=(--icon "${icon}")
+fi
+if [ "${send_value}" -eq 1 ]; then
+    cmd+=(--value "${value}")
+fi
+if [ -n "${summary}" ]; then
+    cmd+=("${summary}")
+fi
+if [ "${#flags[@]}" -gt 0 ]; then
+    cmd+=("${flags[@]}")
+fi
+exec "${cmd[@]}"

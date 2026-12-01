@@ -7,5 +7,10 @@ DBUS_LIBS ?= $(shell pkg-config --libs dbus-1)
 BINARY = mako-notify
 SOURCES = mako-notify.cpp
 
-all:
+all: $(BINARY) osd-recolor
+
+$(BINARY): $(SOURCES)
 	$(CXX) $(CFLAGS) $(DBUS_CFLAGS) $(SOURCES) -o $(BINARY) $(DBUS_LIBS)
+
+osd-recolor: osd-recolor.c osd_png.c osd_png.h
+	$(CC) $(CFLAGS) -o osd-recolor osd-recolor.c osd_png.c

@@ -10,6 +10,8 @@
 #include <strings.h>
 #include <sys/stat.h>
 
+static void osd_from_palette(Theme *theme);
+
 static void color_set(ThemeColor *color, unsigned char r, unsigned char g, unsigned char b)
 {
     color->r = r;
@@ -58,6 +60,7 @@ void theme_defaults(Theme *theme)
     color_set(&theme->grid_selected, 0x2B, 0x2A, 0x28);
     color_set(&theme->highlight, 0xE8, 0xA0, 0xCC);
     color_set(&theme->background, 0x2B, 0x2A, 0x28);
+    osd_from_palette(theme);
 }
 
 int theme_parse_color(const char *text, ThemeColor *color)
@@ -81,6 +84,58 @@ static void apply_color(const Json *object, const char *key, ThemeColor *color)
     const char *text = json_as_string(json_object_get(object, key));
     if (text)
         theme_parse_color(text, color);
+}
+
+/* Bar and glyph colors follow the palette that is in effect after `colors`
+   and before a font role replaces a text color. `osd` then overrides. */
+static void osd_from_palette(Theme *theme)
+{
+    theme->osd_fill = theme->highlight;
+    theme->osd_track = theme->background;
+    theme->osd_border = theme->hint.color;
+    theme->osd_text = theme->title.color;
+    if (theme->icon.set)
+        theme->osd_icon = theme->icon;
+    else
+        theme->osd_icon = theme->hint.color;
+    theme->osd_opacity = 85;
+}
+
+/* A whole number clamps to 0-100. Anything else (missing, a string, a
+   fraction) leaves the current value, which is 85 unless a previous whole
+   number set it. Values outside a 32-bit int are ignored. */
+static void load_osd_opacity(const Json *osd, int *opacity)
+{
+    const Json *value = json_object_get(osd, "opacity");
+    double num;
+    int n;
+
+    if (!value || value->type != JSON_NUMBER)
+        return;
+    num = value->num;
+    if (num < -2147483648.0 || num > 2147483647.0)
+        return;
+    if (num != (double)(int)num)
+        return;
+    n = (int)num;
+    if (n < 0)
+        n = 0;
+    if (n > 100)
+        n = 100;
+    *opacity = n;
+}
+
+static void load_osd(const Json *root, Theme *theme)
+{
+    const Json *osd = json_object_get(root, "osd");
+    if (!osd || osd->type != JSON_OBJECT)
+        return;
+    apply_color(osd, "fill", &theme->osd_fill);
+    apply_color(osd, "track", &theme->osd_track);
+    apply_color(osd, "border", &theme->osd_border);
+    apply_color(osd, "text", &theme->osd_text);
+    apply_color(osd, "icon", &theme->osd_icon);
+    load_osd_opacity(osd, &theme->osd_opacity);
 }
 
 static int font_name_ok(const char *name)
@@ -291,6 +346,8 @@ int theme_load(Theme *theme, const char *dir)
         apply_color(colors, "icon", &theme->icon);
         theme->grid.color = theme->grid_color;
     }
+    osd_from_palette(theme);
+    load_osd(root, theme);
 
     share = getenv("ONION_SHARE");
     fonts = json_object_get(root, "fonts");

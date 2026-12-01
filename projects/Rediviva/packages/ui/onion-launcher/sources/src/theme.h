@@ -71,6 +71,16 @@ typedef struct Theme {
     ThemeColor background;
     ThemeColor icon; /* optional; unset keeps the historical glyph color */
 
+    /* Volume and brightness bars, and the other mako popups. Colors are
+       opaque #RRGGBB. opacity is 0-100 and is applied when the popup is
+       shown. Missing keys keep the fallbacks filled in by theme_load. */
+    ThemeColor osd_fill;
+    ThemeColor osd_track;
+    ThemeColor osd_border;
+    ThemeColor osd_text;
+    ThemeColor osd_icon;
+    int osd_opacity;
+
     /* Compatibility aliases used widely in ui.c (point at role paths/sizes/colors). */
     char title_font[512];
     char list_font[512];
