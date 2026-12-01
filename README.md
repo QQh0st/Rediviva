@@ -1,7 +1,5 @@
 # Rediviva
-![Art Deco bitterroot](projects/Rediviva/packages/ui/onion-launcher/sources/branding/rediviva-art-deco.jpg)
-
-Rediviva Art Deco bitterroot — Rediviva project (https://github.com/QQh0st/Rediviva), CC BY 4.0. Generated with Grok Imagine as trained algorithmic media, not drawn by hand. Legal text and provenance: `projects/Rediviva/packages/ui/onion-launcher/sources/branding/CC-BY-4.0.txt` and `PROVENANCE.txt`.
+![Art Deco poster of a bitterroot flower](projects/Rediviva/packages/ui/onion-launcher/sources/branding/rediviva-art-deco.jpg)
 
 Rediviva is a custom Linux firmware for Allwinner H700 handhelds with a 4:3 640×480 display. It is a full system image that can replace the Stock OS in whole. It can be used in the following Anbernic devices:
 * RG35XX SP
@@ -12,6 +10,8 @@ Rediviva is a custom Linux firmware for Allwinner H700 handhelds with a 4:3 640�
 * RG40XXH
 * RG28XX
 * RG35XX
+
+Rediviva was made in collaboration with AI. It uses AI-generated music, artwork, and code, carefully guided and curated by Daniel Tappan, the maintainer.
 
 The tree is a fork of [ROCKNIX](https://github.com/ROCKNIX/distribution). The interface takes its layout and navigation from [OnionOS](https://github.com/OnionUI/Onion), and the system underneath includes changes made for this H700 hardware.
 
@@ -30,38 +30,36 @@ Rediviva is named for *Lewisia rediviva*, the bitterroot. The plant has an edibl
 
 * A full firmware image for 4:3 640×480 Allwinner H700 handhelds, with ROCKNIX as the base.
 * An OnionOS-inspired launcher and game browser, laid out for 640×480.
+* Fully themeable! Change the colors, fonts, icons, backgrounds, and menu music with a folder on the SD card. See [docs/theming.md](docs/theming.md).
 * H700-specific fixes kept in the system under that interface.
 * Performance optimizations and defaults that are made easier by targeting a single SoC.
 
-## Default theme
+## Theme
 
-The built-in theme is **Default**. A fresh image installs it at `/usr/share/onion-launcher/themes/default/` and opens it when no theme has been saved. The palette, Roboto face names, and 42 settings icons are Rediviva's theme. There is no background picture and no font file inside the theme. Colors:
+Default ships in every image. It uses a warm charcoal background, ivory text, and orchid pink and champagne gold accents. You can switch themes in Settings, Themes.
 
-| Role | sRGB | Use |
+| Color | Hex | Use |
 | --- | --- | --- |
 | Charcoal | `#2B2A28` | Page background, and text on a pink or gold fill |
 | Ivory | `#F4EBDD` | Main text |
 | Orchid pink | `#E8A0CC` | Filled selection |
-| Champagne gold | `#D8BC7E` | Secondary labels, fallback icons, and the progress outline |
+| Champagne gold | `#D8BC7E` | Secondary labels and fallback icons |
 
-Ivory, pink, and gold against charcoal are 12.14:1, 7.05:1, and 7.79:1. Text on a pink or gold fill is charcoal. A solid selection is the filled shape plus a bar and an edge, not a color change by itself. Menus clear to solid charcoal. Text is not drawn over artwork.
+To make your own theme, see [docs/theming.md](docs/theming.md).
 
-A folder you add under the theme paths is left alone. Applying a theme writes its directory to `/storage/.config/onion-launcher/current-theme` and does not rewrite the theme files. On an upgrade, that saved path is what opens. Default is used when the file is missing, or when it still points at the retired Builtin or Dusk directories. Choosing Default again, or deleting the saved path, returns to the theme in the image.
+### Fonts
 
-## Fonts
+Default uses Roboto 3.015, static files, from `projects/Rediviva/packages/ui/onion-launcher/sources/themes/default/theme.json`. Roboto Medium is the title face. Roboto Regular is the list, hint, and system-grid face. The battery role also names Roboto Medium. The clock and the percent are drawn with the hint font, so that line is Roboto Regular on Default.
 
-Default uses static Roboto: Regular for list, hint, and grid text, Medium for the title and the battery. Bold is installed for themes that ask for it. The files are hinted TrueType with no variable-font axis. This image builds SDL2_ttf 2.20.2, which can open a font but cannot set a weight axis, so the variable `Roboto[wdth,wght].ttf` on google/fonts main is not what gets installed.
+A theme can name these files without adding a copy. They are the only directories the font resolver searches outside the theme:
 
-| File | Installed path |
-| --- | --- |
-| `Roboto-Regular.ttf` | `/usr/share/onion-launcher/fonts/Roboto-Regular.ttf` |
-| `Roboto-Medium.ttf` | `/usr/share/onion-launcher/fonts/Roboto-Medium.ttf` |
-| `Roboto-Bold.ttf` | `/usr/share/onion-launcher/fonts/Roboto-Bold.ttf` |
-| `Roboto-OFL.txt` | `/usr/share/onion-launcher/fonts/Roboto-OFL.txt` |
-| `Exo2-Bold.ttf` | `/usr/share/onion-launcher/fonts/Exo2-Bold.ttf` |
-| `OFL.txt` | `/usr/share/onion-launcher/fonts/OFL.txt` |
+* Launcher fonts in `/usr/share/onion-launcher/fonts/`: `Roboto-Regular.ttf`, `Roboto-Medium.ttf`, `Roboto-Bold.ttf`, `Exo2-Bold.ttf`
+* Noto Sans CJK Simplified Chinese 2.004: `NotoSansCJKsc-Regular.otf` in `/usr/share/fonts/truetype/noto-cjk/`
+* Liberation fonts 2.1.5 in `/usr/share/fonts/liberation/`: `LiberationSans-Regular.ttf`, `LiberationSans-Bold.ttf`, `LiberationSans-Italic.ttf`, `LiberationSans-BoldItalic.ttf`, `LiberationSerif-Regular.ttf`, `LiberationSerif-Bold.ttf`, `LiberationSerif-Italic.ttf`, `LiberationSerif-BoldItalic.ttf`, `LiberationMono-Regular.ttf`, `LiberationMono-Bold.ttf`, `LiberationMono-Italic.ttf`, `LiberationMono-BoldItalic.ttf`
 
-The same files live in `projects/Rediviva/packages/ui/onion-launcher/sources/fonts/`. Roboto is version 3.015 (`Version 3.015; 2026` in the name table). The copyright line is `Copyright 2011 The Roboto Project Authors (https://github.com/googlefonts/roboto-classic)`. The binaries are `hinted/static/Roboto-Regular.ttf`, `Roboto-Medium.ttf`, and `Roboto-Bold.ttf` from the v3.015 zip at `https://github.com/googlefonts/roboto-3-classic/releases/download/v3.015/Roboto_v3.015.zip`, source commit `91d5d3e5b81efa04a77925cc609fdcdd7ee663d1` (the commit named in `google/fonts` `ofl/roboto/METADATA.pb`). `Roboto-OFL.txt` is the SIL Open Font License 1.1 from that commit. It matches `https://raw.githubusercontent.com/google/fonts/main/ofl/roboto/OFL.txt`.
+A missing or misspelled file name falls through to `Exo2-Bold.ttf`.
+
+Details and how to add your own fonts: [docs/theming.md](docs/theming.md).
 
 ## License
 
@@ -70,3 +68,5 @@ The license index for this image is [LICENSE.md](LICENSE.md).
 ## Credits
 
 This project rests on work from OnionOS, ROCKNIX, JELOS, CoreELEC, LibreELEC, and the other open source projects in this tree.
+
+Header image: Rediviva Art Deco bitterroot, CC BY 4.0, AI-generated with Grok Imagine. License and provenance are in [LICENSE.md](LICENSE.md#art-deco-poster).

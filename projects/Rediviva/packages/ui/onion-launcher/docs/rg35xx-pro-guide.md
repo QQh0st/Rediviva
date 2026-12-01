@@ -118,7 +118,7 @@ Open the system again after you add pictures so the list reads them.
 
 Themes live in **Settings**, after Sleep timer. A theme is a **folder**, not a zip left as a zip. Onion's own Theme Switcher unpacks a zip when you apply it. This launcher does not. Unzip on the computer first.
 
-The folder has to contain `theme.json` (native format). Art lives in `icons/` and `backgrounds/` next to it. Put theme fonts in `fonts/` and name them by basename in `theme.json`. See [THEMES.md](THEMES.md).
+The folder has to contain `theme.json` (native format). Art lives in `icons/` and `backgrounds/` next to it. Put theme fonts in `fonts/` and name them by basename in `theme.json`. See [docs/theming.md](../../../../../../docs/theming.md).
 
 ```text
 games-internal/roms/themes/Super Pocket/theme.json
