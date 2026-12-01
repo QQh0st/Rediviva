@@ -22,6 +22,12 @@ The supported tool is [Rediviva Flasher](https://github.com/QQh0st/Rediviva-Flas
 * Firmware images: https://github.com/QQh0st/Rediviva/releases
 * Flasher releases: https://github.com/QQh0st/Rediviva-Flasher/releases
 
+## Samba
+
+Log in as `root` with the root password. Guest access is not supported.
+
+Share names and how to turn Samba on are in [docs/flashing.md](docs/flashing.md).
+
 ## Name
 
 Rediviva is named for *Lewisia rediviva*, the bitterroot. The plant has an edible root, it grows in rocky ground, and the species name means it comes back after drying out.
