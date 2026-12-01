@@ -9,6 +9,23 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 OSD_STYLE="${OSD_STYLE:-${HERE}/osd-style}"
 MAKO_NOTIFY="${MAKO_NOTIFY:-/usr/bin/mako-notify}"
 OSD_CACHE_DIR="${OSD_CACHE_DIR:-/storage/.config/mako/icons}"
+OSD_FUNCTIONS="${OSD_FUNCTIONS:-/etc/profile.d/001-functions}"
+
+# stderr for a direct call, and the system log when input_sense has
+# discarded stderr. A missing level used to exit 0, so the popup vanished
+# with no trace.
+osd_fail() {
+    local message="$*"
+    echo "osd-notify: ${message}" >&2
+    if command -v logger >/dev/null 2>&1; then
+        if command -v timeout >/dev/null 2>&1; then
+            timeout 2 logger -t osd-notify "${message}" >/dev/null 2>&1 || true
+        else
+            logger -t osd-notify "${message}" >/dev/null 2>&1 || true
+        fi
+    fi
+    exit 1
+}
 
 dry=0
 kind=""
@@ -37,16 +54,31 @@ if [ -z "${kind}" ]; then
     exit 1
 fi
 
+load_settings() {
+    if [ -n "${OSD_SETTINGS_LOADED:-}" ]; then
+        return 0
+    fi
+    if [ ! -f "${OSD_FUNCTIONS}" ]; then
+        return 0
+    fi
+    # shellcheck disable=SC1090
+    . "${OSD_FUNCTIONS}"
+    OSD_SETTINGS_LOADED=1
+}
+
 read_level() {
     local key="$1"
     local override="$2"
     local value=""
     if [ -n "${override}" ]; then
         value="${override}"
-    elif [ -f /etc/profile.d/001-functions ]; then
-        # shellcheck disable=SC1091
-        . /etc/profile.d/001-functions
-        value="$(get_setting "${key}" || true)"
+    else
+        load_settings
+        if ! declare -F get_setting >/dev/null 2>&1; then
+            echo "osd-notify: ${OSD_FUNCTIONS} has no get_setting" >&2
+            return 1
+        fi
+        value="$(get_setting "${key}")"
     fi
     case "${value}" in
         ""|*[!0-9]*)
@@ -67,9 +99,11 @@ tag=""
 value=""
 send_value=0
 
+load_settings || osd_fail "could not read ${OSD_FUNCTIONS}"
+
 case "${kind}" in
     volume)
-        value="$(read_level audio.volume "${OSD_VOLUME-}")" || exit 0
+        value="$(read_level audio.volume "${OSD_VOLUME-}")" || osd_fail "audio.volume is missing or not a whole number"
         app="osd-volume"
         tag="osd-volume"
         if [ "${value}" -eq 0 ]; then
@@ -81,7 +115,7 @@ case "${kind}" in
         send_value=1
         ;;
     brightness)
-        value="$(read_level display.brightness "${OSD_BRIGHTNESS-}")" || exit 0
+        value="$(read_level display.brightness "${OSD_BRIGHTNESS-}")" || osd_fail "display.brightness is missing or not a whole number"
         app="osd-brightness"
         tag="osd-brightness"
         icon="${OSD_CACHE_DIR}/brightness.png"
@@ -105,7 +139,9 @@ if [ "${dry}" -eq 0 ]; then
 else
     export OSD_SKIP_RELOAD=1
 fi
-"${OSD_STYLE}" apply
+if ! "${OSD_STYLE}" apply; then
+    osd_fail "could not apply the theme"
+fi
 
 if [ "${dry}" -eq 1 ]; then
     printf 'app-name=%s\n' "${app}"
@@ -137,3 +173,4 @@ if [ "${#flags[@]}" -gt 0 ]; then
     cmd+=("${flags[@]}")
 fi
 exec "${cmd[@]}"
+osd_fail "could not run ${MAKO_NOTIFY}"

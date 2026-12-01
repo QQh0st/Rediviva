@@ -400,4 +400,50 @@ if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists dbus-1; then
     need "$(printf '%s\n' "${shot}" | sed -n 's/^body=//p')" "" "binary body is empty"
 fi
 
+echo "settings under set -u"
+FUNCTIONS="${REPO}/projects/Rediviva/packages/rediviva/profile.d/001-functions"
+[ -f "${FUNCTIONS}" ] || fail "001-functions is missing"
+mkdir -p "${WORK}/cfgdir"
+CFG="${WORK}/cfgdir/system.cfg"
+printf '%s\n' \
+    'audio.volume=40' \
+    'display.brightness=55' \
+    'gb.volume=10' \
+    'gb["Quest"].audio.volume=15' \
+    > "${CFG}"
+(
+    set -euo pipefail
+    export J_CONF="${CFG}"
+    export OSD_FUNCTIONS="${FUNCTIONS}"
+    unset OSD_VOLUME OSD_BRIGHTNESS
+    # shellcheck disable=SC1090
+    . "${FUNCTIONS}"
+    need "$(get_setting audio.volume)" "40" "one-argument get_setting"
+    need "$(get_setting volume gb)" "10" "two-argument get_setting"
+    need "$(get_setting audio.volume gb Quest)" "15" "three-argument get_setting"
+    vol="$("${NOTIFY}" --dry-run volume 2>"${WORK}/cfgdir/volume.err")"
+    bri="$("${NOTIFY}" --dry-run brightness 2>"${WORK}/cfgdir/brightness.err")"
+    shot="$("${NOTIFY}" --dry-run screenshot 2>"${WORK}/cfgdir/screenshot.err")"
+    need "$(printf '%s\n' "${vol}" | sed -n 's/^value=//p')" "40" "volume read from system.cfg"
+    need "$(printf '%s\n' "${vol}" | sed -n 's/^app-name=//p')" "osd-volume" "volume app from system.cfg"
+    need "$(printf '%s\n' "${bri}" | sed -n 's/^value=//p')" "55" "brightness read from system.cfg"
+    need "$(printf '%s\n' "${bri}" | sed -n 's/^app-name=//p')" "osd-brightness" "brightness app from system.cfg"
+    need "$(printf '%s\n' "${shot}" | sed -n 's/^summary=//p')" "Screenshot Saved" "screenshot with settings sourced"
+    printf '%s\n' "${shot}" | grep -q '^value=' && fail "screenshot sent a value after sourcing settings" || true
+    if grep -q 'unbound variable' "${WORK}/cfgdir/volume.err" "${WORK}/cfgdir/brightness.err" "${WORK}/cfgdir/screenshot.err"; then
+        fail "settings lookup hit an unbound variable"
+    fi
+)
+empty="${WORK}/cfgdir/empty.cfg"
+: > "${empty}"
+set +e
+fail_rc=0
+J_CONF="${empty}" OSD_FUNCTIONS="${FUNCTIONS}" OSD_VOLUME= OSD_BRIGHTNESS= \
+    "${NOTIFY}" --dry-run volume >"${WORK}/cfgdir/missing.out" 2>"${WORK}/cfgdir/missing.err" || fail_rc=$?
+set -e
+[ "${fail_rc}" -ne 0 ] || fail "missing audio.volume exited 0"
+grep -q '^osd-notify:' "${WORK}/cfgdir/missing.err" || fail "missing audio.volume was not logged"
+grep -q 'unbound variable' "${WORK}/cfgdir/missing.err" && fail "missing audio.volume still trips set -u" || true
+[ ! -s "${WORK}/cfgdir/missing.out" ] || fail "missing audio.volume still printed a popup"
+
 echo "osd checks ok"
