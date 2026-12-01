@@ -106,13 +106,40 @@ static int try_font_path(const char *dir, const char *name, char *dst, size_t ds
     return 1;
 }
 
+/* Host tests point these at a temp tree. Unset, the image directories are used. */
+static const char *font_dir(const char *env_name, const char *fallback)
+{
+    const char *value = getenv(env_name);
+    if (value && value[0])
+        return value;
+    return fallback;
+}
+
 int theme_resolve_font(const char *theme_dir, const char *share_dir, const char *name,
                        char *dst, size_t dst_len)
 {
     char share_fonts[576];
+    const char *launcher_fonts;
+    const char *liberation_fonts;
+    const char *noto_fonts;
+
     dst[0] = '\0';
     if (!font_name_ok(name))
         return -1;
+    launcher_fonts = font_dir("ONION_FONT_LAUNCHER", "/usr/share/onion-launcher/fonts");
+    liberation_fonts = font_dir("ONION_FONT_LIBERATION", "/usr/share/fonts/liberation");
+    noto_fonts = font_dir("ONION_FONT_NOTO", "/usr/share/fonts/truetype/noto-cjk");
+
+    /* Named file, first hit wins:
+       1. <theme>/fonts/<file>
+       2. <theme>/<file>
+       3. $ONION_SHARE/fonts/<file>
+       4. launcher fonts (Roboto and Exo 2)
+       5. Liberation
+       6. Noto Sans CJK
+       A name that is not a real file ends at Exo 2. Liberation is tried
+       before Noto so a theme that names a Liberation file gets that file.
+       A missing name is not replaced with Noto or with Liberation Sans Bold. */
     if (theme_dir && theme_dir[0]) {
         char fonts[576];
         snprintf(fonts, sizeof(fonts), "%s/fonts", theme_dir);
@@ -126,19 +153,14 @@ int theme_resolve_font(const char *theme_dir, const char *share_dir, const char 
         if (try_font_path(share_fonts, name, dst, dst_len))
             return 0;
     }
-    if (try_font_path("/usr/share/onion-launcher/fonts", name, dst, dst_len))
+    if (try_font_path(launcher_fonts, name, dst, dst_len))
         return 0;
-    if (try_font_path("/usr/share/fonts/truetype/noto-cjk", name, dst, dst_len))
+    if (try_font_path(liberation_fonts, name, dst, dst_len))
         return 0;
-    if (strcmp(name, "NotoSansCJKsc-Regular.otf") != 0 &&
-        try_font_path("/usr/share/fonts/truetype/noto-cjk", "NotoSansCJKsc-Regular.otf", dst, dst_len))
+    if (try_font_path(noto_fonts, name, dst, dst_len))
         return 0;
-    if (try_font_path("/usr/share/fonts/liberation", name, dst, dst_len))
-        return 0;
-    if (strcmp(name, "LiberationSans-Bold.ttf") != 0 &&
-        try_font_path("/usr/share/fonts/liberation", "LiberationSans-Bold.ttf", dst, dst_len))
-        return 0;
-    if (try_font_path("/usr/share/onion-launcher/fonts", "Exo2-Bold.ttf", dst, dst_len))
+    if (strcmp(name, "Exo2-Bold.ttf") != 0 &&
+        try_font_path(launcher_fonts, "Exo2-Bold.ttf", dst, dst_len))
         return 0;
     if (share_dir && share_dir[0]) {
         snprintf(share_fonts, sizeof(share_fonts), "%s/fonts", share_dir);

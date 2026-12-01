@@ -534,6 +534,54 @@ static void test_font_resolution(const char *root)
     expect(theme_resolve_font(theme_dir, share, "missing.ttf", path, sizeof(path)) == 0, "fallback Exo2");
     expect(strstr(path, "Exo2-Bold.ttf") != NULL, "Exo2 fallback path");
 
+    /* Liberation is searched before Noto. A typo still ends at Exo 2,
+       even when Noto and Liberation Bold are installed. */
+    {
+        char launcher[576];
+        char liberation[576];
+        char noto[576];
+        snprintf(launcher, sizeof(launcher), "%s/launcher-fonts", root);
+        snprintf(liberation, sizeof(liberation), "%s/liberation-fonts", root);
+        snprintf(noto, sizeof(noto), "%s/noto-fonts", root);
+        mkdir(launcher, 0755);
+        mkdir(liberation, 0755);
+        mkdir(noto, 0755);
+        f = fopen((snprintf(path, sizeof(path), "%s/Roboto-Regular.ttf", launcher), path), "wb");
+        if (f) { fputs("ROB", f); fclose(f); }
+        f = fopen((snprintf(path, sizeof(path), "%s/LiberationSans-Regular.ttf", liberation), path), "wb");
+        if (f) { fputs("LIB", f); fclose(f); }
+        f = fopen((snprintf(path, sizeof(path), "%s/LiberationSans-Bold.ttf", liberation), path), "wb");
+        if (f) { fputs("LIBB", f); fclose(f); }
+        f = fopen((snprintf(path, sizeof(path), "%s/NotoSansCJKsc-Regular.otf", noto), path), "wb");
+        if (f) { fputs("NOTO", f); fclose(f); }
+        setenv("ONION_FONT_LAUNCHER", launcher, 1);
+        setenv("ONION_FONT_LIBERATION", liberation, 1);
+        setenv("ONION_FONT_NOTO", noto, 1);
+
+        expect(theme_resolve_font(theme_dir, share, "Roboto-Regular.ttf", path, sizeof(path)) == 0,
+               "resolve Roboto from launcher fonts");
+        expect(strstr(path, "/launcher-fonts/Roboto-Regular.ttf") != NULL, "Roboto launcher path");
+
+        expect(theme_resolve_font(theme_dir, share, "LiberationSans-Regular.ttf", path, sizeof(path)) == 0,
+               "resolve Liberation by name");
+        expect(strstr(path, "/liberation-fonts/LiberationSans-Regular.ttf") != NULL, "Liberation path");
+        expect(strstr(path, "NotoSans") == NULL, "Liberation name is not Noto");
+
+        expect(theme_resolve_font(theme_dir, share, "NotoSansCJKsc-Regular.otf", path, sizeof(path)) == 0,
+               "resolve Noto by name");
+        expect(strstr(path, "/noto-fonts/NotoSansCJKsc-Regular.otf") != NULL, "Noto path");
+
+        expect(theme_resolve_font(theme_dir, share, "not-a-font.ttf", path, sizeof(path)) == 0,
+               "misspelled name still resolves");
+        expect(strstr(path, "Exo2-Bold.ttf") != NULL, "misspelled name ends at Exo 2");
+        expect(strstr(path, "NotoSans") == NULL, "misspelled name is not Noto");
+        expect(strstr(path, "Liberation") == NULL, "misspelled name is not Liberation Bold");
+
+        unsetenv("ONION_FONT_LAUNCHER");
+        unsetenv("ONION_FONT_LIBERATION");
+        unsetenv("ONION_FONT_NOTO");
+    }
+
     snprintf(cfg, sizeof(cfg), "%s/theme.json", theme_dir);
     write_text(cfg,
                "{ \"format\": 1, \"name\": \"T\",\n"

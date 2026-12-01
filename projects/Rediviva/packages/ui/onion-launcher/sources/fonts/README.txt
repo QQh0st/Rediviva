@@ -1,12 +1,14 @@
 Bundled fonts for onion-launcher.
 
-Roboto-Regular.ttf   weight 400, hinted static TTF, Default body and hint
-Roboto-Medium.ttf    weight 500, hinted static TTF, Default title and battery
+Roboto-Regular.ttf   weight 400, hinted static TTF, Default list, hint, and system grid
+Roboto-Medium.ttf    weight 500, hinted static TTF, Default title and battery role
 Roboto-Bold.ttf      weight 700, hinted static TTF, available to themes
 Roboto-OFL.txt       SIL Open Font License 1.1 for those three files
 
 Exo2-Bold.ttf        fallback face when a theme font and Roboto are missing
 OFL.txt              SIL Open Font License for Exo 2
+
+These files are installed to /usr/share/onion-launcher/fonts/.
 
 Roboto provenance
   Family version: 3.015 (name table "Version 3.015; 2026")

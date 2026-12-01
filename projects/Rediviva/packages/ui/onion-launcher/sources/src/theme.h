@@ -100,7 +100,8 @@ int theme_asset_or_default(const Theme *theme, const char *share_dir, const char
                            char *dst, size_t dst_len);
 int theme_discover(const char *const *roots, int root_count, ThemeInfo *out, int max_out);
 int theme_parse_color(const char *text, ThemeColor *color);
-/* Resolve a font basename for tests: theme fonts/, share fonts/, system, Exo2. */
+/* Resolve a font basename: theme fonts/, share fonts/, launcher fonts,
+   Liberation, Noto, then Exo 2 for a name that is not a real file. */
 int theme_resolve_font(const char *theme_dir, const char *share_dir, const char *name,
                        char *dst, size_t dst_len);
 
