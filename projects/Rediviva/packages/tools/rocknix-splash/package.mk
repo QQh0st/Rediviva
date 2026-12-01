@@ -20,9 +20,12 @@ pre_make_target() {
   pre_make_init
 }
 
-# The upstream makefile installs /usr/bin/rocknix-splash. The image calls it
-# rediviva-wordmark-splash. The package name stays rocknix-splash because
-# PKG_URL is the upstream rocknix-splash archive.
+# The upstream Makefile installs $(DESTDIR)/usr/bin/rocknix-splash
+# (PREFIX=/usr, BINDIR=$(PREFIX)/bin). Only the initramfs build depends
+# on this package (rocknix-splash:init), and that install renames the
+# binary. A running system does not have /usr/bin/rediviva-wordmark-splash.
+# The package name stays rocknix-splash because PKG_URL is the upstream
+# rocknix-splash archive.
 rename_wordmark_splash() {
   if [ -f "${INSTALL}/usr/bin/rocknix-splash" ]; then
     mv "${INSTALL}/usr/bin/rocknix-splash" "${INSTALL}/usr/bin/rediviva-wordmark-splash"

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Rediviva default theme - background music prototype #4 ("Snowglobe Morning").
+Rediviva default theme menu track ("Snowglobe Morning").
 Original composition, rendered procedurally in numpy. No samples, soundfonts,
 borrowed melodies or external music-generation services are used.
 

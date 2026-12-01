@@ -80,6 +80,8 @@ install: onion-launcher
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/ic-game-f.png
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/CC-BY-4.0.txt
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/LICENSE-SYSTEM-ART.txt
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/LICENSE-BGM.txt
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/sound/bgm.mp3
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/CC0-1.0.txt
 	test ! -e $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/background.png
 	test ! -e $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/background.png

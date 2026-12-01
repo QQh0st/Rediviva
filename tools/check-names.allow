@@ -3,7 +3,7 @@
 # A hit is allowed when a pattern matches the line or the repo-relative path.
 
 Copyright.*ROCKNIX # copyright headers name the upstream project
-github\.com/(ROCKNIX|rocknix|QQh0st/Rocknix) # upstream fetch URLs and credit links
+github\.com/(ROCKNIX|rocknix) # upstream fetch URLs
 rocknix\.org # upstream package homepages (PKG_SITE and vendor_web)
 ghcr\.io/rocknix/rocknix-build # builder image this tree does not publish
 rocknix-singleadc-joypad # compatible string baked into the upstream joypad module

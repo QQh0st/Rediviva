@@ -1,14 +1,14 @@
 # Rediviva
 
-Rediviva is ROCKNIX-based firmware for 640x480 Allwinner H700 handhelds only: RG35XX Pro, RG40XX V, RG40XX H, RG35XX SP, RG28XX, RG35XX 2024, RG35XX H, and RG35XX Plus. The device trees for those boards, including panel revisions, are the `<file>` entries in `projects/Rediviva/config.xml`. `documentation/DEVICE-SUPPORT.md` is the board list. The README says the RG35XX Pro is the handheld this work is confirmed on. This is not a live fork. Do not sync or compare with ROCKNIX upstream.
+Rediviva is ROCKNIX-based firmware for 640x480 Allwinner H700 handhelds only. The models are the bullet list in `README.md`. The device trees for those boards, including panel revisions, are the `<file>` entries in `projects/Rediviva/config.xml`. `documentation/DEVICE-SUPPORT.md` is the board list. This is not a live fork. Do not sync or compare with ROCKNIX upstream.
 
-Base branch is `cursor/onion-launcher-4e60`. One PR per task. Never merge.
+Base branch is `main`. One PR per task. Never merge.
 
 ## Build
 
 `make docker-H700` runs `make H700` in `ghcr.io/rocknix/rocknix-build:latest` (`Makefile`, target `docker-%`). `make H700` builds `PROJECT=Rediviva DEVICE=H700` for `ARCH=arm`, then `ARCH=aarch64`, through `scripts/build_distro`. `config/options` stops the build for any other distro, project, or device, then runs `scripts/check-h700-support`.
 
-`distributions/Rediviva/config/functions` sets `SUBDEVICES` from every child of the H700 element that has `mkimage_options`. This branch has `DDR4` and `DDR3`, and `scripts/image` runs `scripts/mkimage` once per subdevice. `scripts/mkimage` appends `-${SUBDEVICE}` to the image basename. Open PR #36 (not merged) removes the DDR3 subdevice and leaves one DDR4 image. Do not start the full image build. It does not finish in an agent session.
+`distributions/Rediviva/config/functions` sets `SUBDEVICES` from every child of the H700 element that has `mkimage_options`. For H700 that is `DDR4` only, so `scripts/image` runs `scripts/mkimage` once. `scripts/mkimage` appends `-DDR4` to the image basename. `documentation/DEVICE-SUPPORT.md` ("Where a board becomes a bootable image") describes that image. Do not start the full image build. It does not finish in an agent session.
 
 ## Where things live
 
@@ -16,7 +16,8 @@ Base branch is `cursor/onion-launcher-4e60`. One PR per task. Never merge.
 - H700 device: `projects/Rediviva/devices/H700/` (only device directory). Board list: `projects/Rediviva/config.xml`. Image helper: `projects/Rediviva/bootloader/mkimage`. On-device bootloader update: `projects/Rediviva/devices/H700/bootloader/update.sh` (`vdd-dram` 1200000 selects the DDR3 SPL, 1100000 selects the DDR4 SPL).
 - Boot-time update: `check_update` in `projects/Rediviva/packages/sysutils/busybox/scripts/init`, called from the boot loop. `config/functions` `get_pkg_directory` prefers `projects/Rediviva/packages/` over `packages/`, so that init is the one that ships. `packages/sysutils/busybox/scripts/init` is the other copy.
 - Distro options: `distributions/Rediviva/options` (`GIT_ORGANIZATION=QQh0st`, `GIT_REPO=Rediviva`; leave those). Image assembly: `scripts/image`. Disk image: `scripts/mkimage`.
-- Host checks, from the repo root: `bash scripts/test-h700-support`, `bash scripts/check-h700-fat-bootloaders`, and `bash scripts/test-h700-update-extlinux`. Launcher ratings, no SDL: `python3 projects/Rediviva/packages/ui/onion-launcher/sources/tests/check_ratings.py`. From `projects/Rediviva/packages/ui/onion-launcher/sources`, `make check` and `make check-nav` need `pkg-config` for `sdl2`, `SDL2_image`, and `SDL2_ttf` (`sources/Makefile`).
+- Flashing guide: `docs/flashing.md`. Name audit from the rename: `docs/rocknix-name-audit.md`.
+- Host checks, from the repo root: `bash tools/check-names.sh`, `bash scripts/test-h700-support`, `bash scripts/check-h700-support`, `bash scripts/check-h700-fat-bootloaders`, `bash scripts/test-h700-update-extlinux`, and `bash scripts/check-build-paths`. Launcher ratings, no SDL: `python3 projects/Rediviva/packages/ui/onion-launcher/sources/tests/check_ratings.py`. From `projects/Rediviva/packages/ui/onion-launcher/sources`, `make check` and `make check-nav` need `pkg-config` for `sdl2`, `SDL2_image`, and `SDL2_ttf` (`sources/Makefile`).
 
 ## Skip
 
@@ -35,8 +36,7 @@ Unused for the H700 image. Do not crawl these.
 ## Rules
 
 - Plain, readable, commented source. No base64 blobs, generated patch files, or opaque build-time fixups.
-- Keep SPDX headers. New art and audio are CC BY 4.0 with an attribution file beside the asset. Examples: `projects/Rediviva/packages/ui/onion-launcher/sources/themes/default/CC-BY-4.0.txt`, `LICENSE-SYSTEM-ART.txt`, and `LICENSE-EMOJI.txt` in that directory, plus `projects/Rediviva/packages/ui/onion-launcher/sources/branding/PROVENANCE.txt`. Emoji art is Noto Color Emoji only.
+- Keep SPDX headers. New art and audio are CC BY 4.0 with an attribution file beside the asset. Examples: `projects/Rediviva/packages/ui/onion-launcher/sources/themes/default/CC-BY-4.0.txt`, `LICENSE-SYSTEM-ART.txt`, `LICENSE-BGM.txt`, and `LICENSE-EMOJI.txt` in that directory, plus `projects/Rediviva/packages/ui/onion-launcher/sources/branding/PROVENANCE.txt`. Emoji art is Noto Color Emoji only.
 - No usernames, personal emails, physical addresses, or computer names in commits, PRs, or code. Repo-relative paths only. The owner's name and GitHub noreply address are fine.
 - PR text separates verified (what you ran), not run (full `make docker-H700`, hardware), and assumed.
 - Read the paths in this file first. Do not crawl the whole tree or download upstream repos unless the task needs it.
-- Root `.merge-head` is a tracked leftover (one commit SHA). Do not delete it.

@@ -62,6 +62,7 @@ def find_tarball():
 def render_splash(work):
     src = work / f"rocknix-splash-{VERSION}"
     run(["tar", "-xzf", str(find_tarball()), "-C", str(work)])
+    check_upstream_makefile(src)
     patch = ROOT / "patches" / "0001-rediviva-wordmark.patch"
     run(["patch", "-d", str(src), "-p1", "-i", str(patch)])
     (src / "wordmark.inc").write_bytes((ROOT / "wordmark.inc").read_bytes())
@@ -251,8 +252,54 @@ def check_font(preview_dir, splash):
     print(f"psf {width}x{height} glyphs={length} ofl={len(ofl)} bytes")
 
 
+def check_wordmark_packaging():
+    """The wordmark binary is an initramfs file, not a system-image file.
+
+    The upstream Makefile installs rocknix-splash under $(DESTDIR)/usr/bin.
+    package.mk renames that path during the init install. The system image
+    package does not build this package.
+    """
+    package = (ROOT / "package.mk").read_text()
+    rename = (
+        'mv "${INSTALL}/usr/bin/rocknix-splash" '
+        '"${INSTALL}/usr/bin/rediviva-wordmark-splash"'
+    )
+    if rename not in package:
+        fail("package.mk does not rename the wordmark into the initramfs path")
+    init_hook = package.split("post_makeinstall_init()", 1)
+    if len(init_hook) != 2:
+        fail("package.mk has no init install hook")
+    init_body = init_hook[1].split("post_makeinstall_target()", 1)[0]
+    if "rename_wordmark_splash" not in init_body:
+        fail("init install does not rename the wordmark binary")
+    packages = ROOT.parents[1]
+    initramfs = (packages / "virtual" / "initramfs" / "package.mk").read_text()
+    if "rocknix-splash:init" not in initramfs:
+        fail("initramfs does not depend on rocknix-splash:init")
+    image = (packages / "virtual" / "image" / "package.mk").read_text()
+    if "rocknix-splash" in image:
+        fail("system image package depends on the wordmark splash")
+    init = (packages / "sysutils" / "busybox" / "scripts" / "init").read_text()
+    if "/usr/bin/rediviva-wordmark-splash" not in init:
+        fail("init does not call the initramfs wordmark binary")
+
+
+def check_upstream_makefile(src):
+    text = (src / "Makefile").read_text()
+    required = (
+        "TARGET=rocknix-splash",
+        "PREFIX=/usr",
+        "BINDIR=$(PREFIX)/bin",
+        "install -m 755 $(TARGET) $(DESTDIR)$(BINDIR)",
+    )
+    for line in required:
+        if line not in text:
+            fail(f"upstream Makefile no longer installs /usr/bin/rocknix-splash ({line})")
+
+
 def check_scope():
     packages = ROOT.parents[1]
+    check_wordmark_packaging()
     init = (packages / "sysutils" / "busybox" / "scripts" / "init").read_text()
     if "setfont -C /dev/console rediviva-roboto.psfu" not in init:
         fail("640-wide console does not select the Roboto font")
