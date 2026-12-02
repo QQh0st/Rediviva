@@ -7,10 +7,12 @@
 
 tocon "Setting root password..."
 
+# The directory has to exist before smbpasswd can create the file.
+# Do not touch an empty smbpasswd here. A zero-byte file has no root
+# account, and samba-root-sync removes one if the write fails.
 if [ ! -d "/storage/.cache/samba" ]
 then
   mkdir -p /storage/.cache/samba
-  touch /storage/.cache/samba/smbpasswd
 fi
 
 ROOTPASS=$(get_setting root.password)

@@ -21,8 +21,9 @@ NEW=$(cryptpw -m sha512 "${ROOTPASS}" 2>/dev/null)
 # Set the root password.
 sed -i "s#root:${CURRENT}:${LPC}::::::#root:${NEW}:${LPC}::::::#g" /storage/.cache/shadow 2>/dev/null
 
-# Create a root user and set the password.
-echo -ne "${ROOTPASS}\n${ROOTPASS}\n" | smbpasswd -sa root 2>/dev/null
+# Samba account. The helper logs a failure and deletes a zero-byte
+# smbpasswd file. Keep going so the SSH password is still saved.
+samba-root-sync "${ROOTPASS}" || echo "setrootpass: Samba root password was not saved" >&2
 
 # Set the root user and password for SyncThing
 syncthing generate --gui-user "root" --gui-password "${ROOTPASS}" >/dev/null 2>&1

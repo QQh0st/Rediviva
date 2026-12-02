@@ -3,5 +3,6 @@ SVC="samba"
 CONF="smb.conf"
 DAEMONS=("nmbd" "smbd")
 
+# -f replaces the link samba-root-sync creates earlier in the boot.
 mkdir -p /run/${SVC}
-ln -s /etc/${SVC}/${CONF} /run/${SVC}/${CONF}
+ln -sfn /etc/${SVC}/${CONF} /run/${SVC}/${CONF}
