@@ -183,7 +183,7 @@ fi
 # One step and one popup. Hold repeat uses start_osd_repeat instead.
 run_brightness() {
     osd_adjust_brightness "$1"
-    osd_notify_detached brightness -no-es
+    osd_notify_detached brightness
 }
 
 # FN-A plus Volume is brightness when that is still the binding.
@@ -480,14 +480,14 @@ set +e
         if [ "${FN_A_PRESSED}" = true ] && [ "${DPAD_EVENTS}" = true ]; then
           ${DEBUG} && log $0 "${FUNCTION_HOTKEY_DPAD_UP_EVENT}${FUNCTION_HOTKEY_HAT_UP_EVENT}: Volume Up"
           volume up
-          osd_notify_detached volume -no-es
+          osd_notify_detached volume
         fi
       ;;
       (${FUNCTION_HOTKEY_DPAD_DOWN_EVENT}|${FUNCTION_HOTKEY_HAT_DOWN_EVENT})
         if [ "${FN_A_PRESSED}" = true ] && [ "${DPAD_EVENTS}" = true ]; then
           ${DEBUG} && log $0 "${FUNCTION_HOTKEY_DPAD_DOWN_EVENT}${FUNCTION_HOTKEY_HAT_DOWN_EVENT}: Volume Down"
           volume down
-          osd_notify_detached volume -no-es
+          osd_notify_detached volume
         fi
       ;;
       (${FUNCTION_HOTKEY_DPAD_RIGHT_EVENT}|${FUNCTION_HOTKEY_HAT_RIGHT_EVENT})

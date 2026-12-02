@@ -36,6 +36,11 @@ pre_configure_target() {
 }
 
 post_makeinstall_target() {
-  mkdir -p ${INSTALL}/usr/lib/gdk-pixbuf-2.0/2.10.0/
-    cp ${PKG_DIR}/config/* ${INSTALL}/usr/lib/gdk-pixbuf-2.0/2.10.0/
+  # The catalog lists loader .so files. Wayland builds do not install those
+  # files, so the catalog is rewritten to the modules that were installed.
+  # The script fails if the written cache still names a missing file.
+  bash "${PKG_DIR}/config/install-loaders-cache.sh" \
+    --install "${INSTALL}" \
+    --libdir /usr/lib \
+    --static "${PKG_DIR}/config/loaders.cache"
 }

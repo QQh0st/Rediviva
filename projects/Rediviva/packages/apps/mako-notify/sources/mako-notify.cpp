@@ -36,6 +36,11 @@ static bool path_ok(const char *path)
 
 static void apply_style(void)
 {
+    // osd-notify already wrote the config. Parsing the theme again, and
+    // reloading mako, is slower than the hold interval.
+    const char *applied = std::getenv("OSD_STYLE_APPLIED");
+    if (applied && applied[0] == '1' && applied[1] == '\0')
+        return;
     const char *style = std::getenv("OSD_STYLE");
     if (!path_ok(style))
         style = "/usr/bin/osd-style";
@@ -234,17 +239,15 @@ int main(int argc, char *argv[])
 
     dbus_message_iter_append_basic(&args, DBUS_TYPE_INT32, &timeout);
 
-    DBusPendingCall *pending = nullptr;
-    if (!dbus_connection_send_with_reply(conn, msg, &pending, 400)) {
+    // Flush the message and return. Waiting on the reply held each step
+    // for up to 400 ms, which is longer than the hold interval.
+    dbus_uint32_t serial = 0;
+    if (!dbus_connection_send(conn, msg, &serial)) {
         std::cerr << "Failed to send message" << std::endl;
         dbus_message_unref(msg);
         return 1;
     }
     dbus_connection_flush(conn);
     dbus_message_unref(msg);
-    if (pending)
-        dbus_pending_call_block(pending);
-    if (pending)
-        dbus_pending_call_unref(pending);
     return 0;
 }

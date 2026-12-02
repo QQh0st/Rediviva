@@ -312,6 +312,56 @@ printf '%s\n' "${shot_out}" | grep -q '^value=' && fail "screenshot sent a value
 need "$(config_value "${OSD_MAKO_CONFIG}" "app-name=osd-volume" anchor)" "top-right" "written volume anchor"
 need "$(config_value "${OSD_MAKO_CONFIG}" "app-name=osd-brightness" anchor)" "top-left" "written brightness anchor"
 
+echo "style skips a rewrite when the theme is unchanged"
+mkdir -p "${WORK}/bin" "${WORK}/fast-theme" "${WORK}/fast-cache"
+RELOAD_LOG="${WORK}/reload.log"
+: > "${RELOAD_LOG}"
+cat > "${WORK}/bin/makoctl" << EOF
+#!/bin/bash
+printf 'reload\n' >> "${RELOAD_LOG}"
+EOF
+chmod +x "${WORK}/bin/makoctl"
+cp "${WORK}/custom/theme.json" "${WORK}/fast-theme/theme.json"
+fast_apply() {
+    PATH="${WORK}/bin:${PATH}" \
+        OSD_THEME_DIR="${WORK}/fast-theme" \
+        OSD_CACHE_DIR="${WORK}/fast-cache" \
+        OSD_MAKO_CONFIG="${WORK}/fast.cfg" \
+        OSD_GLYPH_DIR="${WORK}/glyphs" \
+        OSD_RECOLOR="$1" \
+        OSD_SHARE_DIR="${WORK}/empty-share" \
+        OSD_SKIP_RELOAD= \
+        "${STYLE}" apply
+}
+fast_apply "${WORK}/osd-recolor"
+need "$(grep -c '^reload$' "${RELOAD_LOG}")" "1" "first apply reloads mako"
+cp "${WORK}/fast.cfg" "${WORK}/fast.before"
+cat > "${WORK}/bin/osd-recolor" << 'EOF'
+#!/bin/bash
+echo "recolor ran" >&2
+exit 1
+EOF
+chmod +x "${WORK}/bin/osd-recolor"
+fast_apply "${WORK}/bin/osd-recolor"
+cmp -s "${WORK}/fast.cfg" "${WORK}/fast.before" || fail "unchanged theme rewrote the mako config"
+need "$(grep -c '^reload$' "${RELOAD_LOG}")" "1" "unchanged theme reloaded mako"
+rm -f "${WORK}/fast.cfg"
+fast_apply "${WORK}/bin/osd-recolor"
+[ -f "${WORK}/fast.cfg" ] || fail "missing config was not written"
+need "$(grep -c '^reload$' "${RELOAD_LOG}")" "2" "missing config did not reload mako"
+# mtime is whole seconds. Wait so the edit cannot share the stamp's second.
+/bin/sleep 1.1
+python3 - "${WORK}/fast-theme/theme.json" << 'PY'
+import pathlib, sys
+path = pathlib.Path(sys.argv[1])
+path.write_text(path.read_text().replace('"opacity": 50', '"opacity": 40'))
+PY
+fast_apply "${WORK}/osd-recolor"
+need "$(config_value "${WORK}/fast.cfg" GLOBAL text-color)" "#ABCDEF66" "theme change recolored text"
+need "$(grep -c '^reload$' "${RELOAD_LOG}")" "3" "theme change did not reload mako"
+fast_apply "${WORK}/bin/osd-recolor"
+need "$(grep -c '^reload$' "${RELOAD_LOG}")" "3" "second apply after a theme change reloaded mako"
+
 echo "hold repeat"
 LOG="${WORK}/repeat.log"
 : > "${LOG}"
@@ -355,7 +405,7 @@ adjusts="$(grep -c '^adjust volume up ' "${LOG}" || true)"
 need "${adjusts}" "1" "first step is immediate and the loop has not stepped yet"
 notified=0
 for _ in 1 2 3 4 5 6 7 8 9 10; do
-    if grep -q '^notify volume -no-es$' "${LOG}"; then
+    if grep -q '^notify volume$' "${LOG}"; then
         notified=1
         break
     fi
@@ -382,6 +432,43 @@ gap2=$((stamps[2] - stamps[1]))
 # Nanoseconds. 0.05s is 50000000. Allow scheduler slack, and reject a shrinking gap.
 [ "${gap1}" -gt 20000000 ] || fail "first repeat gap too small (${gap1})"
 [ "${gap2}" -gt $((gap1 / 2)) ] || fail "repeat accelerated (${gap1} then ${gap2})"
+
+echo "hold drops a notify while the previous send is running"
+SLOW_LOG="${WORK}/slow.log"
+: > "${SLOW_LOG}"
+: > "${LOG}"
+cat > "${WORK}/bin/osd-notify" << EOF
+#!/bin/bash
+printf 'notify %s\n' "\$*" >> "${SLOW_LOG}"
+sleep 0.4
+EOF
+chmod +x "${WORK}/bin/osd-notify"
+export OSD_NOTIFY_BIN="${WORK}/bin/osd-notify"
+OSD_REPEAT_INTERVAL=0.05
+start_osd_repeat volume up
+/bin/sleep 0.2
+stop_osd_repeat
+OSD_REPEAT_INTERVAL=0.25
+if [ -n "${OSD_NOTIFY_PID}" ]; then
+    kill "${OSD_NOTIFY_PID}" 2>/dev/null || true
+    wait "${OSD_NOTIFY_PID}" 2>/dev/null || true
+    OSD_NOTIFY_PID=""
+fi
+slow_notifies="$(grep -c '^notify ' "${SLOW_LOG}" || true)"
+slow_adjusts="$(grep -c '^adjust volume up ' "${LOG}" || true)"
+need "${slow_notifies}" "1" "hold started a second notify while the first was running"
+[ "${slow_adjusts}" -ge 3 ] || fail "hold stopped adjusting while a notify was running (${slow_adjusts})"
+if grep -q -- '-no-es' "${ROOT}/osd-repeat.sh" \
+    "${REPO}/projects/Rediviva/packages/sysutils/system-utils/sources/scripts/input_sense"; then
+    fail "level notify still asks mako-notify to query sway"
+fi
+if grep -q 'dbus_pending_call_block' "${ROOT}/mako-notify.cpp"; then
+    fail "mako-notify still waits for the notification reply"
+fi
+grep -q 'OSD_STYLE_APPLIED' "${ROOT}/mako-notify.cpp" || fail "mako-notify does not skip a second style apply"
+if grep -q '001-functions' "${ROOT}/osd-notify"; then
+    fail "osd-notify still sources profile.d"
+fi
 
 if command -v pkg-config >/dev/null 2>&1 && pkg-config --exists dbus-1; then
     echo "mako-notify dry-run"
@@ -445,5 +532,46 @@ set -e
 grep -q '^osd-notify:' "${WORK}/cfgdir/missing.err" || fail "missing audio.volume was not logged"
 grep -q 'unbound variable' "${WORK}/cfgdir/missing.err" && fail "missing audio.volume still trips set -u" || true
 [ ! -s "${WORK}/cfgdir/missing.out" ] || fail "missing audio.volume still printed a popup"
+
+PREC="${WORK}/cfgdir/precedence.cfg"
+printf '%s\n' \
+    'system.audio.volume=7' \
+    'audio.volume=40' \
+    'global.display.brightness=12' \
+    > "${PREC}"
+prec_vol="$(J_CONF="${PREC}" "${NOTIFY}" --dry-run volume)"
+prec_bri="$(J_CONF="${PREC}" "${NOTIFY}" --dry-run brightness)"
+need "$(printf '%s\n' "${prec_vol}" | sed -n 's/^value=//p')" "7" "system.audio.volume wins"
+need "$(printf '%s\n' "${prec_bri}" | sed -n 's/^value=//p')" "12" "global.display.brightness is used"
+
+echo "a second osd-notify does not wait on the lock"
+LOCK="${WORK}/held.lock"
+flock "${LOCK}" -c "sleep 3" &
+holder=$!
+held=0
+for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20; do
+    if ! flock -n "${LOCK}" -c "true"; then
+        held=1
+        break
+    fi
+    /bin/sleep 0.02
+done
+[ "${held}" -eq 1 ] || fail "could not hold the notify lock"
+drop_start="$(date +%s%N)"
+set +e
+drop_rc=0
+OSD_NOTIFY_LOCK="${LOCK}" J_CONF="${CFG}" "${NOTIFY}" volume \
+    >"${WORK}/cfgdir/drop.out" 2>"${WORK}/cfgdir/drop.err" || drop_rc=$?
+set -e
+drop_end="$(date +%s%N)"
+kill "${holder}" 2>/dev/null || true
+wait "${holder}" 2>/dev/null || true
+[ "${drop_rc}" -eq 0 ] || fail "busy osd-notify exited ${drop_rc}"
+[ ! -s "${WORK}/cfgdir/drop.out" ] || fail "busy osd-notify printed a popup"
+drop_ms=$(( (drop_end - drop_start) / 1000000 ))
+[ "${drop_ms}" -lt 500 ] || fail "busy osd-notify waited ${drop_ms} ms"
+
+echo "gdk-pixbuf loaders.cache"
+bash "${REPO}/projects/Rediviva/packages/graphics/gdk-pixbuf/config/test-loaders-cache.sh"
 
 echo "osd checks ok"

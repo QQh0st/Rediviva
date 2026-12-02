@@ -5,6 +5,7 @@
 
 OSD_REPEAT_INTERVAL=0.25
 OSD_REPEAT_PID="${OSD_REPEAT_PID:-}"
+OSD_NOTIFY_PID="${OSD_NOTIFY_PID:-}"
 OSD_NOTIFY_BIN="${OSD_NOTIFY_BIN:-/usr/bin/osd-notify}"
 
 osd_adjust() {
@@ -21,18 +22,35 @@ osd_adjust() {
     brightness "${direction}"
 }
 
+# Reap a finished send so the next step can start one. A live send is
+# left alone: the level was already stored, and stacking another notify
+# behind it is what made a hold lag.
+osd_notify_reap() {
+    if [ -z "${OSD_NOTIFY_PID}" ]; then
+        return 0
+    fi
+    if kill -0 "${OSD_NOTIFY_PID}" 2>/dev/null; then
+        return 0
+    fi
+    wait "${OSD_NOTIFY_PID}" 2>/dev/null || true
+    OSD_NOTIFY_PID=""
+}
+
 # Detach so releasing the key does not cancel the popup send.
-# The extra shell exits as soon as the notify process is running, and
-# that process is reparented. The input loop does not keep a zombie
-# for every step, and stop_osd_repeat does not signal the popup.
+# setsid is a direct child, so its pid can be tested. stop_osd_repeat
+# does not signal it. A step whose previous send is still running is
+# dropped instead of queued.
 osd_notify_detached() {
-    (
-        if command -v setsid >/dev/null 2>&1; then
-            setsid "${OSD_NOTIFY_BIN}" "$@" >/dev/null 2>&1 &
-        else
-            "${OSD_NOTIFY_BIN}" "$@" >/dev/null 2>&1 &
-        fi
-    )
+    osd_notify_reap
+    if [ -n "${OSD_NOTIFY_PID}" ]; then
+        return 0
+    fi
+    if command -v setsid >/dev/null 2>&1; then
+        setsid "${OSD_NOTIFY_BIN}" "$@" >/dev/null 2>&1 &
+    else
+        "${OSD_NOTIFY_BIN}" "$@" >/dev/null 2>&1 &
+    fi
+    OSD_NOTIFY_PID=$!
 }
 
 stop_osd_repeat() {
@@ -48,12 +66,15 @@ start_osd_repeat() {
     local direction="$2"
     stop_osd_repeat
     osd_adjust "${kind}" "${direction}"
-    osd_notify_detached "${kind}" -no-es
+    osd_notify_detached "${kind}"
     (
+        # input_sense and the host test may have an EXIT trap. This loop
+        # must not run it when the key is released.
+        trap - EXIT
         while true; do
             sleep "${OSD_REPEAT_INTERVAL}"
             osd_adjust "${kind}" "${direction}"
-            osd_notify_detached "${kind}" -no-es
+            osd_notify_detached "${kind}"
         done
     ) &
     OSD_REPEAT_PID=$!

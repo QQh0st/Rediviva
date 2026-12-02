@@ -279,7 +279,7 @@ render_config() {
     border="$(with_alpha "${BORDER}" "${OPACITY}")"
     text="$(with_alpha "${TEXT}" "${OPACITY}")"
     cat <<EOF
-# Generated from the active theme. Rewritten when a notification is shown.
+# Generated from the active theme. Rewritten when the theme changes.
 # Glyph tint is not a mako color. Mako draws icon files as stored pixels.
 # osd-icon=${OSD_ICON}
 # osd-opacity=${OPACITY}
@@ -373,6 +373,42 @@ recolor_glyphs() {
     printf '%s\n' "${want}" > "${stamp}"
 }
 
+# Bump when the generated config changes, so an old stamp cannot skip a rewrite.
+STYLE_GEN=3
+
+theme_stamp_text() {
+    local file="$1"
+    local size mtime
+    if [ -z "${file}" ] || [ ! -f "${file}" ]; then
+        printf '%s\t-\t0\t0\n' "${STYLE_GEN}"
+        return 0
+    fi
+    size="$(wc -c < "${file}" | tr -d '[:space:]')"
+    mtime="$(stat -c %Y "${file}")"
+    printf '%s\t%s\t%s\t%s\n' "${STYLE_GEN}" "${file}" "${mtime}" "${size}"
+}
+
+# Skip the theme parse, the config rewrite, and makoctl when the theme file
+# and the generated files are unchanged. A missing config always rebuilds.
+apply_is_current() {
+    local stamp="${OSD_CACHE_DIR}/style.stamp"
+    local theme name
+    [ -f "${OSD_MAKO_CONFIG}" ] || return 1
+    [ -f "${stamp}" ] || return 1
+    theme="$(resolve_theme_file || true)"
+    [ "$(cat "${stamp}")" = "$(theme_stamp_text "${theme}")" ] || return 1
+    for name in volume.png volume-muted.png brightness.png; do
+        [ -f "${OSD_CACHE_DIR}/${name}" ] || return 1
+    done
+    return 0
+}
+
+write_style_stamp() {
+    local theme="$1"
+    mkdir -p "${OSD_CACHE_DIR}"
+    theme_stamp_text "${theme}" > "${OSD_CACHE_DIR}/style.stamp"
+}
+
 reload_mako() {
     if [ "${OSD_SKIP_RELOAD:-0}" = "1" ]; then
         return 0
@@ -400,17 +436,22 @@ apply_config() {
     fi
 }
 
-theme_file="$(resolve_theme_file || true)"
-load_palette "${theme_file}"
-
 cmd="${1:-apply}"
 case "${cmd}" in
     print)
+        theme_file="$(resolve_theme_file || true)"
+        load_palette "${theme_file}"
         render_config
         ;;
     apply)
+        if apply_is_current; then
+            exit 0
+        fi
+        theme_file="$(resolve_theme_file || true)"
+        load_palette "${theme_file}"
         recolor_glyphs
         apply_config
+        write_style_stamp "${theme_file}"
         ;;
     *)
         echo "Usage: osd-style {print|apply}" >&2

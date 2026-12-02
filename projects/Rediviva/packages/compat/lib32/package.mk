@@ -41,4 +41,9 @@ makeinstall_target() {
 
   mkdir -p ${INSTALL}/usr/bin
   cp ${LIBROOT}/usr/bin/ldd ${INSTALL}/usr/bin/ldd32
+
+  # The copied gdk-pixbuf cache still names /usr/lib. A 32-bit process that
+  # opens those paths would miss the files that rsync placed in /usr/lib32.
+  bash "$(get_pkg_directory gdk-pixbuf)/config/install-loaders-cache.sh" \
+    --rewrite-lib32 "${INSTALL}"
 }

@@ -9,7 +9,7 @@ HERE="$(cd "$(dirname "$0")" && pwd)"
 OSD_STYLE="${OSD_STYLE:-${HERE}/osd-style}"
 MAKO_NOTIFY="${MAKO_NOTIFY:-/usr/bin/mako-notify}"
 OSD_CACHE_DIR="${OSD_CACHE_DIR:-/storage/.config/mako/icons}"
-OSD_FUNCTIONS="${OSD_FUNCTIONS:-/etc/profile.d/001-functions}"
+OSD_NOTIFY_LOCK="${OSD_NOTIFY_LOCK:-/tmp/osd-notify.lock}"
 
 # stderr for a direct call, and the system log when input_sense has
 # discarded stderr. A missing level used to exit 0, so the popup vanished
@@ -54,31 +54,44 @@ if [ -z "${kind}" ]; then
     exit 1
 fi
 
-load_settings() {
-    if [ -n "${OSD_SETTINGS_LOADED:-}" ]; then
-        return 0
-    fi
-    if [ ! -f "${OSD_FUNCTIONS}" ]; then
-        return 0
-    fi
-    # shellcheck disable=SC1090
-    . "${OSD_FUNCTIONS}"
-    OSD_SETTINGS_LOADED=1
-}
-
+# One lookup, in the same order as a one-argument get_setting:
+# system.KEY, then KEY, then global.KEY. Sourcing profile.d on every
+# step is most of the time a hold spends before it reaches mako.
 read_level() {
     local key="$1"
     local override="$2"
     local value=""
+    local file="${J_CONF:-/storage/.config/system/configs/system.cfg}"
     if [ -n "${override}" ]; then
         value="${override}"
-    else
-        load_settings
-        if ! declare -F get_setting >/dev/null 2>&1; then
-            echo "osd-notify: ${OSD_FUNCTIONS} has no get_setting" >&2
-            return 1
-        fi
-        value="$(get_setting "${key}")"
+    elif [ -f "${file}" ]; then
+        value="$(awk -v key="${key}" '
+            {
+                line = $0
+                sub(/\r$/, "", line)
+                eq = index(line, "=")
+                if (eq < 2)
+                    next
+                k = substr(line, 1, eq - 1)
+                v = substr(line, eq + 1)
+                gsub(/^[ \t]+|[ \t]+$/, "", k)
+                gsub(/^[ \t]+|[ \t]+$/, "", v)
+                if (k == "system." key && sys == "")
+                    sys = v
+                else if (k == key && bare == "")
+                    bare = v
+                else if (k == "global." key && glob == "")
+                    glob = v
+            }
+            END {
+                if (sys != "")
+                    print sys
+                else if (bare != "")
+                    print bare
+                else if (glob != "")
+                    print glob
+            }
+        ' "${file}")"
     fi
     case "${value}" in
         ""|*[!0-9]*)
@@ -98,8 +111,6 @@ summary=""
 tag=""
 value=""
 send_value=0
-
-load_settings || osd_fail "could not read ${OSD_FUNCTIONS}"
 
 case "${kind}" in
     volume)
@@ -132,9 +143,13 @@ case "${kind}" in
 esac
 
 if [ "${dry}" -eq 0 ]; then
-    exec 9>/tmp/osd-notify.lock
+    # A step that arrives while the previous send still holds the lock
+    # leaves. Waiting here is what stacked popups behind a 0.25s repeat.
+    exec 9>"${OSD_NOTIFY_LOCK}"
     if command -v flock >/dev/null 2>&1; then
-        flock 9
+        if ! flock -n 9; then
+            exit 0
+        fi
     fi
 else
     export OSD_SKIP_RELOAD=1
@@ -142,6 +157,8 @@ fi
 if ! "${OSD_STYLE}" apply; then
     osd_fail "could not apply the theme"
 fi
+# mako-notify would parse the theme again. The file just written is current.
+export OSD_STYLE_APPLIED=1
 
 if [ "${dry}" -eq 1 ]; then
     printf 'app-name=%s\n' "${app}"
