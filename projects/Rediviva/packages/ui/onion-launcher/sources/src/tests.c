@@ -1,3 +1,4 @@
+#include "bgm.h"
 #include "catalog.h"
 #include "clock.h"
 #include "json.h"
@@ -9,6 +10,7 @@
 
 #include <fcntl.h>
 #include <math.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -22,6 +24,14 @@ static void expect(int cond, const char *message)
 {
     if (!cond) {
         fprintf(stderr, "FAIL %s\n", message);
+        failures++;
+    }
+}
+
+static void expect_max(int value, int max, const char *message)
+{
+    if (value > max) {
+        fprintf(stderr, "FAIL %s (%d > %d)\n", message, value, max);
         failures++;
     }
 }
@@ -1494,6 +1504,244 @@ static void test_osd_theme(const char *root)
     expect(plain.icon.set == 0, "default icon color stays unset");
 }
 
+static void write_u16(FILE *file, unsigned value)
+{
+    unsigned char bytes[2];
+    bytes[0] = (unsigned char)value;
+    bytes[1] = (unsigned char)(value >> 8);
+    fwrite(bytes, 1, 2, file);
+}
+
+static void write_u32(FILE *file, unsigned value)
+{
+    unsigned char bytes[4];
+    bytes[0] = (unsigned char)value;
+    bytes[1] = (unsigned char)(value >> 8);
+    bytes[2] = (unsigned char)(value >> 16);
+    bytes[3] = (unsigned char)(value >> 24);
+    fwrite(bytes, 1, 4, file);
+}
+
+/* 16-bit mono PCM. The sample values are the readable source for the MP3. */
+static int write_wav_mono(const char *path, int rate, const int16_t *pcm, int frames)
+{
+    FILE *file;
+    unsigned data_bytes = (unsigned)frames * 2u;
+    file = fopen(path, "wb");
+    if (!file)
+        return -1;
+    fwrite("RIFF", 1, 4, file);
+    write_u32(file, 36u + data_bytes);
+    fwrite("WAVE", 1, 4, file);
+    fwrite("fmt ", 1, 4, file);
+    write_u32(file, 16);
+    write_u16(file, 1);
+    write_u16(file, 1);
+    write_u32(file, (unsigned)rate);
+    write_u32(file, (unsigned)rate * 2u);
+    write_u16(file, 2);
+    write_u16(file, 16);
+    fwrite("data", 1, 4, file);
+    write_u32(file, data_bytes);
+    if (fwrite(pcm, sizeof(int16_t), (size_t)frames, file) != (size_t)frames) {
+        fclose(file);
+        return -1;
+    }
+    if (fclose(file) != 0)
+        return -1;
+    return 0;
+}
+
+/* How many near-zero samples in a row the loop join contains.
+   The window is the end of the buffer followed by the start, which is
+   what playback hears when it wraps. */
+static int seam_silence(const int16_t *pcm, int frames, int channels, int window, int thresh)
+{
+    int run = 0;
+    int longest = 0;
+    int i;
+    if (!pcm || frames < window * 2 || channels <= 0 || window <= 0)
+        return window * 2;
+    for (i = 0; i < window * 2; i++) {
+        int idx = (frames - window + i) % frames;
+        int sample = pcm[idx * channels];
+        if (sample > -thresh && sample < thresh) {
+            run++;
+            if (run > longest)
+                longest = run;
+        } else {
+            run = 0;
+        }
+    }
+    return longest;
+}
+
+static int seam_step(const int16_t *pcm, int frames, int channels)
+{
+    int delta;
+    if (!pcm || frames < 2 || channels <= 0)
+        return 0;
+    delta = (int)pcm[0] - (int)pcm[(frames - 1) * channels];
+    if (delta < 0)
+        delta = -delta;
+    return delta;
+}
+
+static void test_resample_wrap(void)
+{
+    int16_t ramp[4] = { 0, 1000, 2000, 3000 };
+    int16_t held[160];
+    int16_t *out;
+    int frames = 0;
+    int i;
+    int bad;
+    /* 22050 Hz doubles to 44100. The last output sample sits halfway
+       between the last source sample and the first. Clamping it to the
+       last source sample would leave a step at the wrap. */
+    out = bgm_resample_loop(ramp, 4, 1, 22050, &frames);
+    expect(out && frames == 8, "22050 Hz loop doubles to eight frames");
+    if (out && frames == 8) {
+        expect(out[0] == 0 && out[1] == 0, "resample starts on the first sample");
+        expect(out[14] == 1500 && out[15] == 1500, "last frame blends into the first");
+    }
+    free(out);
+    for (i = 0; i < 160; i++)
+        held[i] = 8000;
+    out = bgm_resample_loop(held, 160, 1, 48000, &frames);
+    /* 160 * 44100 / 48000 = 147, so the rate stays exact and the loop closes. */
+    expect(out && frames == 147, "160 frames at 48 kHz become 147 at 44100 Hz");
+    bad = 0;
+    if (out) {
+        for (i = 0; i < frames * BGM_CH; i++) {
+            if (out[i] != 8000)
+                bad++;
+        }
+    }
+    expect(bad == 0, "resampling a constant loop does not insert silence or a click");
+    free(out);
+}
+
+static void test_bgm_gapless(const char *root)
+{
+    const int rate = 48000;
+    const int cycles = 48;
+    const int tone_frames = 23040; /* divisible by 1152 and by 160 */
+    int16_t *tone;
+    char wav[512];
+    char mp3[512];
+    char plain[512];
+    char cmd[1200];
+    BgmPcm decoded;
+    BgmPcm untagged;
+    int16_t *play = NULL;
+    int play_frames = 0;
+    int i;
+    int edge;
+    memset(&decoded, 0, sizeof(decoded));
+    memset(&untagged, 0, sizeof(untagged));
+    test_resample_wrap();
+    if (system("command -v ffmpeg >/dev/null 2>&1") != 0) {
+        fprintf(stderr, "FAIL ffmpeg is required to build the gapless test MP3\n");
+        failures++;
+        return;
+    }
+    tone = malloc((size_t)tone_frames * sizeof(int16_t));
+    expect(tone != NULL, "tone buffer");
+    if (!tone)
+        return;
+    /* Integer number of cycles, so sample 0 and the last sample are both
+       the cosine peak. A leftover encoder delay is a run of zeros there. */
+    for (i = 0; i < tone_frames; i++) {
+        double x = cos(6.283185307179586 * (double)cycles * (double)i / (double)tone_frames) * 20000.0;
+        if (x >= 0.0)
+            tone[i] = (int16_t)(x + 0.5);
+        else
+            tone[i] = (int16_t)(x - 0.5);
+    }
+    snprintf(wav, sizeof(wav), "%s/gapless.wav", root);
+    snprintf(mp3, sizeof(mp3), "%s/gapless.mp3", root);
+    snprintf(plain, sizeof(plain), "%s/nogap.mp3", root);
+    expect(write_wav_mono(wav, rate, tone, tone_frames) == 0, "write the test tone");
+    snprintf(cmd, sizeof(cmd),
+             "ffmpeg -y -hide_banner -loglevel error -i '%s' -codec:a libmp3lame -b:a 160k -ar %d -ac 1 '%s'",
+             wav, rate, mp3);
+    expect(system(cmd) == 0, "ffmpeg writes an MP3 with a LAME/Xing header");
+    snprintf(cmd, sizeof(cmd),
+             "ffmpeg -y -hide_banner -loglevel error -i '%s' -codec:a libmp3lame -b:a 160k -write_xing 0 '%s'",
+             wav, plain);
+    expect(system(cmd) == 0, "ffmpeg writes an MP3 with no Xing header");
+    expect(bgm_decode_native(mp3, &decoded) == 0, "decode the tagged MP3");
+    if (decoded.samples) {
+        expect(decoded.gapless == 1, "decoder applied the LAME/Xing tag");
+        expect(decoded.delay > 0 && decoded.padding > 0, "tag carries encoder delay and padding");
+        expect(decoded.rate == rate && decoded.channels == 1, "tagged MP3 stays 48 kHz mono");
+        expect(decoded.frames == tone_frames, "trimmed sample count matches the original PCM length");
+        edge = 0;
+        if (decoded.frames == tone_frames) {
+            for (i = 0; i < 32; i++) {
+                if (decoded.samples[i] < 8000 || decoded.samples[decoded.frames - 1 - i] < 8000)
+                    edge++;
+            }
+        }
+        expect(edge == 0, "trimmed edges are the cosine peak, not silence");
+        expect_max(seam_silence(decoded.samples, decoded.frames, 1, 32, 64), 0,
+                   "native loop seam has no silence run");
+        play = bgm_resample_loop(decoded.samples, decoded.frames, decoded.channels, decoded.rate,
+                                 &play_frames);
+        expect(play != NULL, "resample the trimmed tone");
+        expect(play_frames == tone_frames * BGM_RATE / rate, "48 kHz loop lands on an exact 44100 Hz length");
+        expect((long long)play_frames * rate == (long long)decoded.frames * BGM_RATE,
+               "resampling does not drop or insert samples at the wrap");
+        if (play) {
+            expect(play[0] == play[1], "mono tone is copied to both channels");
+            expect_max(seam_silence(play, play_frames, BGM_CH, 32, 64), 0,
+                       "playback loop seam has no silence run");
+            expect_max(seam_step(play, play_frames, BGM_CH), 4000,
+                       "playback wrap is not a click");
+        }
+        free(play);
+        play = NULL;
+    }
+    expect(bgm_decode_native(plain, &untagged) == 0, "decode the untagged MP3");
+    if (untagged.samples) {
+        expect(untagged.gapless == 0, "no LAME/Xing header leaves the audio untouched");
+        expect(untagged.frames > tone_frames, "untagged audio keeps the encoder delay and padding");
+    }
+    free(decoded.samples);
+    free(untagged.samples);
+    free(tone);
+
+    /* The shipped menu track. 48 kHz mono, LAME delay 576, padding 1344.
+       Gapless length is the 80.000 s master: 3,840,000 samples. */
+    {
+        BgmPcm ship;
+        const char *shipped = "themes/default/sound/bgm.mp3";
+        memset(&ship, 0, sizeof(ship));
+        expect(bgm_decode_native(shipped, &ship) == 0, "decode the shipped menu track");
+        if (ship.samples) {
+            expect(ship.rate == 48000 && ship.channels == 1, "shipped track is 48 kHz mono");
+            expect(ship.gapless == 1, "shipped track has a LAME/Xing header");
+            expect(ship.delay == 576 && ship.padding == 1344, "shipped encoder delay and padding");
+            expect(ship.frames == 3840000, "shipped track trims to the master length");
+            expect_max(seam_silence(ship.samples, ship.frames, 1, 2048, 8), 8,
+                       "shipped native seam has no silence run");
+            play = bgm_resample_loop(ship.samples, ship.frames, ship.channels, ship.rate, &play_frames);
+            expect(play && play_frames == 3528000, "shipped track resamples to 3,528,000 frames");
+            expect((long long)play_frames * 48000 == (long long)ship.frames * 44100,
+                   "shipped resample keeps the 48 kHz duration");
+            if (play) {
+                expect_max(seam_silence(play, play_frames, BGM_CH, 2048, 8), 8,
+                           "shipped playback seam has no silence run");
+                expect_max(seam_step(play, play_frames, BGM_CH),
+                           seam_step(ship.samples, ship.frames, 1) + 200,
+                           "resampling does not add a click at the wrap");
+            }
+            free(play);
+        }
+        free(ship.samples);
+    }
+}
+
 static void test_shared_chrome(void)
 {
     OnionRect games = onion_title_rect(90, 32, 460);
@@ -1532,6 +1780,7 @@ int main(void)
     test_clock_and_paging();
     test_rediviva_pack();
     test_shared_chrome();
+    test_bgm_gapless(root);
     if (failures) {
         fprintf(stderr, "%d failure(s)\n", failures);
         return 1;
