@@ -9,7 +9,8 @@ export PATH="/usr/bin:/usr/local/bin:/storage/bin:${PATH}"
 export SDL_GAMECONTROLLERCONFIG_FILE="/storage/.config/SDL-GameControllerDB/gamecontrollerdb.txt"
 
 J_DIR="/storage/.config/system"
-J_CONF="${J_DIR}/configs/system.cfg"
+# A caller can point J_CONF at another file. The device path is the default.
+J_CONF="${J_CONF:-${J_DIR}/configs/system.cfg}"
 J_CONF_LOCK="/tmp/.system.cfg.lock"
 
 function tocon() {
@@ -25,18 +26,24 @@ function log() {
 }
 
 function get_setting() {
-  if [ -n "${3}" ]
+  # $2 is an optional group and $3 is an optional game. ${3:-} is empty when
+  # the caller passes only the key, so this stays safe under `set -u`.
+  local key="${1:-}"
+  local group="${2:-}"
+  local game="${3:-}"
+
+  if [ -n "${game}" ]
   then
     ### Test to see if we have a game setting.
-    VAR="$2\[\"$(echo ${3} | sed -E "s~'~\\\x27~g"';s~[()&]~\\&~g')\"\]\.$1"
-    OUTPUT=$(awk 'BEGIN {FS="="} /^'"${VAR}"'/ {print $NF}' ${J_CONF})
+    VAR="${group}\[\"$(echo ${game} | sed -E "s~'~\\\x27~g"';s~[()&]~\\&~g')\"\]\.${key}"
+    OUTPUT=$(awk 'BEGIN {FS="="} /^'"${VAR}"'/ {print $NF}' "${J_CONF}" 2>/dev/null || true)
     if [ ! -z "${OUTPUT}" ]
     then
       echo ${OUTPUT}
       return
     else
       ### If not, check to see if we have a system setting.
-      LOCAL=$(awk -F: '/^'"${2}.${1}"'=/ { st = index($0,"=");print substr($0,st+1);exit}' ${J_CONF})
+      LOCAL=$(awk -F: '/^'"${group}.${key}"'=/ { st = index($0,"=");print substr($0,st+1);exit}' "${J_CONF}" 2>/dev/null || true)
       if [ ! -z "${LOCAL}" ]
       then
         echo ${LOCAL}
@@ -45,10 +52,10 @@ function get_setting() {
     fi
   fi
 
-  if [ -z "${3}" ] && [ -n "${2}" ]
+  if [ -z "${game}" ] && [ -n "${group}" ]
   then
     ### Check to see if we have a global setting.
-    LOCAL=$(awk -F: '/^'"${2}.${1}"'=/ {  st = index($0,"=");print substr($0,st+1);exit}' ${J_CONF})
+    LOCAL=$(awk -F: '/^'"${group}.${key}"'=/ {  st = index($0,"=");print substr($0,st+1);exit}' "${J_CONF}" 2>/dev/null || true)
     if [ ! -z "${LOCAL}" ]
     then
       echo ${LOCAL}
@@ -57,7 +64,7 @@ function get_setting() {
   fi
 
   ### Check to see if we have a "system." global setting.
-  SYSTEM=$(awk -F: '/^system.'"${1}"='/ { st = index($0,"=");print substr($0,st+1);exit}' ${J_CONF})
+  SYSTEM=$(awk -F: '/^system.'"${key}"'=/ { st = index($0,"=");print substr($0,st+1);exit}' "${J_CONF}" 2>/dev/null || true)
   if [ -n "${SYSTEM}" ]
   then
     echo ${SYSTEM}
@@ -65,10 +72,10 @@ function get_setting() {
   fi
 
   ### Check to see if we have a "global." global setting."
-  LOCAL=$(awk -F: '/^'"${1}"='/ { st = index($0,"=");print substr($0,st+1);exit}' ${J_CONF})
+  LOCAL=$(awk -F: '/^'"${key}"'=/ { st = index($0,"=");print substr($0,st+1);exit}' "${J_CONF}" 2>/dev/null || true)
   if [ -z "${LOCAL}" ]
   then
-    awk -F: '/^global.'"${1}"='/ { st = index($0,"=");print substr($0,st+1);exit}' ${J_CONF}
+    awk -F: '/^global.'"${key}"'=/ { st = index($0,"=");print substr($0,st+1);exit}' "${J_CONF}" 2>/dev/null || true
     return
   else
     echo ${LOCAL}

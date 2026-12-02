@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: GPL-2.0
 # Copyright (C) 2025-present ROCKNIX (https://github.com/ROCKNIX)
 
-. /etc/profile
+. "${REDIVIVA_PROFILE:-/etc/profile}"
 
 # Enable / Disable rediviva screenshot
 REDIVIVA_SCREENSHOT=$(get_setting "rediviva.screenshot.enabled")
@@ -20,7 +20,7 @@ if [ "${REDIVIVA_SCREENSHOT}" == "1" ]; then
   fi
 
   # Folder to save screenshots
-  SAVE_DIR="/storage/roms/screenshots"
+  SAVE_DIR="${REDIVIVA_SCREENSHOT_DIR:-/storage/roms/screenshots}"
 
   # Create the folder if it doesn't exist
   mkdir -p "$SAVE_DIR"
@@ -36,11 +36,14 @@ if [ "${REDIVIVA_SCREENSHOT}" == "1" ]; then
     | "\(.rect.x),\(.rect.y) \(.rect.width)x\(.rect.height)"'
   )
 
-  # Take screenshot of the focused window
-  grim -g "$GEOMETRY" "$FULL_PATH"
-
-  # 'success' (screenshot taken) exit code
-  exit 0
+  # Take screenshot of the focused window. A failed save must not
+  # show the popup. The hotkey path calls this script and does not
+  # notify on its own.
+  if grim -g "$GEOMETRY" "$FULL_PATH" && [ -s "${FULL_PATH}" ]; then
+    osd-notify screenshot || true
+    exit 0
+  fi
+  exit 1
 else
   echo "rediviva-screenshot is not enabled, skipping screenshot."
   # 'failure' (screenshot not taken) exit code

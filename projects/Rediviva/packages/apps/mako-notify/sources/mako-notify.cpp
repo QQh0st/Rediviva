@@ -2,182 +2,252 @@
 // Copyright (C) 2026-present ROCKNIX (https://github.com/ROCKNIX)
 
 #include <dbus/dbus.h>
+
 #include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include <iostream>
 #include <string>
-#include <fstream>
-#include <sys/stat.h>
-#include <sys/types.h>
 #include <unistd.h>
-#include <array>
-#include <memory>
 
-const std::string CONFIG_DIR = "/storage/.config/mako";
-const std::string CONFIG_FILE = CONFIG_DIR + "/config";
+// -1 asks mako to use default-timeout from the matching criteria.
+// A positive expire timeout would ignore the 2500 ms level timeout.
+static const int32_t kServerTimeout = -1;
 
-void ensure_mako_config() {
-    // Check if directory exists
-    struct stat st{};
-    if (stat(CONFIG_DIR.c_str(), &st) != 0) {
-        // Directory does not exist, create it
-        if (mkdir(CONFIG_DIR.c_str(), 0755) != 0) {
-            perror("Failed to create config directory");
-            return;
-        }
-    }
-
-    // Check if file exists
-    if (stat(CONFIG_FILE.c_str(), &st) != 0) {
-        // File does not exist, create it with default contents
-        std::ofstream ofs(CONFIG_FILE);
-        if (!ofs) {
-            std::cerr << "Failed to create config file at " << CONFIG_FILE << std::endl;
-            return;
-        }
-
-        ofs <<
-"max-visible=1\n"
-"layer=overlay\n"
-"font=monospace 30\n"
-"text-color=#ffffff\n"
-"text-alignment=center\n"
-"background-color=#000000\n"
-"border-size=0\n"
-"border-radius=10\n"
-"default-timeout=1500\n"
-"anchor=top-center\n"
-"width=500\n";
-
-        ofs.close();
-
-        // Config was just created, reload mako to pick it up.
-        // Bound it: this runs on the brightness hotkey path.
-        system("timeout 2 makoctl reload > /dev/null 2>&1");
-    }
+static void usage(const char *argv0)
+{
+    std::cerr << "Usage: " << argv0
+              << " [--app-name NAME] [--category NAME] [--icon PATH]"
+              << " [--value 0-100] [--tag TAG] [--timeout MS]"
+              << " [--dry-run] [-no-es] [-no-ra] [message]\n";
 }
 
-// Check focused app function
-std::string get_focused_app() {
-    std::string result;
-    std::array<char, 128> buffer;
-    // swaymsg has no deadline of its own. A compositor that never answers
-    // used to block this process, and input_sense waited on it, so M + Volume
-    // froze the hotkey thread. Fail open (empty app id shows the message).
-    std::unique_ptr<FILE, void(*)(FILE*)> pipe(
-        popen("timeout 0.4 swaymsg -t get_tree | jq -r '.. | select(.focused?) | .app_id'", "r"),
-        [](FILE* f){ if(f) pclose(f); }
-    );
-    if (!pipe) return "";
-    while (fgets(buffer.data(), buffer.size(), pipe.get()) != nullptr) {
-        result += buffer.data();
+static bool path_ok(const char *path)
+{
+    if (!path || !path[0])
+        return false;
+    for (const char *p = path; *p; ++p) {
+        if (*p == ' ' || *p == ';' || *p == '\n' || *p == '\'' || *p == '"' || *p == '\\')
+            return false;
     }
-    if (!result.empty() && result.back() == '\n') result.pop_back();
+    return true;
+}
+
+static void apply_style(void)
+{
+    // osd-notify already wrote the config. Parsing the theme again, and
+    // reloading mako, is slower than the hold interval.
+    const char *applied = std::getenv("OSD_STYLE_APPLIED");
+    if (applied && applied[0] == '1' && applied[1] == '\0')
+        return;
+    const char *style = std::getenv("OSD_STYLE");
+    if (!path_ok(style))
+        style = "/usr/bin/osd-style";
+    std::string cmd;
+    if (system("command -v timeout >/dev/null 2>&1") == 0)
+        cmd = std::string("timeout 8 ") + style + " apply >/dev/null 2>&1";
+    else
+        cmd = std::string(style) + " apply >/dev/null 2>&1";
+    // A failed refresh still sends. The previous config remains.
+    int rc = system(cmd.c_str());
+    (void)rc;
+}
+
+static std::string get_focused_app(void)
+{
+    std::string result;
+    char buffer[128];
+    // swaymsg has no deadline of its own. Fail open so an unanswered
+    // compositor still shows the popup.
+    FILE *pipe = popen("timeout 0.4 swaymsg -t get_tree | jq -r '.. | select(.focused?) | .app_id'", "r");
+    if (!pipe)
+        return "";
+    while (fgets(buffer, sizeof(buffer), pipe) != nullptr)
+        result += buffer;
+    pclose(pipe);
+    if (!result.empty() && result.back() == '\n')
+        result.pop_back();
     return result;
 }
 
-int main(int argc, char* argv[]) {
+static void append_hint_string(DBusMessageIter *dict, const char *key, const char *value)
+{
+    DBusMessageIter entry, variant;
+    dbus_message_iter_open_container(dict, DBUS_TYPE_DICT_ENTRY, nullptr, &entry);
+    dbus_message_iter_append_basic(&entry, DBUS_TYPE_STRING, &key);
+    dbus_message_iter_open_container(&entry, DBUS_TYPE_VARIANT, "s", &variant);
+    dbus_message_iter_append_basic(&variant, DBUS_TYPE_STRING, &value);
+    dbus_message_iter_close_container(&entry, &variant);
+    dbus_message_iter_close_container(dict, &entry);
+}
+
+static void append_hint_int32(DBusMessageIter *dict, const char *key, int32_t value)
+{
+    DBusMessageIter entry, variant;
+    dbus_message_iter_open_container(dict, DBUS_TYPE_DICT_ENTRY, nullptr, &entry);
+    dbus_message_iter_append_basic(&entry, DBUS_TYPE_STRING, &key);
+    dbus_message_iter_open_container(&entry, DBUS_TYPE_VARIANT, "i", &variant);
+    dbus_message_iter_append_basic(&variant, DBUS_TYPE_INT32, &value);
+    dbus_message_iter_close_container(&entry, &variant);
+    dbus_message_iter_close_container(dict, &entry);
+}
+
+int main(int argc, char *argv[])
+{
+    std::string app_name = "mako-notify";
+    std::string category;
+    std::string icon;
+    std::string tag;
+    std::string message;
+    bool have_message = false;
+    bool have_value = false;
+    bool dry_run = false;
+    bool no_es = false;
+    bool no_ra = false;
+    int32_t value = 0;
+    int32_t timeout = kServerTimeout;
+
     if (argc < 2) {
-        std::cerr << "Usage: " << argv[0] << " <message>" << std::endl;
-        std::cerr << "Example: " << argv[0] << " \"Hello World\"" << std::endl;
+        usage(argv[0]);
         return 1;
     }
 
-    // Ensure config exists and mako is reloaded before anything else
-    ensure_mako_config();
-
-    // check for -no-es / -no-ra option
-    bool no_es_flag = false;
-    bool no_ra_flag = false;
-    for (int i = 2; i < argc; ++i) {
-        if (std::string(argv[i]) == "-no-es") {
-            no_es_flag = true;
-        }
-        if (std::string(argv[i]) == "-no-ra") {
-            no_ra_flag = true;
+    for (int i = 1; i < argc; ++i) {
+        std::string arg = argv[i];
+        if (arg == "--app-name" && i + 1 < argc) {
+            app_name = argv[++i];
+        } else if (arg == "--category" && i + 1 < argc) {
+            category = argv[++i];
+        } else if (arg == "--icon" && i + 1 < argc) {
+            icon = argv[++i];
+        } else if (arg == "--tag" && i + 1 < argc) {
+            tag = argv[++i];
+        } else if (arg == "--value" && i + 1 < argc) {
+            value = static_cast<int32_t>(std::atoi(argv[++i]));
+            if (value < 0)
+                value = 0;
+            if (value > 100)
+                value = 100;
+            have_value = true;
+        } else if (arg == "--timeout" && i + 1 < argc) {
+            timeout = static_cast<int32_t>(std::atoi(argv[++i]));
+        } else if (arg == "--dry-run") {
+            dry_run = true;
+        } else if (arg == "-no-es") {
+            no_es = true;
+        } else if (arg == "-no-ra") {
+            no_ra = true;
+        } else if (arg == "--") {
+            if (i + 1 < argc) {
+                if (have_message) {
+                    usage(argv[0]);
+                    return 1;
+                }
+                message = argv[++i];
+                have_message = true;
+            }
+        } else if (!arg.empty() && arg[0] == '-') {
+            usage(argv[0]);
+            return 1;
+        } else {
+            if (have_message) {
+                usage(argv[0]);
+                return 1;
+            }
+            message = arg;
+            have_message = true;
         }
     }
 
-    if (no_es_flag || no_ra_flag) {
-        std::string focused_app = get_focused_app();
-        // skip notification if -no-es and EmulationStation focused
-        if (no_es_flag && focused_app == "emulationstation") {
-            return 0;
-        }
-        // skip notification if -no-ra and Retorarch focused
-        if (no_ra_flag && focused_app == "com.libretro.RetroArch") {
-            return 0;
-        }
+    if (dry_run) {
+        std::cout << "app-name=" << app_name << "\n";
+        if (!category.empty())
+            std::cout << "category=" << category << "\n";
+        std::cout << "icon=" << icon << "\n";
+        std::cout << "summary=" << message << "\n";
+        std::cout << "body=\n";
+        if (have_value)
+            std::cout << "value=" << value << "\n";
+        if (!tag.empty())
+            std::cout << "tag=" << tag << "\n";
+        std::cout << "timeout=" << timeout << "\n";
+        return 0;
     }
+
+    if (no_es || no_ra) {
+        std::string focused = get_focused_app();
+        if (no_es && focused == "emulationstation")
+            return 0;
+        if (no_ra && focused == "com.libretro.RetroArch")
+            return 0;
+    }
+
+    apply_style();
 
     DBusError err;
     dbus_error_init(&err);
-
-    // Connect to the session bus
-    DBusConnection* conn = dbus_bus_get(DBUS_BUS_SESSION, &err);
+    DBusConnection *conn = dbus_bus_get(DBUS_BUS_SESSION, &err);
     if (dbus_error_is_set(&err)) {
         std::cerr << "Connection Error: " << err.message << std::endl;
         dbus_error_free(&err);
         return 1;
     }
-    if (!conn) return 1;
+    if (!conn)
+        return 1;
 
-    // Create a method call
-    DBusMessage* msg = dbus_message_new_method_call(
-        "org.freedesktop.Notifications",  // destination
-        "/org/freedesktop/Notifications", // object path
-        "org.freedesktop.Notifications",  // interface
-        "Notify"                          // method
-    );
-
+    DBusMessage *msg = dbus_message_new_method_call(
+        "org.freedesktop.Notifications",
+        "/org/freedesktop/Notifications",
+        "org.freedesktop.Notifications",
+        "Notify");
     if (!msg) {
         std::cerr << "Message Null" << std::endl;
         return 1;
     }
 
-    // Build arguments
     DBusMessageIter args;
     dbus_message_iter_init_append(msg, &args);
 
-    const char* app_name = "mako-notify";
+    const char *app_c = app_name.c_str();
     uint32_t replaces_id = 0;
-    const char* icon = "";
-    const char* summary = argv[1];
-    const char* body = argv[1];
-    int32_t timeout = 2000;
+    const char *icon_c = icon.c_str();
+    const char *summary = message.c_str();
+    const char *body = "";
 
-    dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, &app_name);
+    dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, &app_c);
     dbus_message_iter_append_basic(&args, DBUS_TYPE_UINT32, &replaces_id);
-    dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, &icon);
+    dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, &icon_c);
     dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, &summary);
     dbus_message_iter_append_basic(&args, DBUS_TYPE_STRING, &body);
 
-    // empty array of actions
-    DBusMessageIter array_iter;
-    dbus_message_iter_open_container(&args, DBUS_TYPE_ARRAY, "s", &array_iter);
-    dbus_message_iter_close_container(&args, &array_iter);
+    DBusMessageIter actions;
+    dbus_message_iter_open_container(&args, DBUS_TYPE_ARRAY, "s", &actions);
+    dbus_message_iter_close_container(&args, &actions);
 
-    // empty dictionary for hints
-    DBusMessageIter dict_iter;
-    dbus_message_iter_open_container(&args, DBUS_TYPE_ARRAY, "{sv}", &dict_iter);
-    dbus_message_iter_close_container(&args, &dict_iter);
+    DBusMessageIter dict;
+    dbus_message_iter_open_container(&args, DBUS_TYPE_ARRAY, "{sv}", &dict);
+    if (!category.empty())
+        append_hint_string(&dict, "category", category.c_str());
+    if (have_value)
+        append_hint_int32(&dict, "value", value);
+    if (!tag.empty())
+        append_hint_string(&dict, "x-canonical-private-synchronous", tag.c_str());
+    if (!icon.empty())
+        append_hint_string(&dict, "image-path", icon.c_str());
+    dbus_message_iter_close_container(&args, &dict);
 
     dbus_message_iter_append_basic(&args, DBUS_TYPE_INT32, &timeout);
 
-    // Send message
-    DBusPendingCall* pending = nullptr;
-    // -1 waits for the session bus default (~25s). The hotkey thread cannot
-    // sit that long when mako or the bus is wedged.
-    if (!dbus_connection_send_with_reply(conn, msg, &pending, 400)) {
+    // Flush the message and return. Waiting on the reply held each step
+    // for up to 400 ms, which is longer than the hold interval.
+    dbus_uint32_t serial = 0;
+    if (!dbus_connection_send(conn, msg, &serial)) {
         std::cerr << "Failed to send message" << std::endl;
+        dbus_message_unref(msg);
         return 1;
     }
-
     dbus_connection_flush(conn);
     dbus_message_unref(msg);
-
-    // Wait for reply
-    if (pending) dbus_pending_call_block(pending);
-    if (pending) dbus_pending_call_unref(pending);
-
     return 0;
 }

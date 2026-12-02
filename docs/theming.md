@@ -97,7 +97,37 @@ Colors are `#RRGGBB` or `#RGB`. `#RGB` is expanded by repeating each digit (`#AB
 | `gridSelected` | Label drawn on a highlight fill. On the system grid the selected caption uses `highlight` instead, because charcoal on the charcoal page would disappear. | `#2B2A28` | `#2B2A28` |
 | `icon` | Tint of the small glyphs drawn in code when a picture is missing | `#D8BC7E` | unset. Glyphs then use lavender `#ECE8FF` when that color still clears the page. |
 
-A font role can also set `color`. That value is applied after this object, so it replaces the matching title, list, hint, or battery color. System captions keep `colors.grid`.
+A font role can also set `color`. That value is applied after this object, so it replaces the matching title, list, hint, or battery color. System captions keep `colors.grid`. The on-screen volume and brightness colors below are taken from this object before that font color is applied.
+
+### osd
+
+Volume, brightness, and the screenshot notice are mako popups on the Sway desktop. The launcher does not draw them. They use the active theme: the directory in `/storage/.config/onion-launcher/current-theme` (`$ONION_STATE_DIR/current-theme`), or `/usr/share/onion-launcher/themes/default` when that file is missing or the directory has no `theme.json`. A saved Builtin or Dusk path uses Default, the same way the launcher does.
+
+`osd` is optional. A missing or invalid key keeps the fallback in the table. Colors here are `#RRGGBB` or `#RGB`, the same as `colors`. Do not put an alpha byte in `theme.json`. The popup turns each color into `#RRGGBBAA`. The alpha byte is `round(opacity / 100 * 255)`, so 85 becomes 217, which is `D9`.
+
+| Key | What it colors | Fallback |
+| --- | --- | --- |
+| `fill` | The part of the volume or brightness bar that grows from the left | `colors.highlight` |
+| `track` | The rest of that bar | `colors.background` |
+| `border` | The popup border color. The stock layout draws no border (`border-size` 0), and the color is still stored. | `colors.hint` |
+| `text` | Screenshot text, and any other mako text | `colors.title` |
+| `icon` | The volume and brightness glyphs | `colors.icon` when that key is set, otherwise `colors.hint` |
+| `opacity` | Alpha for every color above, and for the glyph | `85`. A whole number below 0 becomes 0. A whole number above 100 becomes 100. A missing value, a fraction, or a non-number stays 85. |
+
+Default does not set `osd`, so it uses this table. With Default's `colors`, the fill is `#E8A0CC`, the track is `#2B2A28`, and the border, glyph, and the other gold roles are `#D8BC7E`. Text is `#F4EBDD`. At 85 percent that is fill `#E8A0CCD9`, track `#2B2A28D9`, gold `#D8BC7ED9`, and text `#F4EBDDD9`.
+
+The level popup is a horizontal bar and a glyph. It does not print a number. Brightness sits at the top left and volume at the top right. A level popup stays up for 2.5 seconds. The screenshot text stays at the top center for 1.5 seconds. Those times are not theme keys. A screenshot shown while a bar is still up can cover the inner end of that bar, because each anchor is its own surface and the screenshot stays centered either way. The glyph is a black-on-transparent picture recolored with `icon` (and the same opacity) when the popup is shown. The pictures are rendered at build time from Noto Emoji monochrome, not from Noto Color Emoji: speaker with three sound waves (U+1F50A), speaker with cancellation stroke (U+1F507) at volume 0, and black sun with rays (U+2600). The font file is not installed. The pin, the SHA-256, and the license check are in `projects/Rediviva/packages/apps/mako-notify/sources/glyphs/LICENSE-OSD.txt`.
+
+```json
+"osd": {
+  "fill": "#E8A0CC",
+  "track": "#2B2A28",
+  "border": "#D8BC7E",
+  "text": "#F4EBDD",
+  "icon": "#D8BC7E",
+  "opacity": 85
+}
+```
 
 ### fonts
 

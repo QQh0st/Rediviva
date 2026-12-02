@@ -28,14 +28,32 @@ pre_configure_target() {
                          -Dinstalled_tests=false \
                          -Dtests=false"
 
+  # Built-in loaders are not used through a loaders.cache path. none
+  # installs every enabled loader as libpixbufloader-*.so. The default
+  # leaves png and jpeg built in, so dropping =all would still omit
+  # libpixbufloader-png.so. x11 keeps the meson default.
   if [ "${DISPLAYSERVER}" != "x11" ]; then
-    PKG_MESON_OPTS_TARGET+=" -Dbuiltin_loaders=all"
+    PKG_MESON_OPTS_TARGET+=" -Dbuiltin_loaders=none"
   fi
 
   export TARGET_LDFLAGS="-L${SYSROOT_PREFIX}/usr/lib -lz"
 }
 
 post_makeinstall_target() {
-  mkdir -p ${INSTALL}/usr/lib/gdk-pixbuf-2.0/2.10.0/
-    cp ${PKG_DIR}/config/* ${INSTALL}/usr/lib/gdk-pixbuf-2.0/2.10.0/
+  # BUILD_OPTS_TARGET_LIBDIR is /usr/lib32 for the arm compat pass and
+  # /usr/lib for aarch64. Meson installs loader modules under that
+  # libdir. This pass writes its own cache from those files. The arm
+  # cache does not wait for the aarch64 pass.
+  if [ "${DISPLAYSERVER}" != "x11" ]; then
+    bash "${PKG_DIR}/config/write-loaders-cache.sh" \
+      --install "${INSTALL}" \
+      --libdir "${BUILD_OPTS_TARGET_LIBDIR}" \
+      --catalog "${PKG_DIR}/config/loaders.cache" \
+      --require png
+  else
+    bash "${PKG_DIR}/config/write-loaders-cache.sh" \
+      --install "${INSTALL}" \
+      --libdir "${BUILD_OPTS_TARGET_LIBDIR}" \
+      --catalog "${PKG_DIR}/config/loaders.cache"
+  fi
 }

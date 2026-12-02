@@ -1,0 +1,460 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0-or-later
+# Read the active launcher theme and write the mako config for the OSD.
+# Also recolor the glyph templates when the icon color or opacity changes.
+
+set -euo pipefail
+
+OSD_STATE_DIR="${OSD_STATE_DIR:-${ONION_STATE_DIR:-/storage/.config/onion-launcher}}"
+OSD_SHARE_DIR="${OSD_SHARE_DIR:-${ONION_SHARE:-/usr/share/onion-launcher}}"
+OSD_MAKO_CONFIG="${OSD_MAKO_CONFIG:-/storage/.config/mako/config}"
+OSD_GLYPH_DIR="${OSD_GLYPH_DIR:-/usr/share/osd/glyphs}"
+OSD_CACHE_DIR="${OSD_CACHE_DIR:-/storage/.config/mako/icons}"
+OSD_RECOLOR="${OSD_RECOLOR:-/usr/bin/osd-recolor}"
+
+BG="#2B2A28"
+HL="#E8A0CC"
+TITLE="#F4EBDD"
+HINT="#D8BC7E"
+ICON_SET=0
+ICON=""
+FILL=""
+TRACK=""
+BORDER=""
+TEXT=""
+OSD_ICON=""
+OPACITY=85
+
+expand_color() {
+    local text="$1"
+    local hex=""
+    case "${text}" in
+        \#[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f])
+            hex="${text:1:6}"
+            ;;
+        \#[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f])
+            hex="${text:1:1}${text:1:1}${text:2:1}${text:2:1}${text:3:1}${text:3:1}"
+            ;;
+        *)
+            return 1
+            ;;
+    esac
+    printf '#%s\n' "$(printf '%s' "${hex}" | tr '[:lower:]' '[:upper:]')"
+}
+
+with_alpha() {
+    local rgb="$1"
+    local opacity="$2"
+    local byte=$(( (opacity * 255 + 50) / 100 ))
+    printf '%s%02X\n' "${rgb}" "${byte}"
+}
+
+apply_opacity() {
+    local raw="$1"
+    case "${raw}" in
+        [0-9]|[0-9][0-9]|[0-9][0-9][0-9]|[0-9][0-9][0-9][0-9]|[0-9][0-9][0-9][0-9][0-9]|\
+        -[0-9]|-[0-9][0-9]|-[0-9][0-9][0-9]|-[0-9][0-9][0-9][0-9]|-[0-9][0-9][0-9][0-9][0-9])
+            ;;
+        *)
+            return 0
+            ;;
+    esac
+    if [ "${raw}" -lt 0 ]; then
+        raw=0
+    fi
+    if [ "${raw}" -gt 100 ]; then
+        raw=100
+    fi
+    OPACITY="${raw}"
+}
+
+# Top-level colors and osd objects only. kind is s (string), n (whole
+# number), or f (fraction, ignored).
+parse_theme_file() {
+    awk '
+        function emit(section, key, kind, value) {
+            if (section != "" && key != "")
+                printf "%s\t%s\t%s\t%s\n", section, key, kind, value
+        }
+        BEGIN { depth = 0; instr = 0; esc = 0; section = ""; key = ""; phase = "seekkey"; capdepth = 0 }
+        { text = text $0 "\n" }
+        END {
+            n = length(text)
+            buf = ""
+            for (i = 1; i <= n; i++) {
+                c = substr(text, i, 1)
+                if (instr) {
+                    if (esc) { buf = buf c; esc = 0; continue }
+                    if (c == "\\") { esc = 1; continue }
+                    if (c == "\"") {
+                        instr = 0
+                        if (phase == "seekkey" && (depth == 1 || (section != "" && depth == capdepth))) {
+                            key = buf
+                            phase = "seekcolon"
+                        } else if (phase == "seekvalue") {
+                            if (section != "" && depth == capdepth)
+                                emit(section, key, "s", buf)
+                            key = ""
+                            phase = "seekcomma"
+                        }
+                        buf = ""
+                    } else {
+                        buf = buf c
+                    }
+                    continue
+                }
+                if (c == "\"") { instr = 1; buf = ""; continue }
+                if (c == "{") {
+                    depth++
+                    if (phase == "seekvalue" && (key == "colors" || key == "osd") && depth == 2) {
+                        section = key
+                        capdepth = 2
+                        key = ""
+                        phase = "seekkey"
+                    } else if (phase == "seekvalue") {
+                        phase = "skip"
+                        skipdepth = depth
+                    }
+                    continue
+                }
+                if (c == "}") {
+                    if (phase == "skip" && depth == skipdepth) {
+                        phase = "seekcomma"
+                        key = ""
+                    }
+                    if (section != "" && depth == capdepth) {
+                        section = ""
+                        phase = "seekcomma"
+                        key = ""
+                    }
+                    if (depth > 0)
+                        depth--
+                    continue
+                }
+                if (c == ":") {
+                    if (phase == "seekcolon")
+                        phase = "seekvalue"
+                    continue
+                }
+                if (c == ",") {
+                    if (phase == "seekcomma" || phase == "seekkey") {
+                        phase = "seekkey"
+                        key = ""
+                    }
+                    continue
+                }
+                if (phase == "seekvalue" && (c == "-" || (c >= "0" && c <= "9"))) {
+                    num = c
+                    frac = 0
+                    i++
+                    while (i <= n) {
+                        c2 = substr(text, i, 1)
+                        if (c2 >= "0" && c2 <= "9") {
+                            num = num c2
+                            i++
+                        } else if (c2 == "." && frac == 0) {
+                            frac = 1
+                            num = num c2
+                            i++
+                        } else {
+                            i--
+                            break
+                        }
+                    }
+                    if (section != "" && depth == capdepth) {
+                        if (frac)
+                            emit(section, key, "f", num)
+                        else
+                            emit(section, key, "n", num)
+                    }
+                    key = ""
+                    phase = "seekcomma"
+                    continue
+                }
+                if (phase == "seekvalue" && (c == "t" || c == "f" || c == "n")) {
+                    while (i <= n) {
+                        c2 = substr(text, i, 1)
+                        if (c2 ~ /[A-Za-z]/)
+                            i++
+                        else {
+                            i--
+                            break
+                        }
+                    }
+                    key = ""
+                    phase = "seekcomma"
+                    continue
+                }
+            }
+        }
+    ' "$1"
+}
+
+load_palette() {
+    local file="$1"
+    local records=()
+    local rec section key kind value expanded
+    BG="#2B2A28"
+    HL="#E8A0CC"
+    TITLE="#F4EBDD"
+    HINT="#D8BC7E"
+    ICON_SET=0
+    ICON=""
+    OPACITY=85
+    if [ -n "${file}" ] && [ -f "${file}" ]; then
+        mapfile -t records < <(parse_theme_file "${file}")
+    fi
+    for rec in "${records[@]+"${records[@]}"}"; do
+        IFS=$'\t' read -r section key kind value <<< "${rec}"
+        [ "${section}" = "colors" ] && [ "${kind}" = "s" ] || continue
+        expanded=""
+        expanded="$(expand_color "${value}")" || continue
+        case "${key}" in
+            background) BG="${expanded}" ;;
+            highlight) HL="${expanded}" ;;
+            title) TITLE="${expanded}" ;;
+            hint) HINT="${expanded}" ;;
+            icon) ICON="${expanded}"; ICON_SET=1 ;;
+        esac
+    done
+    FILL="${HL}"
+    TRACK="${BG}"
+    BORDER="${HINT}"
+    TEXT="${TITLE}"
+    if [ "${ICON_SET}" -eq 1 ]; then
+        OSD_ICON="${ICON}"
+    else
+        OSD_ICON="${HINT}"
+    fi
+    for rec in "${records[@]+"${records[@]}"}"; do
+        IFS=$'\t' read -r section key kind value <<< "${rec}"
+        [ "${section}" = "osd" ] || continue
+        if [ "${kind}" = "s" ]; then
+            expanded="$(expand_color "${value}")" || continue
+            case "${key}" in
+                fill) FILL="${expanded}" ;;
+                track) TRACK="${expanded}" ;;
+                border) BORDER="${expanded}" ;;
+                text) TEXT="${expanded}" ;;
+                icon) OSD_ICON="${expanded}" ;;
+            esac
+        elif [ "${kind}" = "n" ] && [ "${key}" = "opacity" ]; then
+            apply_opacity "${value}"
+        fi
+    done
+}
+
+resolve_theme_file() {
+    local dir=""
+    local share_default="${OSD_SHARE_DIR}/themes/default"
+    if [ -n "${OSD_THEME_DIR:-}" ]; then
+        if [ -f "${OSD_THEME_DIR}/theme.json" ]; then
+            printf '%s\n' "${OSD_THEME_DIR}/theme.json"
+        fi
+        return 0
+    fi
+    if [ -f "${OSD_STATE_DIR}/current-theme" ]; then
+        dir="$(head -n 1 "${OSD_STATE_DIR}/current-theme" | tr -d '\r')"
+        dir="${dir#"${dir%%[![:space:]]*}"}"
+        dir="${dir%"${dir##*[![:space:]]}"}"
+        case "${dir}" in
+            *"/themes/builtin"*|*"/themes/Builtin"*|*"/themes/dusk"*|*"/themes/Dusk"*)
+                dir=""
+                ;;
+        esac
+        if [ -n "${dir}" ] && [ -f "${dir}/theme.json" ]; then
+            printf '%s\n' "${dir}/theme.json"
+            return 0
+        fi
+    fi
+    if [ -f "${share_default}/theme.json" ]; then
+        printf '%s\n' "${share_default}/theme.json"
+    fi
+}
+
+render_config() {
+    local fill track border text
+    fill="$(with_alpha "${FILL}" "${OPACITY}")"
+    track="$(with_alpha "${TRACK}" "${OPACITY}")"
+    border="$(with_alpha "${BORDER}" "${OPACITY}")"
+    text="$(with_alpha "${TEXT}" "${OPACITY}")"
+    cat <<EOF
+# Generated from the active theme. Rewritten when the theme changes.
+# Glyph tint is not a mako color. Mako draws icon files as stored pixels.
+# osd-icon=${OSD_ICON}
+# osd-opacity=${OPACITY}
+layer=overlay
+font=monospace 30
+text-alignment=center
+text-color=${text}
+background-color=${track}
+border-color=${border}
+border-size=0
+border-radius=10
+margin=10
+outer-margin=0
+default-timeout=1500
+anchor=top-center
+width=400
+format=%s
+max-visible=1
+icons=1
+max-icon-size=48
+icon-location=left
+
+[app-name=osd-brightness]
+anchor=top-left
+width=300
+margin=10
+outer-margin=0
+default-timeout=2500
+format=
+icons=1
+max-icon-size=48
+icon-location=left
+text-color=${text}
+background-color=${track}
+border-color=${border}
+border-size=0
+progress-color=over ${fill}
+
+[app-name=osd-volume]
+anchor=top-right
+width=300
+margin=10
+outer-margin=0
+default-timeout=2500
+format=
+icons=1
+max-icon-size=48
+icon-location=left
+text-color=${text}
+background-color=${track}
+border-color=${border}
+border-size=0
+progress-color=over ${fill}
+
+[app-name=osd-screenshot]
+anchor=top-center
+width=400
+margin=10
+outer-margin=0
+default-timeout=1500
+format=%s
+icons=1
+max-icon-size=48
+icon-location=left
+text-color=${text}
+background-color=${track}
+border-color=${border}
+border-size=0
+EOF
+}
+
+recolor_glyphs() {
+    local stamp="${OSD_CACHE_DIR}/stamp"
+    local want="icon=${OSD_ICON} opacity=${OPACITY}"
+    local name
+    local ready=1
+    if [ -f "${stamp}" ] && [ "$(cat "${stamp}")" = "${want}" ]; then
+        for name in volume.png volume-muted.png brightness.png; do
+            [ -f "${OSD_CACHE_DIR}/${name}" ] || ready=0
+        done
+        [ "${ready}" -eq 1 ] && return 0
+    fi
+    mkdir -p "${OSD_CACHE_DIR}"
+    for name in volume.png volume-muted.png brightness.png; do
+        "${OSD_RECOLOR}" \
+            --in "${OSD_GLYPH_DIR}/${name}" \
+            --out "${OSD_CACHE_DIR}/${name}" \
+            --color "${OSD_ICON}" \
+            --opacity "${OPACITY}"
+    done
+    printf '%s\n' "${want}" > "${stamp}"
+}
+
+# Bump when the generated config changes, so an old stamp cannot skip a rewrite.
+STYLE_GEN=3
+
+theme_stamp_text() {
+    local file="$1"
+    local size mtime
+    if [ -z "${file}" ] || [ ! -f "${file}" ]; then
+        printf '%s\t-\t0\t0\n' "${STYLE_GEN}"
+        return 0
+    fi
+    size="$(wc -c < "${file}" | tr -d '[:space:]')"
+    mtime="$(stat -c %Y "${file}")"
+    printf '%s\t%s\t%s\t%s\n' "${STYLE_GEN}" "${file}" "${mtime}" "${size}"
+}
+
+# Skip the theme parse, the config rewrite, and makoctl when the theme file
+# and the generated files are unchanged. A missing config always rebuilds.
+apply_is_current() {
+    local stamp="${OSD_CACHE_DIR}/style.stamp"
+    local theme name
+    [ -f "${OSD_MAKO_CONFIG}" ] || return 1
+    [ -f "${stamp}" ] || return 1
+    theme="$(resolve_theme_file || true)"
+    [ "$(cat "${stamp}")" = "$(theme_stamp_text "${theme}")" ] || return 1
+    for name in volume.png volume-muted.png brightness.png; do
+        [ -f "${OSD_CACHE_DIR}/${name}" ] || return 1
+    done
+    return 0
+}
+
+write_style_stamp() {
+    local theme="$1"
+    mkdir -p "${OSD_CACHE_DIR}"
+    theme_stamp_text "${theme}" > "${OSD_CACHE_DIR}/style.stamp"
+}
+
+reload_mako() {
+    if [ "${OSD_SKIP_RELOAD:-0}" = "1" ]; then
+        return 0
+    fi
+    if command -v timeout >/dev/null 2>&1; then
+        timeout 2 makoctl reload >/dev/null 2>&1 || true
+    elif command -v makoctl >/dev/null 2>&1; then
+        makoctl reload >/dev/null 2>&1 || true
+    fi
+}
+
+apply_config() {
+    local new dir tmp previous=""
+    new="$(render_config)"
+    if [ -f "${OSD_MAKO_CONFIG}" ]; then
+        previous="$(cat "${OSD_MAKO_CONFIG}")"
+    fi
+    if [ "${previous}" != "${new}" ]; then
+        dir="$(dirname "${OSD_MAKO_CONFIG}")"
+        mkdir -p "${dir}"
+        tmp="${OSD_MAKO_CONFIG}.tmp"
+        printf '%s\n' "${new}" > "${tmp}"
+        mv "${tmp}" "${OSD_MAKO_CONFIG}"
+        reload_mako
+    fi
+}
+
+cmd="${1:-apply}"
+case "${cmd}" in
+    print)
+        theme_file="$(resolve_theme_file || true)"
+        load_palette "${theme_file}"
+        render_config
+        ;;
+    apply)
+        if apply_is_current; then
+            exit 0
+        fi
+        theme_file="$(resolve_theme_file || true)"
+        load_palette "${theme_file}"
+        recolor_glyphs
+        apply_config
+        write_style_stamp "${theme_file}"
+        ;;
+    *)
+        echo "Usage: osd-style {print|apply}" >&2
+        exit 1
+        ;;
+esac

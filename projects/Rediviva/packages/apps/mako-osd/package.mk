@@ -7,9 +7,12 @@ PKG_SHA256="f1d6f8d7fec785a49698543cf812589bc014caa410c82c21773595e8785ab842"
 PKG_LICENSE="GPLv3"
 PKG_SITE="https://github.com/emersion/mako"
 PKG_URL="${PKG_SITE}/archive/${PKG_VERSION}.tar.gz"
-PKG_DEPENDS_TARGET="toolchain cairo wayland sway pango glib mako-notify"
+PKG_DEPENDS_TARGET="toolchain cairo wayland sway pango glib gdk-pixbuf mako-notify"
 PKG_LONGDESC="Meso - A lightweight notification daemon for Wayland. Works on Sway."
 PKG_TOOLCHAIN="meson"
+# icons=enabled fails the build when gdk-pixbuf is missing, instead of
+# dropping icons and shipping bars with no glyph.
+PKG_MESON_OPTS_TARGET="-Dicons=enabled"
 
 makeinstall_target() {
   mkdir -p ${INSTALL}/usr/bin

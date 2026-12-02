@@ -2,6 +2,10 @@
 # Automatically generated file, do not edit
 # Created by gdk-pixbuf-query-loaders from gdk-pixbuf-2.42.4
 #
+# Format catalog for write-loaders-cache.sh. This file is not installed.
+# A block is copied only when that loader .so was installed, and the path
+# is set to the installed file. libgdk_pixbuf-2.0.so.0 is not a loader path.
+#
 # LoaderDir = /usr/lib/gdk-pixbuf-2.0/2.10.0/loaders
 #
 "/usr/lib/gdk-pixbuf-2.0/2.10.0/loaders/libpixbufloader-ani.so"

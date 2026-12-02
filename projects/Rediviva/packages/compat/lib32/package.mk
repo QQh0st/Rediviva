@@ -41,4 +41,7 @@ makeinstall_target() {
 
   mkdir -p ${INSTALL}/usr/bin
   cp ${LIBROOT}/usr/bin/ldd ${INSTALL}/usr/bin/ldd32
+
+  # The arm gdk-pixbuf pass writes loaders.cache with /usr/lib32 paths
+  # next to the loader modules. The rsync above copies both.
 }

@@ -26,8 +26,11 @@ post_makeinstall_target() {
   mkdir -p ${SYSROOT_PREFIX}/usr/lib/pkgconfig
     cp shared-mime-info.pc ${SYSROOT_PREFIX}/usr/lib/pkgconfig
 
-  # Create /usr/share/mime/mime.cache
-  if [ "${WINDOWMANAGER}" = "sway" ]; then
-    ${TOOLCHAIN}/bin/update-mime-database ${INSTALL}/usr/share/mime
-  fi
+  # H700 sets WINDOWMANAGER=swaywm-env, so a gate on "sway" never ran and
+  # the image shipped packages/ with no mime.cache. gdk-pixbuf then cannot
+  # tell that a PNG is image/png. The updater is the host build of this
+  # package (${TOOLCHAIN}/bin). The script fails if mime.cache is missing.
+  bash "${PKG_DIR}/config/write-mime-cache.sh" \
+    --mime-dir "${INSTALL}/usr/share/mime" \
+    --updater "${TOOLCHAIN}/bin/update-mime-database"
 }

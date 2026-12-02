@@ -114,13 +114,9 @@ RELEASE='value 0'
 FN_A_PRESSED=false
 FN_B_PRESSED=false
 
-### Volume repeat variables
-VOLUME_REPEAT_DELAY=0.3  # Initial delay before repeating starts (seconds)
-VOLUME_REPEAT_INTERVAL=0.1  # Interval between repeats (seconds)
+### Volume and brightness hold state. The timer lives in osd-repeat.sh.
 VOLUME_UP_PRESSED=false
 VOLUME_DOWN_PRESSED=false
-VOLUME_REPEAT_PID=""
-NOTIFY_PID=""
 
 ### Allow actions to be overridden in system.cfg
 FN_A_ACTION_UP="$(get_setting key.function.a.up)"
@@ -159,85 +155,9 @@ sleep_if_idle() {
   systemctl suspend &
 }
 
-### Volume repeat function
-start_volume_repeat() {
-    local direction=$1
-
-    # Stop any existing volume repeat
-    stop_volume_repeat
-
-    # Initial volume adjustment
-    volume ${direction}
-
-    # Start background process for repeating volume adjustments
-    (
-        sleep ${VOLUME_REPEAT_DELAY}
-        while true; do
-            # Check if button is still pressed before adjusting
-            if { [ "${direction}" = "up" ] && [ "${VOLUME_UP_PRESSED}" = true ]; } || \
-               { [ "${direction}" = "down" ] && [ "${VOLUME_DOWN_PRESSED}" = true ]; }; then
-                volume ${direction}
-                sleep ${VOLUME_REPEAT_INTERVAL}
-            else
-                break
-            fi
-        done
-    ) &
-
-    VOLUME_REPEAT_PID=$!
-    ${DEBUG} && log $0 "Started volume repeat (${direction}) with PID: ${VOLUME_REPEAT_PID}"
-}
-
-stop_volume_repeat() {
-    if [ -n "${VOLUME_REPEAT_PID}" ]; then
-        kill ${VOLUME_REPEAT_PID} 2>/dev/null
-        wait ${VOLUME_REPEAT_PID} 2>/dev/null
-        ${DEBUG} && log $0 "Stopped volume repeat with PID: ${VOLUME_REPEAT_PID}"
-    fi
-    VOLUME_REPEAT_PID=""
-}
-
 ### OSD must not run on the evtest thread. swaymsg and the notification
 ### bus can stall, and this loop is what turns M + Volume into brightness.
-notify_async() {
-    local message="$1"
-    local flag="$2"
-
-    if [ -n "${NOTIFY_PID}" ]; then
-        kill "${NOTIFY_PID}" 2>/dev/null || true
-        wait "${NOTIFY_PID}" 2>/dev/null || true
-        NOTIFY_PID=""
-    fi
-
-    if [ -n "${flag}" ]; then
-        /usr/bin/mako-notify "${message}" "${flag}" >/dev/null 2>&1 &
-    else
-        /usr/bin/mako-notify "${message}" >/dev/null 2>&1 &
-    fi
-    NOTIFY_PID=$!
-}
-
-notify_level() {
-    local label="$1"
-    local key="$2"
-    local floor="$3"
-    local value=""
-    local step=0
-
-    value="$(get_setting "${key}")"
-    [[ "${value}" =~ ^[0-9]+$ ]] || return 0
-    # 0-100 in steps of 5 is 0/20 through 20/20. Brightness starts at 1/20.
-    step=$(( (value + 2) / 5 ))
-    if [ "${step}" -lt "${floor}" ]; then
-        step="${floor}"
-    fi
-    if [ "${step}" -gt 20 ]; then
-        step=20
-    fi
-    notify_async "${label}: ${step}/20" "-no-es"
-}
-
-run_brightness() {
+osd_adjust_brightness() {
     local direction="$1"
     local status=0
 
@@ -253,7 +173,62 @@ run_brightness() {
     if [ "${status}" -ne 0 ]; then
         ${DEBUG} && log $0 "brightness ${direction} failed (${status})"
     fi
-    notify_level "Brightness" "display.brightness" 1
+}
+
+OSD_REPEAT_LIB="${OSD_REPEAT_LIB:-/usr/lib/osd/repeat.sh}"
+if [ -f "${OSD_REPEAT_LIB}" ]; then
+    . "${OSD_REPEAT_LIB}"
+fi
+
+# One step and one popup. Hold repeat uses start_osd_repeat instead.
+run_brightness() {
+    osd_adjust_brightness "$1"
+    osd_notify_detached brightness
+}
+
+# FN-A plus Volume is brightness when that is still the binding.
+# Anything else (LED, Wi-Fi) stays a single press.
+level_direction_is_brightness() {
+    local direction="$1"
+    local action=""
+    if [ "${FN_A_PRESSED}" != true ] || [ "${FN_B_PRESSED}" = true ]; then
+        return 1
+    fi
+    if [ "${direction}" = "up" ]; then
+        action="${FN_A_ACTION_UP}"
+    else
+        action="${FN_A_ACTION_DOWN}"
+    fi
+    [ "${action}" = "brightness ${direction}" ]
+}
+
+on_volume_key() {
+    local direction="$1"
+    local line="$2"
+    if [[ "${line}" =~ ${PRESS} ]]; then
+        if [ "${direction}" = "up" ]; then
+            VOLUME_UP_PRESSED=true
+        else
+            VOLUME_DOWN_PRESSED=true
+        fi
+        if [ "${FN_A_PRESSED}" = false ] && [ "${FN_B_PRESSED}" = false ]; then
+            osd_on_level_event volume "${direction}" 1
+        elif level_direction_is_brightness "${direction}"; then
+            osd_on_level_event brightness "${direction}" 1
+        else
+            execute_action "${direction}"
+        fi
+    elif [[ "${line}" =~ ${RELEASE} ]]; then
+        if [ "${direction}" = "up" ]; then
+            VOLUME_UP_PRESSED=false
+        else
+            VOLUME_DOWN_PRESSED=false
+        fi
+        osd_on_level_event volume "${direction}" 0
+    elif [[ "${line}" =~ ${REPEAT} ]]; then
+        # Evdev value 2. The hold timer started on press is the only repeat.
+        osd_on_level_event volume "${direction}" 2
+    fi
 }
 
 ### Simple functions to execute button actions, including global kill.
@@ -441,44 +416,12 @@ set +e
         fi
       ;;
       (${FUNCTION_VOLUME_UP_EVENT})
-        if [[ "${line}" =~ ${PRESS} ]]; then
-          ${DEBUG} && log $0 "Volume Up: Pressed"
-          VOLUME_UP_PRESSED=true
-          # Only start volume repeat if no function keys are pressed
-          if [ "${FN_A_PRESSED}" = false ] && [ "${FN_B_PRESSED}" = false ]; then
-            start_volume_repeat up
-          else
-            # If function keys are pressed, use the original behavior
-            execute_action up
-          fi
-        elif [[ "${line}" =~ ${RELEASE} ]]; then
-          ${DEBUG} && log $0 "Volume Up: Released"
-          VOLUME_UP_PRESSED=false
-          stop_volume_repeat
-          if [ "${FN_A_PRESSED}" = false ] && [ "${FN_B_PRESSED}" = false ]; then
-            notify_level "Volume" "audio.volume" 0
-          fi
-        fi
+        ${DEBUG} && log $0 "Volume Up"
+        on_volume_key up "${line}"
       ;;
       (${FUNCTION_VOLUME_DOWN_EVENT})
-        if [[ "${line}" =~ ${PRESS} ]]; then
-          ${DEBUG} && log $0 "Volume Down: Pressed"
-          VOLUME_DOWN_PRESSED=true
-          # Only start volume repeat if no function keys are pressed
-          if [ "${FN_A_PRESSED}" = false ] && [ "${FN_B_PRESSED}" = false ]; then
-            start_volume_repeat down
-          else
-            # If function keys are pressed, use the original behavior
-            execute_action down
-          fi
-        elif [[ "${line}" =~ ${RELEASE} ]]; then
-          ${DEBUG} && log $0 "Volume Down: Released"
-          VOLUME_DOWN_PRESSED=false
-          stop_volume_repeat
-          if [ "${FN_A_PRESSED}" = false ] && [ "${FN_B_PRESSED}" = false ]; then
-            notify_level "Volume" "audio.volume" 0
-          fi
-        fi
+        ${DEBUG} && log $0 "Volume Down"
+        on_volume_key down "${line}"
       ;;
       (${FUNCTION_POWER_PRESSED_EVENT})
         ${DEBUG} && log $0 "${FUNCTION_POWER_PRESSED_EVENT}: Pressed"
@@ -532,15 +475,19 @@ set +e
         fi
       ;;
       (${FUNCTION_HOTKEY_DPAD_UP_EVENT}|${FUNCTION_HOTKEY_HAT_UP_EVENT})
+        # One step per press. The match is value 1 only, so a hold does not
+        # start a second timer. The volume-key hold interval is the only one.
         if [ "${FN_A_PRESSED}" = true ] && [ "${DPAD_EVENTS}" = true ]; then
           ${DEBUG} && log $0 "${FUNCTION_HOTKEY_DPAD_UP_EVENT}${FUNCTION_HOTKEY_HAT_UP_EVENT}: Volume Up"
           volume up
+          osd_notify_detached volume
         fi
       ;;
       (${FUNCTION_HOTKEY_DPAD_DOWN_EVENT}|${FUNCTION_HOTKEY_HAT_DOWN_EVENT})
         if [ "${FN_A_PRESSED}" = true ] && [ "${DPAD_EVENTS}" = true ]; then
           ${DEBUG} && log $0 "${FUNCTION_HOTKEY_DPAD_DOWN_EVENT}${FUNCTION_HOTKEY_HAT_DOWN_EVENT}: Volume Down"
           volume down
+          osd_notify_detached volume
         fi
       ;;
       (${FUNCTION_HOTKEY_DPAD_RIGHT_EVENT}|${FUNCTION_HOTKEY_HAT_RIGHT_EVENT})
@@ -564,10 +511,8 @@ set +e
       (${FUNCTION_HOTKEY_BTN_EAST_EVENT})
         if [ "${HOTKEY_A_PRESSED}" = true ]; then
           ${DEBUG} && log $0 "${FUNCTION_HOTKEY_BTN_EAST_EVENT}: Screenshot"
+          # The tool shows "Screenshot Saved" after the file is written.
           /usr/bin/rediviva-screenshot
-          # Display notification if 'success' exit code
-          SCREENSHOT_SUCCESS=$?
-          [ "$SCREENSHOT_SUCCESS" -eq 0 ] && /usr/bin/mako-notify "Screenshot Saved" -no-ra
         fi
       ;;
      (${FUNCTION_HOTKEY_BTN_WEST_EVENT})

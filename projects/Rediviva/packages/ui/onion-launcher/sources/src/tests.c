@@ -109,6 +109,18 @@ static void test_json_and_theme(const char *dir)
     expect(theme.background.r == 18 && theme.background.g == 20 && theme.background.b == 32, "background");
     expect(theme.grid_selected.r == 255 && theme.grid_selected.g == 255 && theme.grid_selected.b == 0, "custom gridSelected kept");
     expect(theme.icon.set == 0, "omitted icon color stays unset");
+    expect(theme.osd_opacity == 85, "missing osd block keeps 85 percent");
+    expect(theme.osd_fill.r == theme.highlight.r && theme.osd_fill.g == theme.highlight.g &&
+               theme.osd_fill.b == theme.highlight.b,
+           "osd fill falls back to highlight");
+    expect(theme.osd_track.r == theme.background.r && theme.osd_track.b == theme.background.b,
+           "osd track falls back to background");
+    expect(theme.osd_border.r == 0x11 && theme.osd_border.g == 0x22 && theme.osd_border.b == 0x33,
+           "osd border falls back to hint");
+    expect(theme.osd_text.r == 255 && theme.osd_text.g == 255 && theme.osd_text.b == 255,
+           "osd text falls back to title");
+    expect(theme.osd_icon.r == 0x11 && theme.osd_icon.g == 0x22 && theme.osd_icon.b == 0x33,
+           "osd icon falls back to hint when colors.icon is unset");
     expect(strstr(theme.list_font, "Open.ttf") != NULL, "list font from theme fonts/");
     expect(theme_parse_color("#FFFFFF", &color) == 0 && color.r == 255, "full color");
     expect(theme_asset(&theme, "nope.png", asset, sizeof(asset)) == 0, "missing asset");
@@ -668,6 +680,12 @@ static void test_default_palette(void)
     expect(theme.page_color.r == 0xD8 && theme.battery_color.r == 0xD8 && theme.grid_color.r == 0xF4, "page battery grid");
     expect(theme.grid_selected.r == 0x2B && theme.grid_selected.g == 0x2A && theme.grid_selected.b == 0x28, "charcoal on fill");
     expect(theme.icon.set == 1 && theme.icon.r == 0xD8 && theme.icon.g == 0xBC && theme.icon.b == 0x7E, "gold icons");
+    expect(theme.osd_opacity == 85, "Default OSD opacity is 85");
+    expect(theme.osd_fill.r == 0xE8 && theme.osd_fill.g == 0xA0 && theme.osd_fill.b == 0xCC, "Default OSD fill is highlight");
+    expect(theme.osd_track.r == 0x2B && theme.osd_track.g == 0x2A && theme.osd_track.b == 0x28, "Default OSD track is background");
+    expect(theme.osd_border.r == 0xD8 && theme.osd_border.g == 0xBC && theme.osd_border.b == 0x7E, "Default OSD border is hint");
+    expect(theme.osd_text.r == 0xF4 && theme.osd_text.g == 0xEB && theme.osd_text.b == 0xDD, "Default OSD text is title");
+    expect(theme.osd_icon.r == 0xD8 && theme.osd_icon.g == 0xBC && theme.osd_icon.b == 0x7E, "Default OSD icon uses colors.icon");
     expect(theme.list.bold == 0 && theme.title.bold == 0, "Default does not faux-bold Roboto");
     expect(strstr(theme.list.name, "Roboto-Regular.ttf") != NULL, "list face is Roboto Regular");
     expect(strstr(theme.title.name, "Roboto-Medium.ttf") != NULL, "title face is Roboto Medium");
@@ -1396,6 +1414,86 @@ static void test_recent_shots(const char *root)
     expect_recent_page(3, selected, 0, 1, 2, "up moves a page and keeps the left column");
 }
 
+static void test_osd_theme(const char *root)
+{
+    char dir[512];
+    char config[576];
+    Theme theme;
+    Theme plain;
+
+    snprintf(dir, sizeof(dir), "%s/osd-theme", root);
+    mkdir(dir, 0755);
+    snprintf(config, sizeof(config), "%s/theme.json", dir);
+    write_text(config,
+               "{\n"
+               "  \"name\": \"OSD Sample\",\n"
+               "  \"colors\": {\n"
+               "    \"background\": \"#111111\",\n"
+               "    \"highlight\": \"#222222\",\n"
+               "    \"hint\": \"#333333\",\n"
+               "    \"title\": \"#444444\",\n"
+               "    \"icon\": \"#555555\"\n"
+               "  },\n"
+               "  \"osd\": {\n"
+               "    \"fill\": \"#ABC\",\n"
+               "    \"track\": \"#010203\",\n"
+               "    \"border\": \"#0A0B0C\",\n"
+               "    \"text\": \"#ABCDEF\",\n"
+               "    \"icon\": \"#102030\",\n"
+               "    \"opacity\": 50\n"
+               "  }\n"
+               "}\n");
+    expect(theme_load(&theme, dir) == 0, "osd theme loads");
+    expect(theme.osd_fill.r == 0xAA && theme.osd_fill.g == 0xBB && theme.osd_fill.b == 0xCC,
+           "osd fill accepts #RGB");
+    expect(theme.osd_track.r == 1 && theme.osd_track.g == 2 && theme.osd_track.b == 3, "osd track");
+    expect(theme.osd_border.r == 0x0A && theme.osd_border.g == 0x0B && theme.osd_border.b == 0x0C, "osd border");
+    expect(theme.osd_text.r == 0xAB && theme.osd_text.g == 0xCD && theme.osd_text.b == 0xEF, "osd text");
+    expect(theme.osd_icon.r == 0x10 && theme.osd_icon.g == 0x20 && theme.osd_icon.b == 0x30, "osd icon");
+    expect(theme.osd_opacity == 50, "osd opacity");
+    expect(theme.highlight.r == 0x22, "highlight stays available as the fill fallback");
+
+    write_text(config,
+               "{ \"name\": \"OSD Clamp\",\n"
+               "  \"colors\": { \"highlight\": \"#222222\", \"icon\": \"#555555\" },\n"
+               "  \"osd\": { \"fill\": \"nope\", \"opacity\": 140 } }\n");
+    expect(theme_load(&theme, dir) == 0, "clamped osd theme loads");
+    expect(theme.osd_fill.r == 0x22 && theme.osd_fill.g == 0x22 && theme.osd_fill.b == 0x22,
+           "bad osd fill is ignored");
+    expect(theme.osd_icon.r == 0x55, "osd icon still falls back to colors.icon");
+    expect(theme.osd_opacity == 100, "opacity above 100 clamps to 100");
+
+    write_text(config, "{ \"name\": \"OSD Low\", \"osd\": { \"opacity\": -4 } }\n");
+    expect(theme_load(&theme, dir) == 0, "low opacity theme loads");
+    expect(theme.osd_opacity == 0, "opacity below 0 clamps to 0");
+    expect(theme.osd_fill.r == 0xE8 && theme.osd_fill.g == 0xA0, "missing colors keep the built-in highlight");
+
+    write_text(config, "{ \"name\": \"OSD Bad\", \"osd\": { \"opacity\": 85.5 } }\n");
+    expect(theme_load(&theme, dir) == 0, "fractional opacity theme loads");
+    expect(theme.osd_opacity == 85, "a fractional opacity is ignored");
+
+    write_text(config, "{ \"name\": \"OSD Text\", \"osd\": { \"opacity\": \"90\" } }\n");
+    expect(theme_load(&theme, dir) == 0, "string opacity theme loads");
+    expect(theme.osd_opacity == 85, "a string opacity is ignored");
+
+    write_text(config,
+               "{ \"name\": \"OSD Font\",\n"
+               "  \"colors\": { \"title\": \"#111111\" },\n"
+               "  \"fonts\": { \"title\": { \"color\": \"#EEEEEE\" } }\n"
+               "}\n");
+    expect(theme_load(&theme, dir) == 0, "font color theme loads");
+    expect(theme.title.color.r == 0xEE && theme.title.color.g == 0xEE && theme.title.color.b == 0xEE,
+           "a font role color replaces the title color");
+    expect(theme.osd_text.r == 0x11 && theme.osd_text.g == 0x11 && theme.osd_text.b == 0x11,
+           "osd text stays on colors.title when a font role sets its own color");
+
+    theme_defaults(&plain);
+    expect(plain.osd_opacity == 85, "defaults include OSD opacity");
+    expect(plain.osd_fill.r == plain.highlight.r && plain.osd_icon.r == plain.hint.color.r,
+           "defaults wire OSD colors before a file is read");
+    expect(plain.icon.set == 0, "default icon color stays unset");
+}
+
 static void test_shared_chrome(void)
 {
     OnionRect games = onion_title_rect(90, 32, 460);
@@ -1421,6 +1519,7 @@ int main(void)
     }
     snprintf(theme, sizeof(theme), "%s/theme", root);
     test_json_and_theme(theme);
+    test_osd_theme(root);
     test_theme_discover(root);
     test_catalog_and_lists(root);
     test_box_art_paths(root);

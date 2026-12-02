@@ -1,0 +1,74 @@
+Volume and brightness glyphs
+
+volume.png, volume-muted.png, and brightness.png are the OSD templates.
+osd-recolor tints them from the active theme when a popup is shown. The
+launcher does not draw them. A theme does not replace them.
+
+How they were made
+
+render-osd-glyphs.c, next to this note's package, rasterizes three glyphs
+from Noto Emoji monochrome (TrueType glyf outlines) at package build time.
+The script refuses to run if a code point is missing, if the font has a
+color table (CBDT, CBLC, COLR, CPAL, or SVG), or if the family name
+contains "Color". Noto Color Emoji is not the input. Apple, Microsoft,
+Samsung, and other proprietary emoji sets were not used.
+
+Glyphs, from Noto Emoji Regular:
+  volume.png         U+1F50A speaker with three sound waves
+  volume-muted.png   U+1F507 speaker with cancellation stroke
+  brightness.png     U+2600  black sun with rays
+
+The pictures are 128x128, black on transparent. Each glyph is fitted
+inside a 104px box and centered. Mako scales them to 48px.
+
+Font pin
+
+Noto Emoji Regular, name-table version "Version 1.05 uh".
+Family "Noto Emoji", style "Regular". Monotype design, glyf outlines.
+File fonts/NotoEmoji-Regular.ttf from the noto-emoji tag v2.034
+("Unicode 14.0"), commit 9a5261d871451f9b5183c93483cbd68ed916b1e9.
+The font file's own commit on that snapshot is
+2f1ffdd6fbbd05d6f382138a3d3adcd89c5ce800
+("Update NotoEmoji to v1.05 uh.").
+SHA-256 of that font file:
+415dc6290378574135b64c808dc640c1df7531973290c4970c51fdeb849cb0c5
+
+License, checked rather than assumed
+
+The emoji source is the Noto Emoji repository:
+https://github.com/googlefonts/noto-emoji
+
+Checked 2026-12-01:
+
+1. The font's own name table (name ID 13) says it is licensed under the
+   SIL Open Font License, Version 1.1. Name ID 14 points at
+   http://scripts.sil.org/OFL
+
+2. fonts/LICENSE at tag v2.034 is the SIL Open Font License, Version 1.1.
+   That file says the requirement for the font to stay under the license
+   does not apply to a document created with the font. These PNGs are
+   such documents.
+
+3. The repository LICENSE at that same tag was still the Apache License
+   2.0. That text covered tools and image resources in the tree, not the
+   font file named above. The font file's license is the OFL.
+
+4. https://github.com/googlefonts/noto-emoji/blob/main/LICENSE
+   Commit 254596e5f8 (2024-07-29, "Update LICENSE to OFL") replaced that
+   Apache text. On 2026-12-01 the raw file still begins "This Font
+   Software is licensed under the SIL Open Font License, Version 1.1."
+   Copyright 2013 Google LLC.
+
+5. The README on main still says fonts are under the SIL Open Font
+   License 1.1 (fonts/LICENSE) and that tools and most image resources
+   are under the Apache License 2.0 (./LICENSE). ./LICENSE is the OFL
+   text in item 4. fonts/LICENSE is not in the current tree. The license
+   that covers this font file is the SIL Open Font License 1.1.
+
+Attribution: Noto Emoji, Copyright 2013 Google Inc., SIL Open Font
+License 1.1.
+https://github.com/googlefonts/noto-emoji/blob/v2.034/fonts/LICENSE
+https://scripts.sil.org/OFL
+
+The font file itself is not installed on the device. The build downloads
+it, renders these three PNGs, and ships the PNGs with this note.
