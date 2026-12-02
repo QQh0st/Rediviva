@@ -36,11 +36,11 @@ pre_configure_target() {
 }
 
 post_makeinstall_target() {
-  # The catalog lists loader .so files. Wayland builds do not install those
-  # files, so the catalog is rewritten to the modules that were installed.
-  # The script fails if the written cache still names a missing file.
+  # Meson installs to BUILD_OPTS_TARGET_LIBDIR: /usr/lib32 for the arm
+  # compat pass, /usr/lib for aarch64. The catalog still says /usr/lib.
+  # The script rewrites those paths and fails if a named file is missing.
   bash "${PKG_DIR}/config/install-loaders-cache.sh" \
     --install "${INSTALL}" \
-    --libdir /usr/lib \
+    --libdir "${BUILD_OPTS_TARGET_LIBDIR}" \
     --static "${PKG_DIR}/config/loaders.cache"
 }

@@ -107,6 +107,48 @@ if grep -q 'libpixbufloader-svg.so' "${XCACHE}"; then
     fail "x11 cache names the svg loader that was not installed"
 fi
 
+# Arm compat install: the library is only under usr/lib32. This does not
+# copy a /usr/lib cache and does not run the aarch64 rewrite.
+echo "lib32-only install"
+L32ONLY="${WORK}/lib32-only"
+mkdir -p "${L32ONLY}/usr/lib32/gdk-pixbuf-2.0/2.10.0/loaders"
+: > "${L32ONLY}/usr/lib32/libgdk_pixbuf-2.0.so.0"
+: > "${L32ONLY}/usr/lib32/gdk-pixbuf-2.0/2.10.0/loaders/libpixbufloader-gif.so"
+set +e
+bash "${INSTALLER}" --install "${L32ONLY}" --libdir /usr/lib --static "${CATALOG}" \
+    >"${WORK}/lib32-wrong.out" 2>"${WORK}/lib32-wrong.err"
+wrong_rc=$?
+set -e
+[ "${wrong_rc}" -ne 0 ] || fail "lib32 install accepted a /usr/lib cache path"
+grep -q '/usr/lib/libgdk_pixbuf-2.0.so.0 is not installed' "${WORK}/lib32-wrong.err" \
+    || fail "lib32 install did not report the missing /usr/lib library"
+bash "${INSTALLER}" --install "${L32ONLY}" --libdir /usr/lib32 --static "${CATALOG}"
+L32ONLY_CACHE="${L32ONLY}/usr/lib32/gdk-pixbuf-2.0/2.10.0/loaders.cache"
+[ -f "${L32ONLY_CACHE}" ] || fail "lib32-only cache was not written"
+grep -q '"/usr/lib32/libgdk_pixbuf-2.0.so.0"' "${L32ONLY_CACHE}" \
+    || fail "lib32-only cache does not point at the lib32 library"
+grep -q '"/usr/lib32/gdk-pixbuf-2.0/2.10.0/loaders/libpixbufloader-gif.so"' "${L32ONLY_CACHE}" \
+    || fail "lib32-only cache dropped the installed gif loader"
+grep -q '^"png" ' "${L32ONLY_CACHE}" || fail "lib32-only cache has no png module"
+if grep -q '"/usr/lib/libgdk_pixbuf' "${L32ONLY_CACHE}"; then
+    fail "lib32-only cache names /usr/lib"
+fi
+if grep -q 'libpixbufloader-png.so' "${L32ONLY_CACHE}"; then
+    fail "lib32-only cache names the png .so that was not installed"
+fi
+if grep -q 'libpixbufloader-svg.so' "${L32ONLY_CACHE}"; then
+    fail "lib32-only cache names the svg loader that was not installed"
+fi
+rm -f "${L32ONLY}/usr/lib32/libgdk_pixbuf-2.0.so.0"
+set +e
+bash "${INSTALLER}" --install "${L32ONLY}" --libdir /usr/lib32 --static "${CATALOG}" \
+    >"${WORK}/lib32-only-miss.out" 2>"${WORK}/lib32-only-miss.err"
+only_rc=$?
+set -e
+[ "${only_rc}" -ne 0 ] || fail "lib32-only install accepted a missing library"
+grep -q '/usr/lib32/libgdk_pixbuf-2.0.so.0 is not installed' "${WORK}/lib32-only-miss.err" \
+    || fail "lib32-only miss was not reported"
+
 # lib32: the copied cache names /usr/lib. Rewrite it and require the
 # /usr/lib32 files.
 L32="${WORK}/lib32"
@@ -138,6 +180,10 @@ grep -q 'is not installed' "${WORK}/lib32-miss.err" || fail "lib32 miss was not 
 # package.mk must generate the cache instead of copying the catalog.
 PKG="${HERE}/../package.mk"
 grep -q 'install-loaders-cache.sh' "${PKG}" || fail "package.mk does not generate the cache"
+grep -q 'BUILD_OPTS_TARGET_LIBDIR' "${PKG}" || fail "package.mk does not use the build libdir"
+if grep -F -q -- '--libdir /usr/lib' "${PKG}"; then
+    fail "package.mk hardcodes /usr/lib"
+fi
 if grep -F -q 'cp ${PKG_DIR}/config/*' "${PKG}"; then
     fail "package.mk still copies the static catalog"
 fi

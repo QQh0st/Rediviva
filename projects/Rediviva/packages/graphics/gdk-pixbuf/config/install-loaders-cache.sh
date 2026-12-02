@@ -16,7 +16,10 @@
 # unless its .so is installed (the x11 case, if librsvg were added).
 #
 # x11 builds install the loader .so files. Those paths stay as they are in
-# the catalog. The catalog itself is not copied over a Wayland install.
+# the catalog, moved under this pass's libdir. The arm compat build
+# installs to /usr/lib32. The aarch64 build installs to /usr/lib. The
+# catalog's /usr/lib prefix is rewritten to that libdir, so the arm
+# cache is complete without a later 64-bit pass.
 #
 # Every quoted absolute path in the written cache must exist under the
 # install root. A cache that names a missing loader fails the build.
@@ -160,13 +163,30 @@ path=""
 name=""
 in_mod=0
 
+# The catalog records loader paths under /usr/lib. This pass may have
+# installed them under /usr/lib32 instead.
+relocate_path() {
+    local path="$1"
+    local catalog_libdir="/usr/lib"
+    case "${path}" in
+        "${catalog_libdir}/"*)
+            printf '%s\n' "${LIBDIR}/${path#"${catalog_libdir}/"}"
+            ;;
+        *)
+            printf '%s\n' "${path}"
+            ;;
+    esac
+}
+
 flush_module() {
-    local newpath on_disk
+    local newpath relocated
     if [ -z "${path}" ]; then
         return 0
     fi
-    on_disk="${INSTALL}${path}"
-    if [ -e "${on_disk}" ]; then
+    relocated="$(relocate_path "${path}")"
+    if [ -e "${INSTALL}${relocated}" ]; then
+        newpath="${relocated}"
+    elif [ "${relocated}" != "${path}" ] && [ -e "${INSTALL}${path}" ]; then
         newpath="${path}"
     elif builtin_name "${name}"; then
         newpath="${LIBRARY}"
