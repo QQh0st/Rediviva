@@ -42,8 +42,6 @@ makeinstall_target() {
   mkdir -p ${INSTALL}/usr/bin
   cp ${LIBROOT}/usr/bin/ldd ${INSTALL}/usr/bin/ldd32
 
-  # The arm pass writes this cache with /usr/lib32 paths. Rewrite any
-  # remaining /usr/lib loader path, then fail if a named file is missing.
-  bash "$(get_pkg_directory gdk-pixbuf)/config/install-loaders-cache.sh" \
-    --rewrite-lib32 "${INSTALL}"
+  # The arm gdk-pixbuf pass writes loaders.cache with /usr/lib32 paths
+  # next to the loader modules. The rsync above copies both.
 }
