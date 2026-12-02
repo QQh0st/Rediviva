@@ -1,0 +1,140 @@
+#!/bin/bash
+# Host check: a fresh zero-byte smbpasswd file gets a root entry, a later
+# root password replaces that entry, and a failed sync does not leave the
+# empty file behind.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+SYNC="${ROOT}/projects/Rediviva/packages/rediviva/sources/scripts/samba-root-sync"
+SETROOT="${ROOT}/projects/Rediviva/packages/rediviva/sources/scripts/setrootpass"
+ROOTPW="${ROOT}/projects/Rediviva/packages/rediviva/autostart/007-rootpw"
+
+bash -n "${SYNC}"
+bash -n "${SETROOT}"
+bash -n "${ROOTPW}"
+grep -q 'touch .*/smbpasswd' "${ROOTPW}" && fail "007-rootpw still creates an empty smbpasswd"
+grep -q 'smbpasswd .*2>/dev/null' "${SETROOT}" && fail "setrootpass still hides smbpasswd errors"
+
+fail() {
+  echo "FAIL: $*" >&2
+  exit 1
+}
+
+if ! command -v smbpasswd >/dev/null; then
+  fail "smbpasswd is not installed"
+fi
+if ! sudo -n true >/dev/null 2>&1; then
+  fail "sudo is required to run smbpasswd"
+fi
+
+nt_hash() {
+  sudo awk -F: '/^root:/ { print $4; exit }' "$1"
+}
+
+write_conf() {
+  local conf="$1" passfile="$2" private="$3"
+  cat >"${conf}" <<EOF
+[global]
+  security = user
+  passdb backend = smbpasswd
+  smb passwd file = ${passfile}
+  private dir = ${private}
+EOF
+}
+
+# Fresh card: the password file is missing, and the private dir is not
+# there yet. smbpasswd must create a root line.
+fresh="$(mktemp -d)"
+write_conf "${fresh}/smb.conf" "${fresh}/samba/smbpasswd" "${fresh}/private"
+sudo "${SYNC}" "Rediviva" "${fresh}/smb.conf" "${fresh}/samba/smbpasswd" \
+  >"${fresh}/out" 2>"${fresh}/err" || fail "missing file sync failed: $(cat "${fresh}/err")"
+[ -s "${fresh}/samba/smbpasswd" ] || fail "missing file sync left an empty smbpasswd"
+sudo grep -q '^root:' "${fresh}/samba/smbpasswd" || fail "missing file sync has no root entry"
+[ -L "${fresh}/private/smb.conf" ] || fail "private dir was not given an smb.conf link"
+hash1="$(nt_hash "${fresh}/samba/smbpasswd")"
+[ -n "${hash1}" ] || fail "missing file sync stored no NT hash"
+
+# The hardware failure: the file exists and is 0 bytes.
+: | sudo tee "${fresh}/samba/smbpasswd" >/dev/null
+[ ! -s "${fresh}/samba/smbpasswd" ] || fail "test setup did not truncate smbpasswd"
+sudo "${SYNC}" "Rediviva" "${fresh}/smb.conf" "${fresh}/samba/smbpasswd" \
+  >"${fresh}/out" 2>"${fresh}/err" || fail "empty file sync failed: $(cat "${fresh}/err")"
+sudo grep -q '^root:' "${fresh}/samba/smbpasswd" || fail "empty file sync has no root entry"
+hash_empty="$(nt_hash "${fresh}/samba/smbpasswd")"
+[ -n "${hash_empty}" ] || fail "empty file sync stored no NT hash"
+
+# A later root password change has to replace that entry, not add a second one.
+sudo "${SYNC}" "Changed99" "${fresh}/smb.conf" "${fresh}/samba/smbpasswd" \
+  >"${fresh}/out" 2>"${fresh}/err" || fail "password change sync failed: $(cat "${fresh}/err")"
+hash2="$(nt_hash "${fresh}/samba/smbpasswd")"
+[ "${hash2}" != "${hash_empty}" ] || fail "password change left the old NT hash"
+lines="$(sudo grep -c '^root:' "${fresh}/samba/smbpasswd")"
+[ "${lines}" = "1" ] || fail "password change left ${lines} root lines"
+
+# Failed sync: smb.conf is missing and the empty file must not stay.
+broken="$(mktemp -d)"
+: >"${broken}/smbpasswd"
+set +e
+"${SYNC}" "Rediviva" "${broken}/no-such.conf" "${broken}/smbpasswd" \
+  >"${broken}/out" 2>"${broken}/err"
+code=$?
+set -e
+[ "${code}" -ne 0 ] || fail "missing smb.conf exited 0"
+[ ! -e "${broken}/smbpasswd" ] || fail "failed sync left the empty smbpasswd file"
+grep -q "samba-root-sync:" "${broken}/err" || fail "failed sync did not log to stderr"
+
+# smbpasswd itself fails. The empty file is still removed, and stderr
+# includes the tool's message.
+stub="$(mktemp -d)"
+mkdir -p "${stub}/bin"
+cat >"${stub}/bin/smbpasswd" <<'EOF'
+#!/bin/bash
+echo "simulated smbpasswd failure" >&2
+exit 1
+EOF
+chmod 0755 "${stub}/bin/smbpasswd"
+write_conf "${stub}/smb.conf" "${stub}/smbpasswd" "${stub}/private"
+: >"${stub}/smbpasswd"
+set +e
+PATH="${stub}/bin:${PATH}" "${SYNC}" "Rediviva" "${stub}/smb.conf" "${stub}/smbpasswd" \
+  >"${stub}/out" 2>"${stub}/err"
+code=$?
+set -e
+[ "${code}" -ne 0 ] || fail "failing smbpasswd exited 0"
+[ ! -e "${stub}/smbpasswd" ] || fail "failing smbpasswd left the empty file"
+grep -q "simulated smbpasswd failure" "${stub}/err" || fail "smbpasswd error was not logged"
+
+# -a fails, but root is already in the file, and a plain set succeeds.
+# This is the fallback if smbpasswd refuses to add an existing user.
+cat >"${stub}/bin/smbpasswd-tool" <<'EOF'
+#!/bin/bash
+file=""
+prev=""
+for arg in "$@"; do
+  if [ "${prev}" = "-c" ]; then
+    file="$(awk -F= '/smb passwd file/ { gsub(/^[ \t]+/, "", $2); print $2; exit }' "${arg}")"
+  fi
+  prev="${arg}"
+done
+printf '%s\n' "$*" >>"${file}.args"
+if printf '%s\n' "$*" | grep -q -- ' -a '; then
+  echo "add refused" >&2
+  exit 1
+fi
+printf 'root:0:XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX:NEWHASH:[U          ]:LCT-1:\n' >"${file}"
+exit 0
+EOF
+chmod 0755 "${stub}/bin/smbpasswd-tool"
+# The script calls smbpasswd by name. Point that name at the fallback tool.
+ln -sfn smbpasswd-tool "${stub}/bin/smbpasswd"
+printf 'root:0:XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX:OLDHASH:[U          ]:LCT-0:\n' >"${stub}/existing"
+write_conf "${stub}/existing.conf" "${stub}/existing" "${stub}/private2"
+PATH="${stub}/bin:${PATH}" "${SYNC}" "Changed99" "${stub}/existing.conf" "${stub}/existing" \
+  >"${stub}/out2" 2>"${stub}/err2" || fail "existing-user fallback failed: $(cat "${stub}/err2")"
+grep -q 'NEWHASH' "${stub}/existing" || fail "existing-user fallback did not rewrite the entry"
+grep -q -- '-a' "${stub}/existing.args" || fail "existing-user fallback did not try -a"
+grep -q -- '-s root' "${stub}/existing.args" || fail "existing-user fallback did not retry without relying on -a"
+
+sudo rm -rf "${fresh}" "${broken}" "${stub}"
+
+echo "samba root sync checks passed"

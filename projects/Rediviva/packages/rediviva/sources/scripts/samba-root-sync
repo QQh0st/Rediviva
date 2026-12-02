@@ -1,0 +1,78 @@
+#!/bin/bash
+# SPDX-License-Identifier: GPL-2.0
+# Copyright (C) 2023 JELOS (https://github.com/JustEnoughLinuxOS)
+
+# Store the root password in the Samba smbpasswd file.
+#
+# The Samba package is built with --with-configdir=/run/samba and
+# --with-privatedir=/run/samba. On a fresh boot that directory is created
+# by daemons/002-samba, which runs after 007-rootpw. smbpasswd then cannot
+# open secrets.tdb or the shipped smb.conf, the error used to be discarded,
+# and the zero-byte file 007-rootpw touched was left in place. Windows
+# rejected root while SSH worked.
+#
+# Usage: samba-root-sync <password> [smb.conf] [smbpasswd-file]
+
+set -u
+
+PASS="${1:-}"
+CONF="${2:-/storage/.config/smb.conf}"
+PASSFILE="${3:-/storage/.cache/samba/smbpasswd}"
+
+fail() {
+  echo "samba-root-sync: $*" >&2
+  logger -t samba-root-sync "$*" 2>/dev/null || true
+  # A zero-byte file is not an account. Remove it so the next boot does
+  # not look like the password was saved.
+  if [ -n "${PASSFILE}" ] && [ -f "${PASSFILE}" ] && [ ! -s "${PASSFILE}" ]; then
+    rm -f "${PASSFILE}"
+  fi
+  exit 1
+}
+
+[ -n "${PASS}" ] || fail "refusing to sync an empty root password"
+[ -f "${CONF}" ] || fail "smb.conf is missing (${CONF})"
+
+# private dir in the conf wins. The shipped file does not set it, and the
+# binary's compiled private dir is /run/samba.
+runtime="$(awk '
+  /^[[:space:]]*private dir[[:space:]]*=/ {
+    sub(/^[^=]*=[[:space:]]*/, "")
+    sub(/[[:space:]]*$/, "")
+    print
+    exit
+  }
+' "${CONF}")"
+[ -n "${runtime}" ] || runtime="/run/samba"
+
+mkdir -p "${runtime}" || fail "cannot create private dir ${runtime}"
+mkdir -p "$(dirname "${PASSFILE}")" || fail "cannot create $(dirname "${PASSFILE}")"
+# smbd refuses to start until this path exists. Link it before smbpasswd
+# so a start later in this boot can see the same config.
+ln -sfn "${CONF}" "${runtime}/smb.conf" || fail "cannot link ${runtime}/smb.conf"
+
+err="$(mktemp)"
+trap 'rm -f "${err}"' EXIT
+
+run_smb() {
+  local flag="$1"
+  if [ -n "${flag}" ]; then
+    printf '%s\n%s\n' "${PASS}" "${PASS}" | smbpasswd -c "${CONF}" -s "${flag}" root >"${err}" 2>&1
+  else
+    printf '%s\n%s\n' "${PASS}" "${PASS}" | smbpasswd -c "${CONF}" -s root >"${err}" 2>&1
+  fi
+}
+
+# -a adds root, and on Samba 4.19 and 4.21 it also updates an existing
+# root entry. If a build rejects -a for an existing user, set the
+# password of the account already in the file.
+if ! run_smb -a; then
+  if ! grep -q '^root:' "${PASSFILE}" 2>/dev/null || ! run_smb ""; then
+    detail="$(tr '\n' ' ' <"${err}")"
+    fail "smbpasswd did not store root (${detail})"
+  fi
+fi
+
+if ! grep -q '^root:' "${PASSFILE}" 2>/dev/null; then
+  fail "smbpasswd exited 0 but ${PASSFILE} has no root entry"
+fi
