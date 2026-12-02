@@ -20,6 +20,11 @@ EVENTLOG="/var/log/sleep.log"
 # this one value covers every board. Other handhelds are unverified.
 BACKLIGHT_WAKE_FLOOR=175
 
+# Seconds to wait for a station disconnect. Long enough for the deauth
+# frame to leave, short enough that a stuck iwctl cannot hold suspend.
+# The kill-after second is the hard stop if the process ignores TERM.
+WIFI_DISCONNECT_TIMEOUT=3
+
 headphones() {
   if [ "${DEVICE_FAKE_JACKSENSE}" == "true" ]; then
     log $0 "Headphone sense: ${1}"
@@ -137,6 +142,18 @@ raise_backlight_for_suspend() {
   done
 }
 
+# iwd prints "disconnected", and that word contains "connected", so
+# compare the state field. The same bound as the disconnect keeps a
+# stuck query from holding suspend.
+wifi_station_connected() {
+  local state
+
+  state=$(timeout -k 1 "${WIFI_DISCONNECT_TIMEOUT}" \
+    iwctl station wlan0 show 2>/dev/null \
+    | awk '$1 == "State" { print $2; exit }')
+  [ "${state}" = "connected" ]
+}
+
 case $1 in
   pre)
     # One sleep cycle, one log. Each step used to truncate this file, so
@@ -148,6 +165,18 @@ case $1 in
 
     if [ "$(get_setting wifi.enabled)" == "1" ]; then
       log $0 "Disabling WIFI."
+      # Disconnect while the radio is still up. wifictl disable cuts
+      # power, and suspend can win that race before a deauth frame
+      # leaves. The access point then keeps the station, the next
+      # handshake times out, and iwd backs off for a long time. A
+      # finished disconnect sends DEAUTH_LEAVING. A failure is logged
+      # and suspend continues.
+      if wifi_station_connected; then
+        if ! timeout -k 1 "${WIFI_DISCONNECT_TIMEOUT}" \
+            iwctl station wlan0 disconnect >>"${EVENTLOG}" 2>&1; then
+          logger -t sleep "wlan0 disconnect failed or timed out"
+        fi
+      fi
       nohup wifictl disable >>${EVENTLOG} 2>&1
     fi
 
