@@ -1,5 +1,6 @@
 #include "ui.h"
 
+#include "bgm.h"
 #include "catalog.h"
 #include "clock.h"
 #include "lists.h"
@@ -28,19 +29,6 @@ _Static_assert(RATING_EXPERIMENTAL == 4, "rating badge texture table");
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
-
-#if defined(__GNUC__)
-#pragma GCC diagnostic push
-#pragma GCC diagnostic ignored "-Wcast-qual"
-#pragma GCC diagnostic ignored "-Wunused-function"
-#pragma GCC diagnostic ignored "-Wunused-parameter"
-#pragma GCC diagnostic ignored "-Wunused-variable"
-#endif
-#define MINIMP3_IMPLEMENTATION
-#include "minimp3.h"
-#if defined(__GNUC__)
-#pragma GCC diagnostic pop
-#endif
 
 #define SCREEN_W 640
 #define SCREEN_H 480
@@ -5030,11 +5018,9 @@ static void on_y(App *app)
     toggle_favorite(app);
 }
 
-/* Onion's Menu sound row loops the theme track. 0 is silent. */
-#define BGM_RATE 44100
-#define BGM_CH 2
-#define BGM_MAX_SECONDS 180
-
+/* Onion's Menu sound row loops the theme track. 0 is silent.
+   The buffer is already gapless. This walks it and wraps to sample 0
+   with nothing inserted between the last sample and the first. */
 static void bgm_callback(void *userdata, Uint8 *stream, int len)
 {
     App *app = userdata;
@@ -5071,131 +5057,6 @@ static void bgm_callback(void *userdata, Uint8 *stream, int len)
             src = 0;
         app->bgm_pos = src;
     }
-}
-
-static Sint16 *mix_bgm(const mp3d_sample_t *src, int src_frames, int channels, int hz, int *frames_out)
-{
-    int dst_frames;
-    Sint16 *dst;
-    int i;
-    if (!src || src_frames <= 0 || channels <= 0 || hz <= 0)
-        return NULL;
-    dst_frames = (int)((long long)src_frames * BGM_RATE / hz);
-    if (dst_frames > BGM_RATE * BGM_MAX_SECONDS)
-        dst_frames = BGM_RATE * BGM_MAX_SECONDS;
-    if (dst_frames <= 0)
-        return NULL;
-    dst = malloc((size_t)dst_frames * BGM_CH * sizeof(Sint16));
-    if (!dst)
-        return NULL;
-    for (i = 0; i < dst_frames; i++) {
-        double pos = (double)i * (double)hz / (double)BGM_RATE;
-        int i0 = (int)pos;
-        int i1;
-        double frac;
-        int c;
-        if (i0 >= src_frames)
-            i0 = src_frames - 1;
-        i1 = i0 + 1;
-        if (i1 >= src_frames)
-            i1 = src_frames - 1;
-        frac = pos - (double)i0;
-        for (c = 0; c < BGM_CH; c++) {
-            int sch = channels == 1 ? 0 : c;
-            int s0;
-            int s1;
-            if (sch >= channels)
-                sch = 0;
-            s0 = src[i0 * channels + sch];
-            s1 = src[i1 * channels + sch];
-            dst[i * BGM_CH + c] = (Sint16)(s0 + (int)((double)(s1 - s0) * frac));
-        }
-    }
-    *frames_out = dst_frames;
-    return dst;
-}
-
-static Sint16 *decode_bgm_file(const char *path, int *frames_out)
-{
-    FILE *file;
-    long length;
-    unsigned char *data;
-    size_t got;
-    mp3dec_t dec;
-    mp3dec_frame_info_t info;
-    int offset = 0;
-    mp3d_sample_t *pcm = NULL;
-    size_t pcm_samples = 0;
-    size_t pcm_cap = 0;
-    int hz = 0;
-    int channels = 0;
-    Sint16 *mixed;
-    file = fopen(path, "rb");
-    if (!file)
-        return NULL;
-    if (fseek(file, 0, SEEK_END) != 0 || (length = ftell(file)) <= 0 || length > 16L * 1024L * 1024L ||
-        fseek(file, 0, SEEK_SET) != 0) {
-        fclose(file);
-        return NULL;
-    }
-    data = malloc((size_t)length);
-    if (!data) {
-        fclose(file);
-        return NULL;
-    }
-    got = fread(data, 1, (size_t)length, file);
-    fclose(file);
-    if (got == 0) {
-        free(data);
-        return NULL;
-    }
-    mp3dec_init(&dec);
-    memset(&info, 0, sizeof(info));
-    while (offset < (int)got) {
-        mp3d_sample_t frame[MINIMP3_MAX_SAMPLES_PER_FRAME];
-        int samples;
-        int remain = (int)got - offset;
-        size_t need;
-        if (remain <= 0)
-            break;
-        samples = mp3dec_decode_frame(&dec, data + offset, remain, frame, &info);
-        if (info.frame_bytes <= 0)
-            break;
-        offset += info.frame_bytes;
-        if (samples <= 0 || info.channels <= 0 || info.hz <= 0)
-            continue;
-        if (!hz) {
-            hz = info.hz;
-            channels = info.channels;
-        }
-        if (info.hz != hz || info.channels != channels)
-            continue;
-        need = (size_t)samples * (size_t)channels;
-        if (pcm_samples + need > pcm_cap) {
-            size_t cap = pcm_cap ? pcm_cap * 2 : 65536;
-            mp3d_sample_t *grown;
-            while (cap < pcm_samples + need)
-                cap *= 2;
-            grown = realloc(pcm, cap * sizeof(mp3d_sample_t));
-            if (!grown)
-                break;
-            pcm = grown;
-            pcm_cap = cap;
-        }
-        memcpy(pcm + pcm_samples, frame, need * sizeof(mp3d_sample_t));
-        pcm_samples += need;
-        if (pcm_samples / (size_t)channels / (size_t)hz >= (size_t)BGM_MAX_SECONDS)
-            break;
-    }
-    free(data);
-    if (!pcm || hz <= 0 || channels <= 0) {
-        free(pcm);
-        return NULL;
-    }
-    fprintf(stderr, "onion-launcher: menu sound decoded %d Hz %d ch\n", hz, channels);
-    mixed = mix_bgm(pcm, (int)(pcm_samples / (size_t)channels), channels, hz, frames_out);
-    free(pcm);
-    return mixed;
 }
 
 static int find_dir_ci(const char *dir, const char *name, char *dst, size_t dst_len)
@@ -5310,7 +5171,7 @@ static void load_theme_bgm(App *app)
     if (!theme_bgm_path(app, path, sizeof(path)))
         fprintf(stderr, "onion-launcher: menu sound no bgm.mp3 in %s\n", app->theme.dir);
     else {
-        pcm = decode_bgm_file(path, &frames);
+        pcm = bgm_decode_file(path, &frames);
         if (pcm)
             fprintf(stderr, "onion-launcher: menu sound %s frames=%d\n", path, frames);
         else
