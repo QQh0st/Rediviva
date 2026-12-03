@@ -20,6 +20,21 @@ EVENTLOG="/var/log/sleep.log"
 # this one value covers every board. Other handhelds are unverified.
 BACKLIGHT_WAKE_FLOOR=175
 
+# Seconds to wait for a station disconnect. Long enough for the deauth
+# frame to leave, short enough that a stuck iwctl cannot hold suspend.
+# The kill-after second is the hard stop if the process ignores TERM.
+WIFI_DISCONNECT_TIMEOUT=3
+
+# Seconds at the end of post, still blanked, during which a power press
+# is ignored. pre takes long enough that a second press is common, and
+# the press that woke the device is delivered to logind on the way up.
+# A press after this window suspends as usual.
+POWER_KEY_QUIET_SEC=2
+
+# systemd-inhibit pid. The .cmd file is the held command. Killing either
+# drops the handle-power-key lock.
+POWER_KEY_GUARD_PID=/run/sleep.power-key-guard.pid
+
 headphones() {
   if [ "${DEVICE_FAKE_JACKSENSE}" == "true" ]; then
     log $0 "Headphone sense: ${1}"
@@ -137,17 +152,138 @@ raise_backlight_for_suspend() {
   done
 }
 
+# iwd prints "disconnected", and that word contains "connected", so
+# compare the state field. The same bound as the disconnect keeps a
+# stuck query from holding suspend.
+wifi_station_connected() {
+  local state
+
+  state=$(timeout -k 1 "${WIFI_DISCONNECT_TIMEOUT}" \
+    iwctl station wlan0 show 2>/dev/null \
+    | awk '$1 == "State" { print $2; exit }')
+  [ "${state}" = "connected" ]
+}
+
+# bl_power is the backlight class switch: 4 powers the panel down and 0
+# brings it back. The brightness file is left alone. Writing brightness
+# 0 would also go dark, and the RG35XX Pro then stays black after resume
+# because that raw value is below BACKLIGHT_WAKE_FLOOR. A framebuffer
+# blank node is not always there on this DRM pipeline, and asking the
+# compositor can block. The write uses the same bound as brightness.
+set_backlight_power() {
+  local value="$1"
+  local path
+
+  for path in /sys/class/backlight/*/bl_power; do
+    [ -e "${path}" ] || continue
+    if ! write_backlight_raw "${value}" "${path}" 2>>"${EVENTLOG}"; then
+      log "$0" "Backlight ${path}: power ${value} failed."
+    fi
+  done
+}
+
+blank_panel() {
+  set_backlight_power 4
+}
+
+unblank_panel() {
+  set_backlight_power 0
+}
+
+# Mute switch, not a zero volume. Restoring a percentage later does not
+# clear the switch on its own.
+mute_audio() {
+  amixer -c 0 -M set "${DEVICE_AUDIO_MIXER}" mute >>"${EVENTLOG}" 2>&1 || true
+}
+
+unmute_audio() {
+  amixer -c 0 -M set "${DEVICE_AUDIO_MIXER}" unmute >>"${EVENTLOG}" 2>&1 || true
+}
+
+# logind is what suspends on the power key (HandlePowerKey=suspend).
+# A handle-power-key inhibitor makes it ignore that key. The lock is
+# taken in the background so blanking is not delayed, held across
+# suspend, and dropped at the end of post. It is not a sleep inhibitor:
+# that would block the suspend this hook is already inside.
+arm_power_key_guard() {
+  local pid=""
+
+  # A live lock from a sleep that is already in progress is enough.
+  # A pid file left behind by a crash is not.
+  if [ -s "${POWER_KEY_GUARD_PID}" ]; then
+    pid=$(cat "${POWER_KEY_GUARD_PID}")
+    if [ -n "${pid}" ] && kill -0 "${pid}" 2>/dev/null; then
+      return 0
+    fi
+    rm -f "${POWER_KEY_GUARD_PID}" "${POWER_KEY_GUARD_PID}.cmd"
+  fi
+  if ! command -v systemd-inhibit >/dev/null 2>&1; then
+    logger -t sleep "power key guard unavailable"
+    return 0
+  fi
+  # tail, not "sleep infinity": busybox sleep has no infinity.
+  systemd-inhibit --what=handle-power-key --who=sleep \
+      --why="sleep transition" --mode=block \
+      sh -c 'echo $$ > "$1"; exec tail -f /dev/null' _ "${POWER_KEY_GUARD_PID}.cmd" \
+      >/dev/null 2>&1 &
+  echo $! > "${POWER_KEY_GUARD_PID}"
+}
+
+release_power_key_guard() {
+  local pid cmd
+
+  pid=""
+  cmd=""
+  sleep "${POWER_KEY_QUIET_SEC}"
+  if [ -s "${POWER_KEY_GUARD_PID}.cmd" ]; then
+    cmd=$(cat "${POWER_KEY_GUARD_PID}.cmd")
+  fi
+  if [ -s "${POWER_KEY_GUARD_PID}" ]; then
+    pid=$(cat "${POWER_KEY_GUARD_PID}")
+  fi
+  if [ -n "${cmd}" ]; then
+    kill "${cmd}" 2>/dev/null || true
+  fi
+  if [ -n "${pid}" ]; then
+    kill "${pid}" 2>/dev/null || true
+    wait "${pid}" 2>/dev/null || true
+  fi
+  rm -f "${POWER_KEY_GUARD_PID}" "${POWER_KEY_GUARD_PID}.cmd"
+}
+
 case $1 in
   pre)
     # One sleep cycle, one log. Each step used to truncate this file, so
     # the last silent command left it empty.
     : >"${EVENTLOG}" 2>/dev/null || true
 
+    # The guard is forked and returns at once, so it does not delay the
+    # blank. Blank and mute are the first visible steps, before savestate,
+    # Wi-Fi, and the rest. A second press during those steps must not
+    # start another suspend or cancel this one.
+    arm_power_key_guard
+    log $0 "Blanking the panel."
+    blank_panel
+    log $0 "Muting audio."
+    mute_audio
+
     log $0 "Saving the running game."
     /usr/bin/sleep-savestate >>${EVENTLOG} 2>&1
 
     if [ "$(get_setting wifi.enabled)" == "1" ]; then
       log $0 "Disabling WIFI."
+      # Disconnect while the radio is still up. wifictl disable cuts
+      # power, and suspend can win that race before a deauth frame
+      # leaves. The access point then keeps the station, the next
+      # handshake times out, and iwd backs off for a long time. A
+      # finished disconnect sends DEAUTH_LEAVING. A failure is logged
+      # and suspend continues.
+      if wifi_station_connected; then
+        if ! timeout -k 1 "${WIFI_DISCONNECT_TIMEOUT}" \
+            iwctl station wlan0 disconnect >>"${EVENTLOG}" 2>&1; then
+          logger -t sleep "wlan0 disconnect failed or timed out"
+        fi
+      fi
       nohup wifictl disable >>${EVENTLOG} 2>&1
     fi
 
@@ -175,7 +311,8 @@ case $1 in
 
     DEVICE_VOLUME=$(get_setting "audio.volume" 2>/dev/null)
     log $0 "Restoring volume to ${DEVICE_VOLUME}%."
-    amixer -c 0 -M set "${DEVICE_AUDIO_MIXER}" ${DEVICE_VOLUME}% >>${EVENTLOG} 2>&1
+    unmute_audio
+    amixer -c 0 -M set "${DEVICE_AUDIO_MIXER}" ${DEVICE_VOLUME}% >>${EVENTLOG} 2>&1 || true
 
     BRIGHTNESS=$(get_setting display.brightness)
     log $0 "Restoring brightness to ${BRIGHTNESS}."
@@ -188,5 +325,8 @@ case $1 in
     fi
 
     quirks post
+    # Still blank through the quiet window, then show a ready screen.
+    release_power_key_guard
+    unblank_panel
     ;;
 esac
