@@ -3,6 +3,7 @@
 #include "bgm.h"
 #include "catalog.h"
 #include "clock.h"
+#include "eslist.h"
 #include "lists.h"
 #include "ratings.h"
 
@@ -66,7 +67,8 @@ typedef enum View {
     VIEW_KEYPAD,
     VIEW_NETINFO,
     VIEW_CLOCK,
-    VIEW_TZ
+    VIEW_TZ,
+    VIEW_INFO
 } View;
 
 typedef enum ItemKind {
@@ -103,6 +105,9 @@ typedef struct Item {
     char image[384];
     char badge[80];
     int disabled;
+    /* Copied from the gamelist at list-open. 0 means draw no rating label. */
+    int has_rating;
+    float rating;
 } Item;
 
 typedef struct TexCache {
@@ -168,7 +173,24 @@ typedef struct App {
     char timezone[80];
     char sync_text[48];
     Uint32 sync_ms;
+    /* X on a game list. The description lives only in info_game.desc. */
+    View info_from;
+    char info_saved_title[160];
+    char info_system[128];
+    ListEntry info_entry;
+    EsEntry info_game;
+    char *info_lines;
+    int info_line_count;
+    int info_scroll;
+    int info_visible;
+    int info_can_scroll;
+    int info_wrapped_w;
 } App;
+
+#define INFO_LINE_CHARS 192
+/* A scraped description is capped at 16 KiB. At the list font that is a few
+   hundred wrapped lines, all of which stay on this one screen. */
+#define INFO_MAX_LINES 400
 
 static void mkdir_p(const char *path)
 {
@@ -830,6 +852,10 @@ static void append_scanned_games(App *app, int mark_files)
         str_copy(item->image, sizeof(item->image), game->image);
         if (!game->is_dir && (!item->image[0] || !file_exists(item->image)))
             catalog_find_image(game->path, item->image, sizeof(item->image));
+        if (!game->is_dir) {
+            item->has_rating = game->has_rating;
+            item->rating = game->rating;
+        }
         if (game->is_dir)
             str_copy(item->icon_stem, sizeof(item->icon_stem), "folder");
         else if (mark_files)
@@ -903,6 +929,7 @@ static void open_saved_list(App *app, View view, const GameList *list, const cha
             str_copy(item->image, sizeof(item->image), list->entries[i].imgpath);
             if (!item->image[0] || !file_exists(item->image))
                 catalog_find_image(list->entries[i].rompath, item->image, sizeof(item->image));
+            item->has_rating = eslist_lookup_rating(list->entries[i].rompath, &item->rating);
         }
     }
     /* Recents draws its own empty line. A KIND_INFO row would become a tile. */
@@ -1465,6 +1492,10 @@ static int app_init(App *app, int dump_mode)
 
 static void app_shutdown(App *app)
 {
+    free(app->info_game.desc);
+    app->info_game.desc = NULL;
+    free(app->info_lines);
+    app->info_lines = NULL;
     clear_cache(app);
     if (app->font)
         TTF_CloseFont(app->font);
@@ -2135,10 +2166,10 @@ static void format_status_text(const App *app, char *text, size_t text_len)
    The battery is a 28x14 body with a 3x6 tip; the fill steps in fifths. */
 static void draw_battery_widget(App *app)
 {
-    static const SDL_Color green = {139, 195, 74, 255};
-    static const SDL_Color amber = {242, 193, 78, 255};
-    static const SDL_Color red = {229, 96, 77, 255};
     static const SDL_Color white = {255, 255, 255, 255};
+    SDL_Color green = color_of(app->theme.battery_green, 139, 195, 74);
+    SDL_Color amber = color_of(app->theme.battery_amber, 242, 193, 78);
+    SDL_Color red = color_of(app->theme.battery_red, 229, 96, 77);
     SDL_Color ink = color_of(app->theme.battery_color, 255, 255, 255);
     TTF_Font *font = app->font_small;
     int battery = battery_percent();
@@ -2205,6 +2236,8 @@ static const char *footer_legend(const App *app)
 {
     if (!app)
         return "A Select  |  B Back";
+    if (app->view == VIEW_INFO)
+        return app->info_can_scroll ? "A Launch  |  B Back  |  Up/Down Scroll" : "A Launch  |  B Back";
     if (app->view == VIEW_KEYPAD)
         return "A Type    B Back";
     if (app->view == VIEW_HOME || app->view == VIEW_SYSTEMS)
@@ -2584,30 +2617,99 @@ static int list_shows_art(const App *app)
     return app->view == VIEW_GAMES || app->view == VIEW_FAVORITES;
 }
 
+static SDL_Color rating_ink(const App *app, float rating)
+{
+    if (rating >= 0.70f)
+        return color_of(app->theme.battery_green, 139, 195, 74);
+    if (rating >= 0.40f)
+        return color_of(app->theme.battery_amber, 242, 193, 78);
+    return color_of(app->theme.battery_red, 229, 96, 77);
+}
+
+static int rating_caption_h(const App *app, const Item *item)
+{
+    const char *label;
+    int tw = 0;
+    int th = 0;
+    if (!app || !item || !item->has_rating || !app->font_small)
+        return 0;
+    label = eslist_rating_label(1, item->rating);
+    if (!label)
+        return 0;
+    if (TTF_SizeUTF8(app->font_small, label, &tw, &th) != 0 || th < 1)
+        return 0;
+    return th + 6;
+}
+
+static void draw_rating_caption(App *app, int center_x, int center_w, int y, float rating)
+{
+    const char *label = eslist_rating_label(1, rating);
+    int tw = 0;
+    int th = 0;
+    int x;
+    if (!label || !app->font_small)
+        return;
+    if (TTF_SizeUTF8(app->font_small, label, &tw, &th) != 0)
+        return;
+    x = center_x + (center_w - tw) / 2;
+    if (x < 4)
+        x = 4;
+    if (x + tw > SCREEN_W - 4)
+        x = SCREEN_W - 4 - tw;
+    draw_text(app, app->font_small, label, x, y, rating_ink(app, rating), 0);
+}
+
 /* Fit the selected row's art into the shared box and pin it to the right
    edge. The picture keeps its own aspect. Labels are not moved aside:
-   the art may cover them. A missing file or a failed decode draws nothing. */
+   the art may cover them. A rating label sits directly under that picture
+   and the box is shortened so the words stay in the list band. No rating
+   leaves the box at full height. No art and no rating draws nothing. No
+   art with a rating draws a frame in the slot and the label under it. */
 static void draw_list_art(App *app, const Item *item)
 {
-    SDL_Texture *art;
+    SDL_Texture *art = NULL;
     SDL_Rect dest;
+    SDL_Rect slot;
     int aw = 0;
     int ah = 0;
     int box_w = (SCREEN_W * 2) / 5;
-    int box_h = ONION_LIST_LIMIT - ONION_LIST_TOP;
+    int band_h = ONION_LIST_LIMIT - ONION_LIST_TOP;
+    int caption = rating_caption_h(app, item);
     int box_x = SCREEN_W - box_w;
-    int box_y = ONION_LIST_TOP;
-    if (!list_shows_art(app) || !item || !item->image[0] || !file_exists(item->image))
+    if (!list_shows_art(app) || !item)
         return;
-    art = cached_texture(app, item->image);
-    if (!art) {
-        log_art_load_failure(item->image);
+    slot.x = box_x;
+    slot.y = ONION_LIST_TOP;
+    slot.w = box_w;
+    slot.h = band_h - caption;
+    if (slot.h < 48)
+        slot.h = 48;
+    if (item->image[0] && file_exists(item->image)) {
+        art = cached_texture(app, item->image);
+        if (!art)
+            log_art_load_failure(item->image);
+    }
+    if (art) {
+        SDL_QueryTexture(art, NULL, NULL, &aw, &ah);
+        fit_inside(aw, ah, slot.x, slot.y, slot.w, slot.h, &dest);
+        dest.x = slot.x + slot.w - dest.w;
+        SDL_RenderCopy(app->renderer, art, NULL, &dest);
+        if (caption)
+            draw_rating_caption(app, dest.x, dest.w, dest.y + dest.h + 4, item->rating);
         return;
     }
-    SDL_QueryTexture(art, NULL, NULL, &aw, &ah);
-    fit_inside(aw, ah, box_x, box_y, box_w, box_h, &dest);
-    dest.x = box_x + box_w - dest.w;
-    SDL_RenderCopy(app->renderer, art, NULL, &dest);
+    if (!caption)
+        return;
+    dest.x = slot.x + 10;
+    dest.y = slot.y + 10;
+    dest.w = slot.w - 20;
+    dest.h = slot.h - 10;
+    if (dest.w > 4 && dest.h > 4) {
+        SDL_Color edge = color_of(app->theme.hint_color, 0xD8, 0xBC, 0x7E);
+        SDL_SetRenderDrawColor(app->renderer, edge.r, edge.g, edge.b, 255);
+        SDL_RenderDrawRect(app->renderer, &dest);
+    }
+    draw_rating_caption(app, dest.x, dest.w, dest.y + dest.h + 4, item->rating);
 }
 
 static int adjuster_kind(ItemKind kind)
@@ -2869,7 +2971,10 @@ static const char *list_hints(const App *app)
         return "A Select";
     if (app->view == VIEW_RECENTS)
         return "A Select  |  B Back  |  Y Favorite  |  Left/Right Page";
-    if (app->view == VIEW_GAMES || app->view == VIEW_FAVORITES)
+    /* Settings can open a folder through this same view. X stays on game lists. */
+    if (app->view == VIEW_FAVORITES || (app->view == VIEW_GAMES && app->back_view != VIEW_SETTINGS))
+        return "A Select  |  B Back  |  Y Favorite  |  X Info";
+    if (app->view == VIEW_GAMES)
         return "A Select  |  B Back  |  Y Favorite";
     if (app->view == VIEW_NETINFO)
         return "B Back";
@@ -3037,9 +3142,260 @@ static int wifi_row_forgettable(const App *app)
            (strcmp(item->badge, "Connected") == 0 || strcmp(item->badge, "Saved") == 0);
 }
 
+static char *info_line_at(App *app, int index)
+{
+    return app->info_lines + (size_t)index * INFO_LINE_CHARS;
+}
+
+static void info_clear_lines(App *app)
+{
+    free(app->info_lines);
+    app->info_lines = NULL;
+    app->info_line_count = 0;
+    app->info_wrapped_w = 0;
+}
+
+static const char *utf8_step(const char *p, const char *end)
+{
+    const char *next = p + 1;
+    if (next > end)
+        return end;
+    while (next < end && ((unsigned char)*next & 0xC0) == 0x80)
+        next++;
+    return next;
+}
+
+static int span_fits(TTF_Font *font, const char *start, const char *end, int max_w)
+{
+    char buf[INFO_LINE_CHARS];
+    int tw = 0;
+    int th = 0;
+    size_t n = (size_t)(end - start);
+    if (n == 0)
+        return 1;
+    if (n >= sizeof(buf))
+        return 0;
+    memcpy(buf, start, n);
+    buf[n] = '\0';
+    if (TTF_SizeUTF8(font, buf, &tw, &th) != 0)
+        return 0;
+    return tw <= max_w;
+}
+
+/* Word wrap into a fixed table. A newline in the gamelist starts a line.
+   Lines are measured with the list font so the scrollbar matches the draw. */
+static void info_wrap(App *app, TTF_Font *font, const char *text, int max_w)
+{
+    const char *p;
+    info_clear_lines(app);
+    app->info_lines = calloc((size_t)INFO_MAX_LINES, INFO_LINE_CHARS);
+    if (!app->info_lines)
+        return;
+    app->info_wrapped_w = max_w;
+    if (!text || !text[0] || !font || max_w < 16)
+        return;
+    p = text;
+    while (*p && app->info_line_count < INFO_MAX_LINES) {
+        const char *nl = strchr(p, '\n');
+        const char *stop = nl ? nl : p + strlen(p);
+        const char *cursor = p;
+        if (cursor == stop)
+            str_copy(info_line_at(app, app->info_line_count++), INFO_LINE_CHARS, "");
+        while (cursor < stop && app->info_line_count < INFO_MAX_LINES) {
+            const char *scan = cursor;
+            const char *last_space = NULL;
+            char *slot;
+            size_t n;
+            while (scan < stop) {
+                const char *next = utf8_step(scan, stop);
+                if (!span_fits(font, cursor, next, max_w))
+                    break;
+                if (*scan == ' ')
+                    last_space = scan;
+                scan = next;
+            }
+            if (scan == cursor)
+                scan = utf8_step(cursor, stop);
+            else if (scan < stop && last_space && last_space > cursor)
+                scan = last_space;
+            n = (size_t)(scan - cursor);
+            slot = info_line_at(app, app->info_line_count);
+            if (n >= INFO_LINE_CHARS)
+                n = INFO_LINE_CHARS - 1;
+            memcpy(slot, cursor, n);
+            slot[n] = '\0';
+            while (n > 0 && slot[n - 1] == ' ') {
+                n--;
+                slot[n] = '\0';
+            }
+            app->info_line_count++;
+            cursor = scan;
+            while (cursor < stop && *cursor == ' ')
+                cursor++;
+        }
+        p = nl ? nl + 1 : stop;
+    }
+}
+
+static int draw_info_row(App *app, TTF_Font *font, const char *label, const char *value, int x, int y, int w,
+                         SDL_Color ink, int line_h)
+{
+    char buf[192];
+    char shown[192];
+    if (!value || !value[0] || !font || w < 16)
+        return y;
+    if (label && label[0])
+        snprintf(buf, sizeof(buf), "%s  %s", label, value);
+    else
+        str_copy(buf, sizeof(buf), value);
+    ellipsize_text(font, buf, w, shown, sizeof(shown));
+    draw_text(app, font, shown, x, y, ink, 0);
+    return y + line_h;
+}
+
+static void draw_info_scrollbar(App *app, SDL_Rect track, int scroll, int visible, int total)
+{
+    SDL_Color hint = color_of(app->theme.hint_color, 0xD8, 0xBC, 0x7E);
+    SDL_Rect thumb;
+    int max_scroll;
+    int thumb_h;
+    if (total <= visible || track.h < 8)
+        return;
+    SDL_SetRenderDrawColor(app->renderer, hint.r, hint.g, hint.b, 50);
+    SDL_RenderFillRect(app->renderer, &track);
+    thumb_h = track.h * visible / total;
+    if (thumb_h < 12)
+        thumb_h = 12;
+    if (thumb_h > track.h)
+        thumb_h = track.h;
+    max_scroll = total - visible;
+    thumb.x = track.x;
+    thumb.w = track.w;
+    thumb.h = thumb_h;
+    thumb.y = track.y;
+    if (max_scroll > 0)
+        thumb.y = track.y + (track.h - thumb_h) * scroll / max_scroll;
+    SDL_SetRenderDrawColor(app->renderer, hint.r, hint.g, hint.b, 230);
+    SDL_RenderFillRect(app->renderer, &thumb);
+}
+
+/* Art at the top left, fields beside it, description underneath. Missing
+   fields are skipped, so a bare ROM is the name in the title and the system. */
+static void draw_info(App *app)
+{
+    TTF_Font *font = app->font ? app->font : app->font_small;
+    SDL_Color text = color_of(app->theme.list_color, 0xF4, 0xEB, 0xDD);
+    SDL_Rect art_box = {16, ONION_LIST_TOP, 0, 0};
+    int field_x = 16;
+    int field_w = SCREEN_W - 32;
+    int y = ONION_LIST_TOP;
+    int art_bottom = ONION_LIST_TOP;
+    int line_h = 28;
+    int tw = 0;
+    int th = 0;
+    int desc_top;
+    int desc_bottom;
+    int text_w;
+    int i;
+    const EsEntry *meta = &app->info_game;
+    const char *rating;
+
+    draw_background(app);
+    draw_onion_title(app);
+    draw_battery_widget(app);
+
+    if (meta->image[0] && file_exists(meta->image)) {
+        SDL_Texture *tex = cached_texture(app, meta->image);
+        if (!tex)
+            log_art_load_failure(meta->image);
+        if (tex) {
+            int aw = 0;
+            int ah = 0;
+            SDL_QueryTexture(tex, NULL, NULL, &aw, &ah);
+            fit_inside(aw, ah, 16, ONION_LIST_TOP, 210, 220, &art_box);
+            art_box.x = 16;
+            art_box.y = ONION_LIST_TOP;
+            SDL_RenderCopy(app->renderer, tex, NULL, &art_box);
+            art_bottom = art_box.y + art_box.h;
+            field_x = art_box.x + art_box.w + 12;
+            field_w = SCREEN_W - field_x - 16;
+        }
+    }
+    if (field_w < 140) {
+        field_x = 16;
+        field_w = SCREEN_W - 32;
+        y = art_bottom + 8;
+    }
+    if (font && TTF_SizeUTF8(font, "Ag", &tw, &th) == 0 && th > 0)
+        line_h = th + 6;
+
+    if (app->info_system[0])
+        y = draw_info_row(app, font, NULL, app->info_system, field_x, y, field_w, text, line_h);
+    rating = eslist_rating_label(meta->has_rating, meta->rating);
+    if (rating)
+        y = draw_info_row(app, font, NULL, rating, field_x, y, field_w, rating_ink(app, meta->rating), line_h);
+    y = draw_info_row(app, font, "Released", meta->releasedate, field_x, y, field_w, text, line_h);
+    y = draw_info_row(app, font, "Developer", meta->developer, field_x, y, field_w, text, line_h);
+    y = draw_info_row(app, font, "Publisher", meta->publisher, field_x, y, field_w, text, line_h);
+    y = draw_info_row(app, font, "Genre", meta->genre, field_x, y, field_w, text, line_h);
+    y = draw_info_row(app, font, "Players", meta->players, field_x, y, field_w, text, line_h);
+
+    desc_top = y + 8;
+    if (art_bottom + 8 > desc_top)
+        desc_top = art_bottom + 8;
+    desc_bottom = onion_footer_top(SCREEN_H) - 8;
+    app->info_can_scroll = 0;
+    app->info_visible = 0;
+    if (meta->desc && meta->desc[0] && font && desc_bottom - desc_top >= line_h) {
+        SDL_Rect clip;
+        SDL_Rect track;
+        int visible;
+        text_w = SCREEN_W - 16 - 18;
+        if (text_w < 80)
+            text_w = 80;
+        if (!app->info_lines || app->info_wrapped_w != text_w)
+            info_wrap(app, font, meta->desc, text_w);
+        visible = (desc_bottom - desc_top) / line_h;
+        if (visible < 1)
+            visible = 1;
+        if (app->info_scroll < 0)
+            app->info_scroll = 0;
+        if (app->info_line_count > visible && app->info_scroll > app->info_line_count - visible)
+            app->info_scroll = app->info_line_count - visible;
+        if (app->info_line_count <= visible)
+            app->info_scroll = 0;
+        app->info_visible = visible;
+        app->info_can_scroll = app->info_line_count > visible;
+        clip.x = 0;
+        clip.y = desc_top;
+        clip.w = SCREEN_W;
+        clip.h = desc_bottom - desc_top;
+        SDL_RenderSetClipRect(app->renderer, &clip);
+        for (i = 0; i < visible; i++) {
+            int index = app->info_scroll + i;
+            if (index < 0 || index >= app->info_line_count)
+                break;
+            draw_text(app, font, info_line_at(app, index), 16, desc_top + i * line_h, text, 0);
+        }
+        SDL_RenderSetClipRect(app->renderer, NULL);
+        if (app->info_can_scroll) {
+            track.x = SCREEN_W - 12;
+            track.y = desc_top;
+            track.w = 4;
+            track.h = desc_bottom - desc_top;
+            draw_info_scrollbar(app, track, app->info_scroll, visible, app->info_line_count);
+        }
+    }
+    draw_onion_footer(app, footer_legend(app), NULL);
+}
+
 static void draw_list(App *app)
 {
     int page;
+    if (app->view == VIEW_INFO) {
+        draw_info(app);
+        return;
+    }
     if (app->view == VIEW_CLOCK)
         refresh_clock_rows(app);
     if (app->view == VIEW_HOME && theme_has_onion_home(app)) {
@@ -4778,9 +5134,129 @@ static void page_action(App *app, int direction)
         list_page(app, direction);
 }
 
+static int game_info_list(const App *app)
+{
+    if (!app)
+        return 0;
+    if (app->view == VIEW_FAVORITES)
+        return 1;
+    if (app->view == VIEW_GAMES && app->back_view != VIEW_SETTINGS)
+        return 1;
+    return 0;
+}
+
+static void close_info(App *app)
+{
+    if (!app)
+        return;
+    if (app->view == VIEW_INFO) {
+        app->view = app->info_from;
+        str_copy(app->title, sizeof(app->title), app->info_saved_title);
+    }
+    free(app->info_game.desc);
+    memset(&app->info_game, 0, sizeof(app->info_game));
+    info_clear_lines(app);
+    app->info_scroll = 0;
+    app->info_visible = 0;
+    app->info_can_scroll = 0;
+    app->info_system[0] = '\0';
+    app->info_saved_title[0] = '\0';
+}
+
+static void info_system_name(const App *app, const Game *game, char *dst, size_t dst_len)
+{
+    const System *system;
+    if (!dst || dst_len == 0)
+        return;
+    dst[0] = '\0';
+    system = app->open_system;
+    if ((!system || !system->fullname[0]) && game && game->system[0])
+        system = catalog_find_system(&app->catalog, game->system);
+    if (system && system->fullname[0])
+        str_copy(dst, dst_len, system->fullname);
+    else if (system && system->name[0])
+        str_copy(dst, dst_len, system->name);
+    else if (game && game->system[0])
+        str_copy(dst, dst_len, game->system);
+}
+
+static void open_info(App *app)
+{
+    Game game;
+    ListEntry entry;
+    const Item *item;
+    if (!game_info_list(app))
+        return;
+    if (!current_game(app, &game, &entry) || game.is_dir)
+        return;
+    if (app->selected < 0 || app->selected >= app->item_count)
+        return;
+    item = &app->items[app->selected];
+    close_info(app);
+    app->info_from = app->view;
+    str_copy(app->info_saved_title, sizeof(app->info_saved_title), app->title);
+    str_copy(app->title, sizeof(app->title), item->label[0] ? item->label : game.name);
+    info_system_name(app, &game, app->info_system, sizeof(app->info_system));
+    app->info_entry = entry;
+    eslist_read_game(game.path, &app->info_game);
+    if (item->image[0])
+        str_copy(app->info_game.image, sizeof(app->info_game.image), item->image);
+    if (!app->info_game.has_rating && item->has_rating) {
+        app->info_game.has_rating = 1;
+        app->info_game.rating = item->rating;
+    }
+    app->info_scroll = 0;
+    app->view = VIEW_INFO;
+}
+
+/* Up and down move the description. Returns 1 when this screen owns the key,
+   including when there is nothing to scroll, so the list behind it stays. */
+static int info_move(App *app, int delta)
+{
+    int max_scroll;
+    if (!app || app->view != VIEW_INFO)
+        return 0;
+    if (!app->info_can_scroll || delta == 0)
+        return 1;
+    app->info_scroll += delta > 0 ? 1 : -1;
+    if (app->info_scroll < 0)
+        app->info_scroll = 0;
+    max_scroll = app->info_line_count - app->info_visible;
+    if (max_scroll < 0)
+        max_scroll = 0;
+    if (app->info_scroll > max_scroll)
+        app->info_scroll = max_scroll;
+    return 1;
+}
+
+static void info_page(App *app, int direction)
+{
+    int step;
+    int i;
+    if (!app || app->view != VIEW_INFO || direction == 0)
+        return;
+    step = app->info_visible > 1 ? app->info_visible - 1 : 4;
+    for (i = 0; i < step; i++)
+        info_move(app, direction);
+}
+
+static void on_x(App *app)
+{
+    if (!app || app->view == VIEW_INFO)
+        return;
+    open_info(app);
+}
+
 static void activate(App *app)
 {
     const Item *item;
+    if (app->view == VIEW_INFO) {
+        if (!app->info_entry.command[0])
+            list_entry_command(&app->info_entry, &app->catalog, app->info_entry.command,
+                               sizeof(app->info_entry.command));
+        launch_command(app, app->info_entry.command, &app->info_entry);
+        return;
+    }
     if (app->view == VIEW_KEYPAD) {
         keypad_press(app);
         return;
@@ -4906,6 +5382,10 @@ static void activate(App *app)
 
 static void go_back(App *app)
 {
+    if (app->view == VIEW_INFO) {
+        close_info(app);
+        return;
+    }
     if (app->clock_edit) {
         app->clock_edit = 0;
         return;
@@ -5003,6 +5483,8 @@ static void toggle_favorite(App *app)
 
 static void on_y(App *app)
 {
+    if (app->view == VIEW_INFO)
+        return;
     if (app->view == VIEW_WIFI && app->selected >= 0 && app->selected < app->item_count) {
         const Item *item = &app->items[app->selected];
         if (wifi_row_forgettable(app))
@@ -5451,6 +5933,19 @@ int ui_run(void)
                         keypad_press(&app);
                     else if (key == SDLK_BACKSPACE || key == SDLK_b)
                         go_back(&app);
+                } else if (app.view == VIEW_INFO) {
+                    if (key == SDLK_UP)
+                        info_move(&app, -1);
+                    else if (key == SDLK_DOWN)
+                        info_move(&app, 1);
+                    else if (key == SDLK_PAGEUP)
+                        info_page(&app, -1);
+                    else if (key == SDLK_PAGEDOWN)
+                        info_page(&app, 1);
+                    else if (key == SDLK_RETURN || key == SDLK_a)
+                        activate(&app);
+                    else if (key == SDLK_BACKSPACE || key == SDLK_b)
+                        go_back(&app);
                 } else if (app.clock_edit && (key == SDLK_UP || key == SDLK_DOWN))
                     clock_nudge_field(&app.clock_draft, app.clock_edit, app.clock_field,
                                       key == SDLK_UP ? 1 : -1, app.clock_24);
@@ -5472,6 +5967,8 @@ int ui_run(void)
                     go_back(&app);
                 else if (key == SDLK_y)
                     on_y(&app);
+                else if (key == SDLK_x)
+                    on_x(&app);
             }             else if (event.type == SDL_CONTROLLERBUTTONDOWN) {
                 SDL_GameControllerButton button = event.cbutton.button;
                 if (app.view == VIEW_KEYPAD) {
@@ -5488,6 +5985,19 @@ int ui_run(void)
                         keypad_press(&app);
                     else if (button == SDL_CONTROLLER_BUTTON_B)
                         go_back(&app);
+                } else if (app.view == VIEW_INFO) {
+                    if (button == SDL_CONTROLLER_BUTTON_DPAD_UP)
+                        info_move(&app, -1);
+                    else if (button == SDL_CONTROLLER_BUTTON_DPAD_DOWN)
+                        info_move(&app, 1);
+                    else if (button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER)
+                        info_page(&app, -1);
+                    else if (button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER)
+                        info_page(&app, 1);
+                    else if (button == SDL_CONTROLLER_BUTTON_A)
+                        activate(&app);
+                    else if (button == SDL_CONTROLLER_BUTTON_B)
+                        go_back(&app);
                 } else if (app.clock_edit && (button == SDL_CONTROLLER_BUTTON_DPAD_UP ||
                                              button == SDL_CONTROLLER_BUTTON_DPAD_DOWN))
                     clock_nudge_field(&app.clock_draft, app.clock_edit, app.clock_field,
@@ -5500,13 +6010,16 @@ int ui_run(void)
                     side_action(&app, -1);
                 else if (button == SDL_CONTROLLER_BUTTON_DPAD_RIGHT)
                     side_action(&app, 1);
-                /* Printed A is the east button and confirms. Printed B is south and goes back. */
+                /* Printed A is the east button and confirms. Printed B is south and goes back.
+                   Printed X opens the gamelist info screen. It was unbound here. */
                 else if (button == SDL_CONTROLLER_BUTTON_A)
                     activate(&app);
                 else if (button == SDL_CONTROLLER_BUTTON_B)
                     go_back(&app);
                 else if (button == SDL_CONTROLLER_BUTTON_Y)
                     on_y(&app);
+                else if (button == SDL_CONTROLLER_BUTTON_X)
+                    on_x(&app);
                 else if (button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER)
                     page_action(&app, -1);
                 else if (button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER)
@@ -5536,6 +6049,13 @@ int ui_run(void)
                         repeat_adjust = 0;
                         repeat_clock = vertical ? 1 : 2;
                         repeat_delta = delta > 0 ? 1 : -1;
+                    } else if (app.view == VIEW_INFO) {
+                        if (vertical)
+                            info_move(&app, delta);
+                        repeat_keypad = 0;
+                        repeat_adjust = 0;
+                        repeat_clock = 0;
+                        repeat_delta = vertical ? delta : 0;
                     } else if (!vertical && row_is_adjuster(&app)) {
                         nudge_adjust(&app, delta > 0 ? 1 : -1);
                         repeat_keypad = 0;
@@ -5569,6 +6089,8 @@ int ui_run(void)
                 nudge_adjust(&app, repeat_delta);
             else if (app.view == VIEW_KEYPAD && repeat_keypad)
                 keypad_move(&app, repeat_keypad == 2 ? repeat_delta : 0, repeat_keypad == 1 ? repeat_delta : 0);
+            else if (app.view == VIEW_INFO)
+                info_move(&app, repeat_delta);
             else if (app.view != VIEW_KEYPAD && !repeat_clock)
                 move_selection(&app, repeat_delta);
             next_repeat = SDL_GetTicks() + 70;
@@ -6592,7 +7114,8 @@ int ui_dump_navigation(const char *dir)
         rc = 1;
     if (expect_phrase(frame, app.font_small, "A Select", hint, 1) != 0 ||
         expect_phrase(frame, app.font_small, "B Back", hint, 1) != 0 ||
-        expect_phrase(frame, app.font_small, "Y Favorite", hint, 0) != 0)
+        expect_phrase(frame, app.font_small, "Y Favorite", hint, 0) != 0 ||
+        expect_phrase(frame, app.font_small, "X Info", hint, 0) != 0)
         rc = 1;
     {
         SDL_Surface *recents = frame ? SDL_ConvertSurfaceFormat(frame, SDL_PIXELFORMAT_RGB24, 0) : NULL;
@@ -6679,7 +7202,8 @@ int ui_dump_navigation(const char *dir)
     }
     if (expect_phrase(frame, app.font_small, "A Select", hint, 1) != 0 ||
         expect_phrase(frame, app.font_small, "B Back", hint, 1) != 0 ||
-        expect_phrase(frame, app.font_small, "Y Favorite", hint, 0) != 0)
+        expect_phrase(frame, app.font_small, "Y Favorite", hint, 0) != 0 ||
+        expect_phrase(frame, app.font_small, "X Info", hint, 0) != 0)
         rc = 1;
     {
         SDL_Color ivory = sdl_rgb(0xF4, 0xEB, 0xDD);
@@ -6762,8 +7286,45 @@ int ui_dump_navigation(const char *dir)
     } else if (expect_phrase(frame, app.font_small, "A Select", hint, 1) != 0 ||
                expect_phrase(frame, app.font_small, "B Back", hint, 1) != 0 ||
                expect_phrase(frame, app.font_small, "Y Favorite", hint, 1) != 0 ||
+               expect_phrase(frame, app.font_small, "X Info", hint, 1) != 0 ||
                expect_phrase(frame, app.font_small, "A Open", hint, 0) != 0) {
         rc = 1;
+    }
+    /* X opens info. A game with no gamelist metadata is the name and the system.
+       B returns to the same row. Nothing to scroll, so the scroll hint stays off. */
+    {
+        int kept = app.selected;
+        const char *system_name = (app.open_system && app.open_system->fullname[0]) ? app.open_system->fullname : "";
+        const char *game_name = (kept >= 0 && kept < app.item_count) ? app.items[kept].label : "";
+        SDL_Color title_ink = color_of(app.theme.title_color, 0xF4, 0xEB, 0xDD);
+        SDL_Color list_ink = color_of(app.theme.list_color, 0xF4, 0xEB, 0xDD);
+        on_x(&app);
+        if (app.view != VIEW_INFO) {
+            fprintf(stderr, "X did not open the info screen\n");
+            rc = 1;
+        } else if (draw_save(&app, dir, "info.ppm", &frame) != 0) {
+            rc = 1;
+        } else if (expect_phrase(frame, app.font_small, "A Launch", hint, 1) != 0 ||
+                   expect_phrase(frame, app.font_small, "B Back", hint, 1) != 0 ||
+                   expect_phrase(frame, app.font_small, "Up/Down Scroll", hint, 0) != 0 ||
+                   expect_phrase(frame, app.font_small, "Y Favorite", hint, 0) != 0) {
+            rc = 1;
+        } else {
+            /* Phrase search only covers the footer band. The name and the
+               system are ivory ink in the title and the first field line. */
+            int title_ink_n = count_near(frame, 12, 8, 220, 48, title_ink, 28);
+            int system_ink_n = count_near(frame, 12, 56, 400, 100, list_ink, 28);
+            if (title_ink_n < 20 || system_ink_n < 20) {
+                fprintf(stderr, "info screen name/system ink title %d system %d (\"%s\" / \"%s\")\n",
+                        title_ink_n, system_ink_n, game_name, system_name);
+                rc = 1;
+            }
+        }
+        go_back(&app);
+        if (app.view != VIEW_GAMES || app.selected != kept) {
+            fprintf(stderr, "B from info did not keep the game list selection\n");
+            rc = 1;
+        }
     }
     go_back(&app);
     if (app.view != VIEW_SYSTEMS) {

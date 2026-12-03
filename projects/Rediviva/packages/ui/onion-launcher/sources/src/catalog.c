@@ -1,5 +1,6 @@
 #include "catalog.h"
 
+#include "eslist.h"
 #include "util.h"
 
 #include <ctype.h>
@@ -628,125 +629,29 @@ static void join_path(char *dst, size_t dst_len, const char *dir, const char *na
         snprintf(dst, dst_len, "%s/%s", dir, name);
 }
 
-static void basename_copy(char *dst, size_t dst_len, const char *path)
+/* The list may live in this folder or in a parent (one gamelist.xml at the
+   system root, with ./usa/Game.zip entries). Descriptions are not loaded. */
+static int load_gamelist(const char *directory, char *list_dir, size_t list_dir_len, EsEntry **out_items,
+                         int *out_count)
 {
-    const char *slash = strrchr(path, '/');
-    str_copy(dst, dst_len, slash ? slash + 1 : path);
-}
-
-typedef struct ArtName {
-    char path[384];
-    char name[192];
-    char image[384];
-} ArtName;
-
-/* "./Imgs/a.png" and "Imgs/a.png" are rooted at the rom directory, which is
-   the system folder that holds gamelist.xml. An absolute path is kept. */
-static void resolve_media_path(char *dst, size_t dst_len, const char *directory, const char *raw)
-{
-    if (!dst || dst_len == 0)
-        return;
-    dst[0] = '\0';
-    if (!directory || !raw || !raw[0])
-        return;
-    if (raw[0] == '/') {
-        str_copy(dst, dst_len, raw);
-        return;
-    }
-    if (strncmp(raw, "./", 2) == 0)
-        raw += 2;
-    join_path(dst, dst_len, directory, raw);
-}
-
-static int load_gamelist(const char *directory, ArtName **out_items, int *out_count)
-{
-    char gamelist_path[512];
-    char *xml;
-    const char *cursor;
-    ArtName *items = NULL;
-    int count = 0;
-    int cap = 0;
-
     *out_items = NULL;
     *out_count = 0;
-    snprintf(gamelist_path, sizeof(gamelist_path), "%s/gamelist.xml", directory);
-    xml = read_file(gamelist_path, NULL);
-    if (!xml) {
-        snprintf(gamelist_path, sizeof(gamelist_path), "%s/miyoogamelist.xml", directory);
-        xml = read_file(gamelist_path, NULL);
-    }
-    if (!xml)
+    list_dir[0] = '\0';
+    if (!directory || !eslist_locate(directory, list_dir, list_dir_len))
         return 0;
-
-    cursor = xml;
-    while (cursor && *cursor) {
-        const char *plain = strstr(cursor, "<game>");
-        const char *attr = strstr(cursor, "<game ");
-        const char *end;
-        char rel_path[384];
-        char name[192];
-        char image[384];
-        char thumb[384];
-        char resolved[384];
-        char base[384];
-        if (plain && (!attr || plain <= attr))
-            cursor = plain;
-        else
-            cursor = attr;
-        if (!cursor)
-            break;
-        if (strncmp(cursor, "<gameList", 9) == 0) {
-            cursor += 9;
-            continue;
-        }
-        end = strstr(cursor, "</game>");
-        if (!end)
-            break;
-        rel_path[0] = name[0] = image[0] = thumb[0] = '\0';
-        tag_text(cursor, end, "path", rel_path, sizeof(rel_path));
-        tag_text(cursor, end, "name", name, sizeof(name));
-        tag_text(cursor, end, "image", image, sizeof(image));
-        tag_text(cursor, end, "thumbnail", thumb, sizeof(thumb));
-        if (rel_path[0]) {
-            if (count == cap) {
-                cap = cap ? cap * 2 : 32;
-                ArtName *grown = realloc(items, (size_t)cap * sizeof(*items));
-                if (!grown)
-                    break;
-                items = grown;
-            }
-            basename_copy(base, sizeof(base), rel_path);
-            memset(&items[count], 0, sizeof(items[count]));
-            str_copy(items[count].path, sizeof(items[count].path), base);
-            str_copy(items[count].name, sizeof(items[count].name), name);
-            /* <image> wins when that file is there. A missing file falls
-               through to <thumbnail>. A path that is not on disk is left
-               empty so the caller can try images/ and Imgs/. */
-            resolve_media_path(resolved, sizeof(resolved), directory, image);
-            if (!resolved[0] || !file_exists(resolved))
-                resolve_media_path(resolved, sizeof(resolved), directory, thumb);
-            if (resolved[0] && file_exists(resolved))
-                str_copy(items[count].image, sizeof(items[count].image), resolved);
-            count++;
-        }
-        cursor = end + 7;
-    }
-    free(xml);
-    *out_items = items;
-    *out_count = count;
-    return 0;
+    return eslist_load_dir(list_dir, out_items, out_count);
 }
 
-static const ArtName *find_art(const ArtName *items, int count, const char *filename)
+static void apply_entry(Game *game, const EsEntry *entry)
 {
-    int i;
-    if (!items || !filename)
-        return NULL;
-    for (i = 0; i < count; i++) {
-        if (strcasecmp(items[i].path, filename) == 0)
-            return &items[i];
-    }
-    return NULL;
+    if (!game || !entry)
+        return;
+    if (entry->name[0])
+        str_copy(game->name, sizeof(game->name), entry->name);
+    if (entry->image[0] && file_exists(entry->image))
+        str_copy(game->image, sizeof(game->image), entry->image);
+    game->has_rating = entry->has_rating;
+    game->rating = entry->has_rating ? entry->rating : 0;
 }
 
 static void guess_image(char *dst, size_t dst_len, const char *directory, const char *filename);
@@ -772,11 +677,13 @@ void catalog_display_name(const char *name, char *dst, size_t dst_len)
 void catalog_find_image(const char *rompath, char *dst, size_t dst_len)
 {
     char directory[512];
+    char list_dir[512];
     char filename[384];
+    char rel[384];
     const char *slash;
-    ArtName *arts = NULL;
+    EsEntry *arts = NULL;
     int art_count = 0;
-    const ArtName *art;
+    const EsEntry *art;
     if (!dst || dst_len == 0)
         return;
     dst[0] = '\0';
@@ -790,14 +697,18 @@ void catalog_find_image(const char *rompath, char *dst, size_t dst_len)
     memcpy(directory, rompath, (size_t)(slash - rompath));
     directory[slash - rompath] = '\0';
     str_copy(filename, sizeof(filename), slash + 1);
-    /* The rom's own folder, not whichever console list was open last. */
-    load_gamelist(directory, &arts, &art_count);
-    art = find_art(arts, art_count, filename);
+    /* The rom's own folder, not whichever console list was open last.
+       A parent gamelist is used when this folder does not have one, and the
+       match is the path relative to that file (usa/Game.zip). */
+    load_gamelist(directory, list_dir, sizeof(list_dir), &arts, &art_count);
+    if (!eslist_rom_key(list_dir, rompath, rel, sizeof(rel)))
+        str_copy(rel, sizeof(rel), filename);
+    art = eslist_find(arts, art_count, rel);
     if (art && art->image[0] && file_exists(art->image))
         str_copy(dst, dst_len, art->image);
     else
         guess_image(dst, dst_len, directory, filename);
-    free(arts);
+    eslist_free(arts, art_count);
 }
 
 static void guess_image(char *dst, size_t dst_len, const char *directory, const char *filename)
@@ -935,16 +846,17 @@ int catalog_scan(Catalog *catalog, const System *system, const char *directory)
 {
     DIR *dir;
     struct dirent *entry;
-    ArtName *arts = NULL;
+    EsEntry *arts = NULL;
     int art_count = 0;
+    char list_dir[512];
 
     catalog->game_count = 0;
     if (!directory || !dir_exists(directory))
         return 0;
-    load_gamelist(directory, &arts, &art_count);
+    load_gamelist(directory, list_dir, sizeof(list_dir), &arts, &art_count);
     dir = opendir(directory);
     if (!dir) {
-        free(arts);
+        eslist_free(arts, art_count);
         return -1;
     }
 
@@ -986,19 +898,18 @@ int catalog_scan(Catalog *catalog, const System *system, const char *directory)
             catalog_build_command(system, full, game->command, sizeof(game->command));
         }
         {
-            const ArtName *art = find_art(arts, art_count, entry->d_name);
-            if (art) {
-                if (art->name[0])
-                    str_copy(game->name, sizeof(game->name), art->name);
-                if (art->image[0] && file_exists(art->image))
-                    str_copy(game->image, sizeof(game->image), art->image);
-            }
+            char rel[384];
+            const EsEntry *art;
+            if (!eslist_rom_key(list_dir, full, rel, sizeof(rel)))
+                str_copy(rel, sizeof(rel), entry->d_name);
+            art = eslist_find(arts, art_count, rel);
+            apply_entry(game, art);
         }
         if (!game->image[0])
             guess_image(game->image, sizeof(game->image), directory, entry->d_name);
     }
     closedir(dir);
-    free(arts);
+    eslist_free(arts, art_count);
     if (catalog->game_count > 1)
         qsort(catalog->games, (size_t)catalog->game_count, sizeof(Game), game_compare);
     return catalog->game_count;

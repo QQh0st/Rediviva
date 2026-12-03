@@ -94,6 +94,12 @@ typedef struct Theme {
     ThemeColor hint_color;
     ThemeColor list_color;
     ThemeColor battery_color;
+
+    /* Battery fill. The rating label uses these same keys: green for the
+       three positive tiers, amber for Mixed, red for the two negative tiers. */
+    ThemeColor battery_green;
+    ThemeColor battery_amber;
+    ThemeColor battery_red;
 } Theme;
 
 typedef struct ThemeInfo {
