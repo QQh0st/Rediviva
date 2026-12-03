@@ -28,7 +28,7 @@ A description can be long, and a folder can hold thousands of games. The list st
 
 ## Rating label
 
-The label is centered under the cover. The cover keeps its own aspect. No rating means no label and no empty gap. No art and no rating draws nothing. No art with a rating draws a plain frame in the art slot and the label under it. This is the EmulationStation `rating` field. It is separate from the system badge in `ratings.cfg`.
+The art column is anchored to the bottom right, just above the footer. The rating label is centered under the cover and sits in that same place on every row, so a short cover does not drop the words onto the highlighted row. The cover is bottom-aligned to the label and keeps its aspect and its maximum size. A shorter cover leaves empty space above it. A cover with no rating still sits in that spot, so covers do not jump between rows. No art and no rating draws nothing. No art with a rating draws a plain frame in the art slot and the label in the same place above the footer. This is the EmulationStation `rating` field. It is separate from the system badge in `ratings.cfg`.
 
 Colors are the battery fills in `theme.json`, not separate rating colors.
 

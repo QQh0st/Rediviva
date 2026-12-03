@@ -2626,19 +2626,35 @@ static SDL_Color rating_ink(const App *app, float rating)
     return color_of(app->theme.battery_red, 229, 96, 77);
 }
 
-static int rating_caption_h(const App *app, const Item *item)
+/* Room kept under every cover for the rating line. The hint face, then
+   4px above the words and 2px before the footer bar. The gap is reserved
+   even when this row has no rating, so a cover does not drop when the
+   label is absent. */
+static int list_rating_reserve(const App *app)
 {
-    const char *label;
-    int tw = 0;
-    int th = 0;
-    if (!app || !item || !item->has_rating || !app->font_small)
-        return 0;
-    label = eslist_rating_label(1, item->rating);
-    if (!label)
-        return 0;
-    if (TTF_SizeUTF8(app->font_small, label, &tw, &th) != 0 || th < 1)
-        return 0;
-    return th + 6;
+    int line = 16;
+    if (app && app->font_small) {
+        line = TTF_FontHeight(app->font_small);
+        if (line < 1)
+            line = 16;
+    }
+    return line + 6;
+}
+
+/* The art column, bottom-right. slot is the largest box a cover may use.
+   label_y is the top of the rating line, the same on every row. */
+static void list_art_anchor(const App *app, SDL_Rect *slot, int *label_y)
+{
+    int reserve = list_rating_reserve(app);
+    int box_w = (SCREEN_W * 2) / 5;
+    slot->x = SCREEN_W - box_w;
+    slot->y = ONION_LIST_TOP;
+    slot->w = box_w;
+    slot->h = (ONION_LIST_LIMIT - ONION_LIST_TOP) - reserve;
+    if (slot->h < 1)
+        slot->h = 1;
+    if (label_y)
+        *label_y = slot->y + slot->h + 4;
 }
 
 static void draw_rating_caption(App *app, int center_x, int center_w, int y, float rating)
@@ -2659,12 +2675,14 @@ static void draw_rating_caption(App *app, int center_x, int center_w, int y, flo
     draw_text(app, app->font_small, label, x, y, rating_ink(app, rating), 0);
 }
 
-/* Fit the selected row's art into the shared box and pin it to the right
-   edge. The picture keeps its own aspect. Labels are not moved aside:
-   the art may cover them. A rating label sits directly under that picture
-   and the box is shortened so the words stay in the list band. No rating
-   leaves the box at full height. No art and no rating draws nothing. No
-   art with a rating draws a frame in the slot and the label under it. */
+/* Fit the selected row's art into the shared box and pin it to the
+   bottom-right, just above the footer. The picture keeps its own aspect.
+   A short cover leaves empty space above it, and the rating line stays
+   put whether or not this row has a rating, so the words are not drawn
+   on the highlighted row and covers do not jump. Labels are not moved
+   aside: the art may cover them. No art and no rating draws nothing.
+   No art with a rating draws a frame in the slot and the label in the
+   same place. */
 static void draw_list_art(App *app, const Item *item)
 {
     SDL_Texture *art = NULL;
@@ -2672,18 +2690,10 @@ static void draw_list_art(App *app, const Item *item)
     SDL_Rect slot;
     int aw = 0;
     int ah = 0;
-    int box_w = (SCREEN_W * 2) / 5;
-    int band_h = ONION_LIST_LIMIT - ONION_LIST_TOP;
-    int caption = rating_caption_h(app, item);
-    int box_x = SCREEN_W - box_w;
+    int label_y = 0;
     if (!list_shows_art(app) || !item)
         return;
-    slot.x = box_x;
-    slot.y = ONION_LIST_TOP;
-    slot.w = box_w;
-    slot.h = band_h - caption;
-    if (slot.h < 48)
-        slot.h = 48;
+    list_art_anchor(app, &slot, &label_y);
     if (item->image[0] && file_exists(item->image)) {
         art = cached_texture(app, item->image);
         if (!art)
@@ -2693,12 +2703,13 @@ static void draw_list_art(App *app, const Item *item)
         SDL_QueryTexture(art, NULL, NULL, &aw, &ah);
         fit_inside(aw, ah, slot.x, slot.y, slot.w, slot.h, &dest);
         dest.x = slot.x + slot.w - dest.w;
+        dest.y = slot.y + slot.h - dest.h;
         SDL_RenderCopy(app->renderer, art, NULL, &dest);
-        if (caption)
-            draw_rating_caption(app, dest.x, dest.w, dest.y + dest.h + 4, item->rating);
+        if (item->has_rating)
+            draw_rating_caption(app, dest.x, dest.w, label_y, item->rating);
         return;
     }
-    if (!caption)
+    if (!item->has_rating)
         return;
     dest.x = slot.x + 10;
     dest.y = slot.y + 10;
@@ -2709,7 +2720,7 @@ static void draw_list_art(App *app, const Item *item)
         SDL_SetRenderDrawColor(app->renderer, edge.r, edge.g, edge.b, 255);
         SDL_RenderDrawRect(app->renderer, &dest);
     }
-    draw_rating_caption(app, dest.x, dest.w, dest.y + dest.h + 4, item->rating);
+    draw_rating_caption(app, dest.x, dest.w, label_y, item->rating);
 }
 
 static int adjuster_kind(ItemKind kind)
@@ -6437,13 +6448,43 @@ static int check_list_art(App *app, const char *dir, SDL_Surface **frame)
     app->selected = 0;
     if (draw_save(app, dir, "list-art-wide.ppm", frame) != 0)
         return -1;
-    /* 400x100 fits as 256x64, right edge on the screen, centered in y 60..420.
-       The old 164x220 box did not reach x=400, and it was much taller. */
-    if (art_pixel(*frame, 400, 240, red, 1) != 0 ||
-        art_pixel(*frame, 630, 240, red, 1) != 0 ||
-        art_pixel(*frame, 512, 100, red, 0) != 0 ||
-        art_pixel(*frame, 512, 300, red, 0) != 0)
-        rc = -1;
+    /* 400x100 fits as 256x64, right edge on the screen, bottom of the art
+       column. The space above a short cover stays empty. */
+    {
+        SDL_Rect slot;
+        SDL_Rect fitted;
+        int label_y = 0;
+        SDL_Color green = color_of(app->theme.battery_green, 139, 195, 74);
+        int line = list_rating_reserve(app) - 6;
+        list_art_anchor(app, &slot, &label_y);
+        fit_inside(400, 100, slot.x, slot.y, slot.w, slot.h, &fitted);
+        fitted.x = slot.x + slot.w - fitted.w;
+        fitted.y = slot.y + slot.h - fitted.h;
+        if (art_pixel(*frame, fitted.x + 16, fitted.y + fitted.h / 2, red, 1) != 0 ||
+            art_pixel(*frame, fitted.x + fitted.w - 8, fitted.y + 4, red, 1) != 0 ||
+            art_pixel(*frame, fitted.x + fitted.w / 2, fitted.y - 12, red, 0) != 0 ||
+            art_pixel(*frame, 512, 240, red, 0) != 0)
+            rc = -1;
+        /* A rating does not move the cover. The label stays on the reserved
+           line above the footer, not on the highlighted row. */
+        app->items[0].has_rating = 1;
+        app->items[0].rating = 0.90f;
+        if (draw_save(app, dir, "list-art-rated.ppm", frame) != 0)
+            return -1;
+        if (art_pixel(*frame, fitted.x + 16, fitted.y + fitted.h / 2, red, 1) != 0 ||
+            art_pixel(*frame, fitted.x + fitted.w / 2, fitted.y - 12, red, 0) != 0)
+            rc = -1;
+        hits = count_near(*frame, slot.x, label_y, SCREEN_W - 4, label_y + line, green, 48);
+        if (hits < 20) {
+            fprintf(stderr, "rating label is not above the footer (%d green pixels)\n", hits);
+            rc = -1;
+        }
+        hits = count_near(*frame, slot.x, 180, SCREEN_W, 280, green, 48);
+        if (hits > 0) {
+            fprintf(stderr, "rating label overlaps the list rows (%d green pixels)\n", hits);
+            rc = -1;
+        }
+    }
     ink = color_of(app->theme.list_color, 0xF4, 0xEB, 0xDD);
     /* Row 1 is idle and sits above the short bar. The old reserve stopped
        the label near x=430. */
@@ -6458,22 +6499,46 @@ static int check_list_art(App *app, const char *dir, SDL_Surface **frame)
     app->selected = 1;
     if (draw_save(app, dir, "list-art-tall.ppm", frame) != 0)
         return -1;
-    /* 200x400 fits as 180x360 at x=460, y=60. The old box ended near y=270. */
-    if (art_pixel(*frame, 500, 80, blue, 1) != 0 ||
-        art_pixel(*frame, 630, 240, blue, 1) != 0 ||
-        art_pixel(*frame, 500, 400, blue, 1) != 0 ||
-        art_pixel(*frame, 620, 400, blue, 1) != 0 ||
-        art_pixel(*frame, 430, 240, blue, 0) != 0 ||
-        art_pixel(*frame, 200, 20, blue, 0) != 0 ||
-        art_pixel(*frame, 500, 430, blue, 0) != 0)
-        rc = -1;
+    /* 200x400 fills the column height and stays right-aligned. The rating
+       line is reserved under it, so the picture stops above the footer. */
+    {
+        SDL_Rect slot;
+        SDL_Rect fitted;
+        int label_y = 0;
+        list_art_anchor(app, &slot, &label_y);
+        fit_inside(200, 400, slot.x, slot.y, slot.w, slot.h, &fitted);
+        fitted.x = slot.x + slot.w - fitted.w;
+        fitted.y = slot.y + slot.h - fitted.h;
+        if (art_pixel(*frame, fitted.x + 8, fitted.y + 16, blue, 1) != 0 ||
+            art_pixel(*frame, fitted.x + fitted.w - 8, slot.y + slot.h / 2, blue, 1) != 0 ||
+            art_pixel(*frame, fitted.x + 8, fitted.y + fitted.h - 4, blue, 1) != 0 ||
+            art_pixel(*frame, fitted.x - 16, slot.y + slot.h / 2, blue, 0) != 0 ||
+            art_pixel(*frame, 200, 20, blue, 0) != 0 ||
+            art_pixel(*frame, fitted.x + 8, label_y + 2, blue, 0) != 0)
+            rc = -1;
+    }
 
     app->selected = 2;
+    app->items[2].has_rating = 1;
+    app->items[2].rating = 0.90f;
     if (draw_save(app, dir, "list-art-missing.ppm", frame) != 0)
         return -1;
     if (art_pixel(*frame, 512, 240, red, 0) != 0 ||
         art_pixel(*frame, 500, 200, blue, 0) != 0)
         rc = -1;
+    /* No art still puts the label on the same line above the footer. */
+    {
+        SDL_Rect slot;
+        int label_y = 0;
+        int line = list_rating_reserve(app) - 6;
+        SDL_Color green = color_of(app->theme.battery_green, 139, 195, 74);
+        list_art_anchor(app, &slot, &label_y);
+        hits = count_near(*frame, slot.x, label_y, SCREEN_W - 4, label_y + line, green, 48);
+        if (hits < 20) {
+            fprintf(stderr, "rating label without art left its anchor (%d green pixels)\n", hits);
+            rc = -1;
+        }
+    }
     return rc;
 }
 
