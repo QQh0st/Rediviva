@@ -24,6 +24,10 @@ typedef struct Game {
     char command[768];
     char system[64];
     int is_dir;
+    /* ES rating is 0..1. has_rating is 0 when the tag is missing, empty,
+       or not a number in that range. The description is not stored here. */
+    int has_rating;
+    float rating;
 } Game;
 
 typedef struct Catalog {

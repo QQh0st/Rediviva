@@ -12,6 +12,9 @@
     "page": "#D8BC7E",
     "total": "#D8BC7E",
     "battery": "#D8BC7E",
+    "batteryGreen": "#8BC34A",
+    "batteryAmber": "#F2C14E",
+    "batteryRed": "#E5604D",
     "grid": "#F4EBDD",
     "gridSelected": "#2B2A28",
     "icon": "#D8BC7E"

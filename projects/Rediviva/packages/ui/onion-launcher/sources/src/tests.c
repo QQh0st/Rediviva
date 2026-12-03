@@ -1,6 +1,7 @@
 #include "bgm.h"
 #include "catalog.h"
 #include "clock.h"
+#include "eslist.h"
 #include "json.h"
 #include "lists.h"
 #include "ratings.h"
@@ -688,6 +689,12 @@ static void test_default_palette(void)
     expect(theme.title_color.r == 0xF4 && theme.title_color.g == 0xEB && theme.title_color.b == 0xDD, "ivory title");
     expect(theme.hint_color.r == 0xD8 && theme.hint_color.g == 0xBC && theme.hint_color.b == 0x7E, "gold hint");
     expect(theme.page_color.r == 0xD8 && theme.battery_color.r == 0xD8 && theme.grid_color.r == 0xF4, "page battery grid");
+    expect(theme.battery_green.r == 139 && theme.battery_green.g == 195 && theme.battery_green.b == 74,
+           "battery green is the fill already drawn on the widget");
+    expect(theme.battery_amber.r == 242 && theme.battery_amber.g == 193 && theme.battery_amber.b == 78,
+           "battery amber is the fill already drawn on the widget");
+    expect(theme.battery_red.r == 229 && theme.battery_red.g == 96 && theme.battery_red.b == 77,
+           "battery red is the fill already drawn on the widget");
     expect(theme.grid_selected.r == 0x2B && theme.grid_selected.g == 0x2A && theme.grid_selected.b == 0x28, "charcoal on fill");
     expect(theme.icon.set == 1 && theme.icon.r == 0xD8 && theme.icon.g == 0xBC && theme.icon.b == 0x7E, "gold icons");
     expect(theme.osd_opacity == 85, "Default OSD opacity is 85");
@@ -1742,6 +1749,239 @@ static void test_bgm_gapless(const char *root)
     }
 }
 
+static void expect_label(int has, float rating, const char *want, const char *message)
+{
+    const char *got = eslist_rating_label(has, rating);
+    if (!want)
+        expect(got == NULL, message);
+    else
+        expect(got && strcmp(got, want) == 0, message);
+}
+
+static const EsEntry *entry_named(const EsEntry *items, int count, const char *name)
+{
+    int i;
+    for (i = 0; i < count; i++) {
+        if (strcmp(items[i].name, name) == 0)
+            return &items[i];
+    }
+    return NULL;
+}
+
+/* EmulationStation gamelist.xml, read as written. No Rediviva tags. */
+static void test_es_gamelist(const char *root)
+{
+    char decoded[128];
+    char date[64];
+    EsEntry *items = NULL;
+    int count = 0;
+    const EsEntry *usa;
+    const EsEntry *japan;
+    const EsEntry *root_game;
+    const EsEntry *only;
+    const char *xml =
+        "<?xml version=\"1.0\"?>\n"
+        "<gameList>\n"
+        "<game id=\"7\" source=\"screenscraper\">\n"
+        "<path>./usa/Game.zip</path>\n"
+        "<name>USA &amp; Game</name>\n"
+        "<desc><![CDATA[A < B &amp; C]]></desc>\n"
+        "<rating>0.85</rating>\n"
+        "<releasedate>19940418T153000</releasedate>\n"
+        "<developer>Dev &lt;X&gt;</developer>\n"
+        "<publisher>&quot;Pub&quot;</publisher>\n"
+        "<genre>Puzzle</genre>\n"
+        "<players>1-2</players>\n"
+        "<video>./movies/ignored.mp4</video>\n"
+        "<image>./images/usa.png</image>\n"
+        "</game>\n"
+        "<game>\n"
+        "<path>./japan/Game.zip</path>\n"
+        "<name>Japan Game</name>\n"
+        "<desc>Rock &#169; &#xA9;</desc>\n"
+        "<rating>0.19</rating>\n"
+        "<releasedate>19940101T000000</releasedate>\n"
+        "</game>\n"
+        "<game id='root'>\n"
+        "<path>./Game.zip</path>\n"
+        "<name>Root Game</name>\n"
+        "<rating></rating>\n"
+        "</game>\n"
+        "<game>\n"
+        "<path>./folder/Unique.zip</path>\n"
+        "<name>Unique Title</name>\n"
+        "<rating>nope</rating>\n"
+        "</game>\n"
+        "<game>\n"
+        "<path>./Empty Rate.zip</path>\n"
+        "<name>Empty Rate</name>\n"
+        "<rating>   </rating>\n"
+        "</game>\n"
+        "<game>\n"
+        "<path>./High.zip</path>\n"
+        "<name>High</name>\n"
+        "<rating>1.5</rating>\n"
+        "</game>\n"
+        "<game>\n"
+        "<path>./Low.zip</path>\n"
+        "<name>Low</name>\n"
+        "<rating>-0.1</rating>\n"
+        "</game>\n"
+        "<!-- <game><path>./Hidden.zip</path><name>Hidden</name></game> -->\n"
+        "</gameList>\n";
+
+    eslist_cache_clear();
+    eslist_xml_decode("Rock &amp; Roll &lt;3&gt; &quot;Q&quot; &apos;s", decoded, sizeof(decoded));
+    expect(strcmp(decoded, "Rock & Roll <3> \"Q\" 's") == 0, "named entities decode once");
+    eslist_xml_decode("&#60;&#x3e;", decoded, sizeof(decoded));
+    expect(strcmp(decoded, "<>") == 0, "decimal and hex references");
+    eslist_xml_decode("&#169;", decoded, sizeof(decoded));
+    expect(strcmp(decoded, "\xC2\xA9") == 0, "decimal reference is UTF-8");
+    eslist_xml_decode("&#xA9;", decoded, sizeof(decoded));
+    expect(strcmp(decoded, "\xC2\xA9") == 0, "hex reference is UTF-8");
+    eslist_xml_decode("<![CDATA[A < B &amp; C]]>", decoded, sizeof(decoded));
+    expect(strcmp(decoded, "A < B &amp; C") == 0, "CDATA is literal, including an entity");
+    eslist_xml_decode("A &amp; <![CDATA[B < C]]> D", decoded, sizeof(decoded));
+    expect(strcmp(decoded, "A & B < C D") == 0, "text and CDATA are concatenated");
+    eslist_xml_decode("&amp;lt;", decoded, sizeof(decoded));
+    expect(strcmp(decoded, "&lt;") == 0, "a double-escaped entity is one pass");
+
+    expect(eslist_parse(xml, NULL, 1, NULL, &items, &count) == 0, "gamelist parses");
+    expect(count == 7, "attribute games are read and a comment is not");
+    usa = eslist_find(items, count, "usa/Game.zip");
+    japan = eslist_find(items, count, "./japan/Game.zip");
+    root_game = eslist_find(items, count, "Game.zip");
+    only = eslist_find(items, count, "Unique.zip");
+    expect(usa && strcmp(usa->name, "USA & Game") == 0, "relative path picks the usa subfolder");
+    expect(usa && strcmp(usa->desc, "A < B &amp; C") == 0, "description CDATA is kept");
+    expect(usa && usa->has_rating && usa->rating >= 0.85f && usa->rating < 0.86f, "rating 0.85 parses");
+    expect(usa && strcmp(usa->releasedate, "April 18, 1994") == 0, "full release date");
+    expect(usa && strcmp(usa->developer, "Dev <X>") == 0, "developer entities");
+    expect(usa && strcmp(usa->publisher, "\"Pub\"") == 0, "publisher quotes");
+    expect(usa && strcmp(usa->genre, "Puzzle") == 0, "genre");
+    expect(usa && strcmp(usa->players, "1-2") == 0, "players");
+    expect(usa && strcmp(usa->image, "./images/usa.png") == 0, "image path is kept when no directory is given");
+    expect(usa && strstr(usa->name, "ignored") == NULL, "unknown tags are not the name");
+    expect(japan && strcmp(japan->name, "Japan Game") == 0, "japan subfolder does not collide with usa");
+    expect(japan && japan->desc && strstr(japan->desc, "\xC2\xA9") != NULL, "numeric references in a description");
+    expect(japan && strcmp(japan->releasedate, "1994") == 0, "January 1 is the year only");
+    expect(root_game && strcmp(root_game->name, "Root Game") == 0, "root Game.zip is not a subfolder entry");
+    expect(root_game && !root_game->has_rating, "empty rating is no rating");
+    expect(only && strcmp(only->name, "Unique Title") == 0, "file name fallback when the relative path misses");
+    expect(entry_named(items, count, "Empty Rate") && !entry_named(items, count, "Empty Rate")->has_rating,
+           "whitespace rating is no rating");
+    expect(entry_named(items, count, "High") && !entry_named(items, count, "High")->has_rating,
+           "a rating above 1 is unparsable");
+    expect(entry_named(items, count, "Low") && !entry_named(items, count, "Low")->has_rating,
+           "a rating below 0 is unparsable");
+    expect(eslist_find(items, count, "Hidden.zip") == NULL, "a commented game is ignored");
+    eslist_free(items, count);
+    items = NULL;
+
+    expect_label(1, 0.85f, "Very Positive", "0.85 is Very Positive");
+    expect_label(1, 0.84f, "Positive", "0.84 is Positive");
+    expect_label(1, 0.80f, "Positive", "0.80 is Positive");
+    expect_label(1, 0.70f, "Mostly Positive", "0.70 is Mostly Positive");
+    expect_label(1, 0.40f, "Mixed", "0.40 is Mixed");
+    expect_label(1, 0.20f, "Mostly Negative", "0.20 is Mostly Negative");
+    expect_label(1, 0.19f, "Negative", "0.19 is Negative");
+    expect_label(0, 0.90f, NULL, "missing rating has no label");
+    expect_label(1, 0.0f, "Negative", "a real zero is Negative");
+
+    expect(eslist_format_releasedate("19940418T000000", date, sizeof(date)) == 1 &&
+               strcmp(date, "April 18, 1994") == 0,
+           "YYYYMMDDTHHMMSS");
+    expect(eslist_format_releasedate("19940101T120000", date, sizeof(date)) == 1 && strcmp(date, "1994") == 0,
+           "January 1 with a time is still the year");
+    expect(eslist_format_releasedate("20000229T000000", date, sizeof(date)) == 1 &&
+               strcmp(date, "February 29, 2000") == 0,
+           "a leap day parses");
+    expect(eslist_format_releasedate("19940229T000000", date, sizeof(date)) == 0 && date[0] == '\0',
+           "a non-leap February 29 is unparsable");
+    expect(eslist_format_releasedate("1994-04-18", date, sizeof(date)) == 0, "a dashed date is unparsable");
+    expect(eslist_format_releasedate("19941301T000000", date, sizeof(date)) == 0, "month 13 is unparsable");
+    expect(eslist_format_releasedate("", date, sizeof(date)) == 0, "an empty date is unparsable");
+
+    {
+        char snes[512];
+        char usa_dir[512];
+        char japan_dir[512];
+        char list[512];
+        char rom[512];
+        char image[512];
+        char png[512];
+        Catalog catalog;
+        System system;
+        EsEntry one;
+        int i;
+        int saw_usa = 0;
+        snprintf(snes, sizeof(snes), "%s/snes-es", root);
+        snprintf(usa_dir, sizeof(usa_dir), "%s/usa", snes);
+        snprintf(japan_dir, sizeof(japan_dir), "%s/japan", snes);
+        snprintf(png, sizeof(png), "%s/images", snes);
+        mkdir(snes, 0755);
+        mkdir(usa_dir, 0755);
+        mkdir(japan_dir, 0755);
+        mkdir(png, 0755);
+        snprintf(rom, sizeof(rom), "%s/Game.zip", usa_dir);
+        write_text(rom, "zip");
+        snprintf(rom, sizeof(rom), "%s/Game.zip", japan_dir);
+        write_text(rom, "zip");
+        snprintf(rom, sizeof(rom), "%s/Game.zip", snes);
+        write_text(rom, "zip");
+        snprintf(image, sizeof(image), "%s/usa.png", png);
+        write_text(image, "png");
+        snprintf(list, sizeof(list), "%s/gamelist.xml", snes);
+        write_text(list,
+                   "<gameList>\n"
+                   "<game><path>./usa/Game.zip</path><name>USA Cart</name>"
+                   "<image>./images/usa.png</image><rating>0.84</rating>"
+                   "<releasedate>19910623T000000</releasedate>"
+                   "<desc>A long blurb.</desc></game>\n"
+                   "<game><path>./japan/Game.zip</path><name>Japan Cart</name><rating>0.20</rating></game>\n"
+                   "<game><path>./Game.zip</path><name>Root Cart</name><rating>0.40</rating></game>\n"
+                   "</gameList>\n");
+        eslist_cache_clear();
+        memset(&system, 0, sizeof(system));
+        str_copy(system.name, sizeof(system.name), "snes");
+        str_copy(system.fullname, sizeof(system.fullname), "Super Nintendo");
+        str_copy(system.path, sizeof(system.path), snes);
+        str_copy(system.extensions, sizeof(system.extensions), ".zip");
+        catalog_init(&catalog);
+        expect(catalog_scan(&catalog, &system, usa_dir) == 1, "subfolder scan sees one rom");
+        expect(catalog.game_count == 1 && strcmp(catalog.games[0].name, "USA Cart") == 0,
+               "parent gamelist matches usa/Game.zip");
+        expect(catalog.games[0].has_rating && catalog.games[0].rating >= 0.84f && catalog.games[0].rating < 0.85f,
+               "scan keeps the rating and not the description");
+        expect(strstr(catalog.games[0].image, "usa.png") != NULL, "subfolder image resolves from the list directory");
+        catalog_scan(&catalog, &system, japan_dir);
+        expect(catalog.game_count == 1 && strcmp(catalog.games[0].name, "Japan Cart") == 0,
+               "japan/Game.zip does not reuse the usa entry");
+        catalog_scan(&catalog, &system, snes);
+        for (i = 0; i < catalog.game_count; i++) {
+            if (strcmp(catalog.games[i].name, "Root Cart") == 0)
+                saw_usa = 1;
+            expect(strcmp(catalog.games[i].name, "USA Cart") != 0, "a directory is not renamed from a nested rom");
+        }
+        expect(saw_usa, "the root rom uses the root gamelist entry");
+        snprintf(rom, sizeof(rom), "%s/usa/Game.zip", snes);
+        expect(eslist_read_game(rom, &one) == 1, "info lookup finds the subfolder entry");
+        expect(strcmp(one.name, "USA Cart") == 0, "info name");
+        expect(one.desc && strcmp(one.desc, "A long blurb.") == 0, "description is loaded for one game");
+        expect(strcmp(one.releasedate, "June 23, 1991") == 0, "info date");
+        free(one.desc);
+        snprintf(list, sizeof(list), "%s/miyoogamelist.xml", japan_dir);
+        write_text(list,
+                   "<gameList><game><path>./Game.zip</path><name>Miyoo Cart</name><rating>0.70</rating></game></gameList>\n");
+        eslist_cache_clear();
+        catalog_scan(&catalog, &system, japan_dir);
+        expect(catalog.game_count == 1 && strcmp(catalog.games[0].name, "Miyoo Cart") == 0,
+               "miyoogamelist.xml is the fallback when gamelist.xml is absent");
+        expect(catalog.games[0].has_rating == 1, "miyoo rating is read");
+        catalog_free(&catalog);
+    }
+}
+
 static void test_shared_chrome(void)
 {
     OnionRect games = onion_title_rect(90, 32, 460);
@@ -1779,6 +2019,7 @@ int main(void)
     test_branding_jpeg();
     test_clock_and_paging();
     test_rediviva_pack();
+    test_es_gamelist(root);
     test_shared_chrome();
     test_bgm_gapless(root);
     if (failures) {

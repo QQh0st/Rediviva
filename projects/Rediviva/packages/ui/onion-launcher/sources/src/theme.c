@@ -60,6 +60,10 @@ void theme_defaults(Theme *theme)
     color_set(&theme->grid_selected, 0x2B, 0x2A, 0x28);
     color_set(&theme->highlight, 0xE8, 0xA0, 0xCC);
     color_set(&theme->background, 0x2B, 0x2A, 0x28);
+    /* The same greens, ambers, and reds the battery widget already draws. */
+    color_set(&theme->battery_green, 139, 195, 74);
+    color_set(&theme->battery_amber, 242, 193, 78);
+    color_set(&theme->battery_red, 229, 96, 77);
     osd_from_palette(theme);
 }
 
@@ -341,6 +345,9 @@ int theme_load(Theme *theme, const char *dir)
         apply_color(colors, "page", &theme->page_color);
         apply_color(colors, "total", &theme->total_color);
         apply_color(colors, "battery", &theme->battery.color);
+        apply_color(colors, "batteryGreen", &theme->battery_green);
+        apply_color(colors, "batteryAmber", &theme->battery_amber);
+        apply_color(colors, "batteryRed", &theme->battery_red);
         apply_color(colors, "grid", &theme->grid_color);
         apply_color(colors, "gridSelected", &theme->grid_selected);
         apply_color(colors, "icon", &theme->icon);
