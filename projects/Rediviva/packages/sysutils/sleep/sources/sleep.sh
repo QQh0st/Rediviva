@@ -26,9 +26,10 @@ BACKLIGHT_WAKE_FLOOR=175
 WIFI_DISCONNECT_TIMEOUT=3
 
 # Seconds at the end of post, still blanked, during which a power press
-# is ignored. pre takes long enough that a second press is common, and
-# the press that woke the device is delivered to logind on the way up.
-# A press after this window suspends as usual.
+# or a lid close is ignored. pre takes long enough that a second press
+# is common, and the press that woke the device is delivered to logind
+# on the way up. A lid close in that same window must not start another
+# sleep. A press or a lid close after this window suspends as usual.
 POWER_KEY_QUIET_SEC=2
 
 # systemd-inhibit pid. The .cmd file is the held command. Killing either
@@ -190,21 +191,49 @@ unblank_panel() {
   set_backlight_power 0
 }
 
+# DEVICE_AUDIO_MIXER is unset on the H700. amixer then prints
+# "Wrong scontrol identifier" for the empty name. The DAC switch in the
+# platform sleep.d scripts is what mutes this board. Only a mixer this
+# device named, and that the card actually has, is touched here.
+MIXER_READY=""
+
+mixer_ready() {
+  if [ -n "${MIXER_READY}" ]; then
+    [ "${MIXER_READY}" = "yes" ]
+    return
+  fi
+  MIXER_READY="no"
+  if [ -z "${DEVICE_AUDIO_MIXER}" ]; then
+    return 1
+  fi
+  if amixer -c 0 scontrols 2>/dev/null \
+      | grep -F -q "Simple mixer control '${DEVICE_AUDIO_MIXER}'"
+  then
+    MIXER_READY="yes"
+    return 0
+  fi
+  return 1
+}
+
 # Mute switch, not a zero volume. Restoring a percentage later does not
 # clear the switch on its own.
 mute_audio() {
+  mixer_ready || return 0
   amixer -c 0 -M set "${DEVICE_AUDIO_MIXER}" mute >>"${EVENTLOG}" 2>&1 || true
 }
 
 unmute_audio() {
+  mixer_ready || return 0
   amixer -c 0 -M set "${DEVICE_AUDIO_MIXER}" unmute >>"${EVENTLOG}" 2>&1 || true
 }
 
-# logind is what suspends on the power key (HandlePowerKey=suspend).
-# A handle-power-key inhibitor makes it ignore that key. The lock is
-# taken in the background so blanking is not delayed, held across
-# suspend, and dropped at the end of post. It is not a sleep inhibitor:
-# that would block the suspend this hook is already inside.
+# logind suspends on the power key (HandlePowerKey=suspend) and on the
+# lid (HandleLidSwitch=suspend). One handle inhibitor covers both, so a
+# second press or a lid close during entry and the quiet window cannot
+# start another sleep. The lock is taken in the background so blanking
+# is not delayed, held across suspend, and dropped at the end of post.
+# It is not a sleep inhibitor: that would block the suspend this hook
+# is already inside.
 arm_power_key_guard() {
   local pid=""
 
@@ -222,7 +251,7 @@ arm_power_key_guard() {
     return 0
   fi
   # tail, not "sleep infinity": busybox sleep has no infinity.
-  systemd-inhibit --what=handle-power-key --who=sleep \
+  systemd-inhibit --what=handle-power-key:handle-lid-switch --who=sleep \
       --why="sleep transition" --mode=block \
       sh -c 'echo $$ > "$1"; exec tail -f /dev/null' _ "${POWER_KEY_GUARD_PID}.cmd" \
       >/dev/null 2>&1 &
@@ -259,8 +288,8 @@ case $1 in
 
     # The guard is forked and returns at once, so it does not delay the
     # blank. Blank and mute are the first visible steps, before savestate,
-    # Wi-Fi, and the rest. A second press during those steps must not
-    # start another suspend or cancel this one.
+    # Wi-Fi, and the rest. A second press or a lid close during those
+    # steps must not start another suspend or cancel this one.
     arm_power_key_guard
     log $0 "Blanking the panel."
     blank_panel
@@ -309,10 +338,12 @@ case $1 in
       nohup wifictl enable >>${EVENTLOG} 2>&1
     fi
 
-    DEVICE_VOLUME=$(get_setting "audio.volume" 2>/dev/null)
-    log $0 "Restoring volume to ${DEVICE_VOLUME}%."
-    unmute_audio
-    amixer -c 0 -M set "${DEVICE_AUDIO_MIXER}" ${DEVICE_VOLUME}% >>${EVENTLOG} 2>&1 || true
+    if mixer_ready; then
+      DEVICE_VOLUME=$(get_setting "audio.volume" 2>/dev/null)
+      log $0 "Restoring volume to ${DEVICE_VOLUME}%."
+      unmute_audio
+      amixer -c 0 -M set "${DEVICE_AUDIO_MIXER}" ${DEVICE_VOLUME}% >>${EVENTLOG} 2>&1 || true
+    fi
 
     BRIGHTNESS=$(get_setting display.brightness)
     log $0 "Restoring brightness to ${BRIGHTNESS}."

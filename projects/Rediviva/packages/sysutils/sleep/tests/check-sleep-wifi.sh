@@ -166,6 +166,12 @@ EOF
 cat > "${BIN}/amixer" <<'EOF'
 #!/bin/sh
 printf '%s\n' "amixer $*" >> "${SLEEP_WIFI_TRACE}"
+# scontrols is how the hook decides the named mixer exists.
+if [ "$1" = "-c" ] && [ "$3" = "scontrols" ]; then
+  if [ -n "${AMIXER_CONTROLS}" ]; then
+    printf '%s\n' "${AMIXER_CONTROLS}"
+  fi
+fi
 exit 0
 EOF
 
@@ -296,6 +302,7 @@ export SLEEP_UPPER="${UPPER}"
 export SLEEP_OVERLAY_WORK="${OVWORK}"
 export SLEEP_RUN_POST=0
 export DEVICE_AUDIO_MIXER=Master
+export AMIXER_CONTROLS="Simple mixer control 'Master',0"
 export AUDIO_VOLUME=40
 export DISPLAY_BRIGHTNESS=10
 export WIFI_ENABLED=0
@@ -441,7 +448,7 @@ else
   fail "hanging iwctl never started"
 fi
 
-echo "blank, mute, and power-key guard"
+echo "blank, mute, and power-key and lid guard"
 WIFI_ENABLED=0
 IWCTL_CONNECTED=0
 IWCTL_HANG=0
@@ -459,8 +466,8 @@ snapshot="${STATE}/trace-at-savestate"
 [ -f "${snapshot}" ] || fail "savestate did not record the trace"
 grep -F -x -q "amixer -c 0 -M set Master mute" "${snapshot}" \
   || fail "mute did not run before savestate"
-grep -F -q "systemd-inhibit --what=handle-power-key --who=sleep --why=sleep transition --mode=block" "${snapshot}" \
-  || fail "power-key guard did not start before savestate"
+grep -F -q "systemd-inhibit --what=handle-power-key:handle-lid-switch --who=sleep --why=sleep transition --mode=block" "${snapshot}" \
+  || fail "power-key and lid guard did not start before savestate"
 if grep -F -q -- "--what=sleep" "${snapshot}"; then
   fail "guard took a sleep inhibitor"
 fi
@@ -484,5 +491,35 @@ guard_pid=$(cat "${STATE}/guard-at-savestate.pid")
 if kill -0 "${guard_pid}" 2>/dev/null; then
   fail "power-key guard pid ${guard_pid} is still running"
 fi
+# The lid lock is the same inhibitor. Clearing it is what lets a later
+# lid close suspend again. There is no separate lid handler.
+
+echo "unset mixer is not queried"
+DEVICE_AUDIO_MIXER=
+AMIXER_CONTROLS="Simple mixer control 'Master',0"
+WIFI_ENABLED=0
+IWCTL_CONNECTED=0
+IWCTL_HANG=0
+IWCTL_FAIL=0
+SLEEP_RUN_POST=1
+run_pre
+SLEEP_RUN_POST=0
+if grep -q '^amixer ' "${TRACE}"; then
+  fail "amixer ran with DEVICE_AUDIO_MIXER unset"
+fi
+
+echo "missing mixer control is not set"
+DEVICE_AUDIO_MIXER=DAC
+AMIXER_CONTROLS="Simple mixer control 'Master',0"
+WIFI_ENABLED=0
+SLEEP_RUN_POST=1
+run_pre
+SLEEP_RUN_POST=0
+has_line "amixer -c 0 scontrols" || fail "scontrols was not queried"
+if grep -q 'amixer -c 0 -M set' "${TRACE}"; then
+  fail "amixer set ran for a missing control"
+fi
+DEVICE_AUDIO_MIXER=Master
+AMIXER_CONTROLS="Simple mixer control 'Master',0"
 
 echo "sleep hook checks ok"

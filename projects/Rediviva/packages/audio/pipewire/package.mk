@@ -97,4 +97,8 @@ post_install() {
   enable_service pipewire.service
   enable_service pipewire-pulse.socket
   enable_service pipewire-pulse.service
+
+  # Empty server.dbus-name. See config/50-no-pulse-dbus-name.conf.
+  mkdir -p ${INSTALL}/usr/share/pipewire/pipewire-pulse.conf.d
+  cp ${PKG_DIR}/config/50-no-pulse-dbus-name.conf ${INSTALL}/usr/share/pipewire/pipewire-pulse.conf.d/
 }
