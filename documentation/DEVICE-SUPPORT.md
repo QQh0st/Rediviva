@@ -2,7 +2,7 @@
 
 This fork builds and boots Anbernic Allwinner H700 handhelds with a 640×480 panel. Other ROCKNIX devices are removed from the image list, the build, and the boot trees.
 
-DDR3 and DDR4 boards stay. Both RAM types shipped on these same models. The build writes one DDR4 image. A DDR3 board is prepared by the Rediviva Flasher, which writes the DDR3 bootloader at 8 KiB and adds the DDR3 FDTOVERLAYS line. Panel revisions stay too. A rev6 or v2 panel is the same handheld with a later LCD, still 640×480.
+DDR3 and DDR4 boards stay. Both RAM types shipped on these same models. Memory type is not part of the model name: before the single-image cut, the DDR3 and DDR4 subdevices listed the same fourteen device trees, and `projects/Rediviva/devices/H700/bootloader/update.sh` still picks the SPL from the `vdd-dram` voltage. The build writes one DDR4 image. A DDR3 board is prepared by the Rediviva Flasher, which writes the DDR3 bootloader at 8 KiB and adds the DDR3 FDTOVERLAYS line. Panel revisions stay too. A rev6 or v2 panel is the same handheld with a later LCD, still 640×480.
 
 ## Kept models
 
