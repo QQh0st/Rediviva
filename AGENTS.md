@@ -6,9 +6,17 @@ Base branch is `main`. One PR per task. Never merge.
 
 ## Build
 
-`make docker-H700` runs `make H700` in `ghcr.io/rocknix/rocknix-build:latest` (`Makefile`, target `docker-%`). `make H700` builds `PROJECT=Rediviva DEVICE=H700` for `ARCH=arm`, then `ARCH=aarch64`, through `scripts/build_distro`. `config/options` stops the build for any other distro, project, or device, then runs `scripts/check-h700-support`.
+`make docker-H700` runs `make H700` in `ghcr.io/rocknix/rocknix-build:latest` (`Makefile`, target `docker-%`). `make H700` builds `PROJECT=Rediviva DEVICE=H700` for `ARCH=arm`, then `ARCH=aarch64`, through `scripts/build_distro`. The disk image is aarch64 only. In `scripts/build_distro` the arm pass builds and installs 32-bit packages and does not write an image. The aarch64 pass is the one that runs `make image`. `config/options` stops the build for any other distro, project, or device, then runs `scripts/check-h700-support`.
 
 `distributions/Rediviva/config/functions` sets `SUBDEVICES` from every child of the H700 element that has `mkimage_options`. For H700 that is `DDR4` only, so `scripts/image` runs `scripts/mkimage` once. `scripts/mkimage` appends `-DDR4` to the image basename. `documentation/DEVICE-SUPPORT.md` ("Where a board becomes a bootable image") describes that image. Do not start the full image build. It does not finish in an agent session.
+
+## First boot
+
+First boot resizes storage and then reboots. The splash plays for about 8 seconds and then holds until sway starts. Both are expected. They should not be fixed.
+
+`scripts/mkimage` writes `.please_resize_me` on the storage filesystem. When `/sysroot/storage/.please_resize_me` is present, `projects/Rediviva/packages/sysutils/busybox/scripts/init` starts `fs-resize.target` instead of a normal boot. `projects/Rediviva/packages/sysutils/busybox/scripts/fs-resize` grows that partition to 100% with `parted`, runs `e2fsck` and `resize2fs`, then reboots. Sway does not start on that boot.
+
+The same init script starts the splash before `switch_root`. The bloom is 96 frames at 12 fps, about 8 seconds (`FRAME_NS` in `projects/Rediviva/packages/tools/rediviva-splash/sources/splash.c`). After the last frame, `splash.c` keeps painting it until SIGUSR1. On a normal boot, `projects/Rediviva/packages/tools/rediviva-splash/scripts/rediviva-splash-stop` sends that signal. The sway drop-in `projects/Rediviva/packages/tools/rediviva-splash/system.d/rediviva-splash.conf` runs the stop script before sway opens the display. The onion launcher service starts after sway. The hold ends when sway is about to start.
 
 ## Where things live
 
