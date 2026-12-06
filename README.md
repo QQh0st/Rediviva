@@ -7,11 +7,11 @@ Rediviva is a custom Linux firmware for Allwinner H700 handhelds with a 4:3 640Ã
 * RG35XX H
 * RG40XX V
 * RG35XX Pro
-* RG40XXH
+* RG40XX H
 * RG28XX
 * RG35XX
 
-Rediviva was made in collaboration with AI. It uses AI-generated music, artwork, and code, carefully guided and curated by Daniel Tappan, the maintainer.
+Rediviva was made in collaboration with AI. It uses AI-generated music, artwork, and code, carefully guided and curated by the maintainer.
 
 The tree is a fork of [ROCKNIX](https://github.com/ROCKNIX/distribution). The interface takes its layout and navigation from [OnionOS](https://github.com/OnionUI/Onion), and the system underneath includes changes made for this H700 hardware.
 
