@@ -15,19 +15,6 @@ Rediviva was made in collaboration with AI. It uses AI-generated music, artwork,
 
 The tree is a fork of [ROCKNIX](https://github.com/ROCKNIX/distribution). The interface takes its layout and navigation from [OnionOS](https://github.com/OnionUI/Onion), and the system underneath includes changes made for this H700 hardware.
 
-## Flashing
-
-The supported tool is [Rediviva Flasher](https://github.com/QQh0st/Rediviva-Flasher). Follow the [step-by-step flashing guide with pictures](https://github.com/QQh0st/Rediviva-Flasher/blob/main/docs/flashing.md). It covers the downloads, flashing, what to do if it didn't boot, and the first boot.
-
-* Firmware images: https://github.com/QQh0st/Rediviva/releases
-* Flasher releases: https://github.com/QQh0st/Rediviva-Flasher/releases
-
-## Samba
-
-Log in as `root` with the root password. Guest access is not supported.
-
-Share names and how to turn Samba on are in the [SSH and Samba](https://github.com/QQh0st/Rediviva-Flasher/blob/main/docs/flashing.md#ssh-and-samba) section of the flashing guide.
-
 ## Name
 
 Rediviva is named for *Lewisia rediviva*, the bitterroot. The plant has an edible root, it grows in rocky ground, and the species name means it comes back after drying out.
@@ -36,9 +23,27 @@ Rediviva is named for *Lewisia rediviva*, the bitterroot. The plant has an edibl
 
 * A full firmware image for 4:3 640×480 Allwinner H700 handhelds, with ROCKNIX as the base.
 * An OnionOS-inspired launcher and game browser, laid out for 640×480.
+* Bring your own card. Rediviva uses EmulationStation-style ROM folders and reads your existing `gamelist.xml`, so a card set up on another EmulationStation-based firmware works in TF2 as is, with no re-scraping or renaming.
 * Fully themeable! Change the colors, fonts, icons, backgrounds, and menu music with a folder on the SD card. See [docs/theming.md](docs/theming.md).
 * H700-specific fixes kept in the system under that interface.
 * Performance optimizations and defaults that are made easier by targeting a single SoC.
+
+## Flashing
+
+The supported tool is [Rediviva Flasher](https://github.com/QQh0st/Rediviva-Flasher). Follow the [step-by-step flashing guide with pictures](https://github.com/QQh0st/Rediviva-Flasher/blob/main/docs/flashing.md). It covers the downloads, flashing, what to do if it didn't boot, and the first boot.
+
+* Firmware images: https://github.com/QQh0st/Rediviva/releases
+* Flasher releases: https://github.com/QQh0st/Rediviva-Flasher/releases
+
+## Your games
+
+Rediviva uses the same ROM folder layout as EmulationStation: a `roms` folder with one folder per system. If your card came from another EmulationStation-based firmware, such as ROCKNIX or Batocera, put it in the TF2 slot and your games show up as they are.
+
+* Box art, names, ratings, and descriptions come from your existing `gamelist.xml`. There is no need to scrape again.
+* Onion-style `miyoogamelist.xml` files are read too, when there is no `gamelist.xml`.
+* Rediviva only reads these lists. It never rewrites them or adds its own tags, so you can move the card back to your other device at any time.
+
+Details on which fields are used: [gamelist.md](projects/Rediviva/packages/ui/onion-launcher/docs/gamelist.md).
 
 ## Theme
 
@@ -52,6 +57,12 @@ Default ships in every image. It uses a warm charcoal background, ivory text, an
 | Champagne gold | `#D8BC7E` | Secondary labels and fallback icons |
 
 To make your own theme, see [docs/theming.md](docs/theming.md).
+
+## Samba
+
+Log in as `root` with the root password. Guest access is not supported.
+
+Share names and how to turn Samba on are in the [SSH and Samba](https://github.com/QQh0st/Rediviva-Flasher/blob/main/docs/flashing.md#ssh-and-samba) section of the flashing guide.
 
 ### Fonts
 
