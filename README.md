@@ -17,7 +17,7 @@ The tree is a fork of [ROCKNIX](https://github.com/ROCKNIX/distribution). The in
 
 ## Flashing
 
-The supported tool is [Rediviva Flasher](https://github.com/QQh0st/Rediviva-Flasher). Steps, the image file name, and first boot are in [docs/flashing.md](docs/flashing.md).
+The supported tool is [Rediviva Flasher](https://github.com/QQh0st/Rediviva-Flasher). Follow the [step-by-step flashing guide with pictures](https://github.com/QQh0st/Rediviva-Flasher/blob/main/docs/flashing.md). It covers the downloads, flashing, what to do if it didn't boot, and the first boot.
 
 * Firmware images: https://github.com/QQh0st/Rediviva/releases
 * Flasher releases: https://github.com/QQh0st/Rediviva-Flasher/releases
@@ -26,7 +26,7 @@ The supported tool is [Rediviva Flasher](https://github.com/QQh0st/Rediviva-Flas
 
 Log in as `root` with the root password. Guest access is not supported.
 
-Share names and how to turn Samba on are in [docs/flashing.md](docs/flashing.md).
+Share names and how to turn Samba on are in the [SSH and Samba](https://github.com/QQh0st/Rediviva-Flasher/blob/main/docs/flashing.md#ssh-and-samba) section of the flashing guide.
 
 ## Name
 

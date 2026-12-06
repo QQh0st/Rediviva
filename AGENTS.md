@@ -16,7 +16,7 @@ Base branch is `main`. One PR per task. Never merge.
 - H700 device: `projects/Rediviva/devices/H700/` (only device directory). Board list: `projects/Rediviva/config.xml`. Image helper: `projects/Rediviva/bootloader/mkimage`. On-device bootloader update: `projects/Rediviva/devices/H700/bootloader/update.sh` (`vdd-dram` 1200000 selects the DDR3 SPL, 1100000 selects the DDR4 SPL).
 - Boot-time update: `check_update` in `projects/Rediviva/packages/sysutils/busybox/scripts/init`, called from the boot loop. `config/functions` `get_pkg_directory` prefers `projects/Rediviva/packages/` over `packages/`, so that init is the one that ships. `packages/sysutils/busybox/scripts/init` is the other copy.
 - Distro options: `distributions/Rediviva/options` (`GIT_ORGANIZATION=QQh0st`, `GIT_REPO=Rediviva`; leave those). Image assembly: `scripts/image`. Disk image: `scripts/mkimage`.
-- Flashing guide: `docs/flashing.md`. Name audit from the rename: `docs/rocknix-name-audit.md`.
+- Flashing guide: https://github.com/QQh0st/Rediviva-Flasher/blob/main/docs/flashing.md in the Rediviva Flasher repo. Name audit from the rename: `docs/rocknix-name-audit.md`.
 - Host checks, from the repo root: `bash tools/check-names.sh`, `bash scripts/test-h700-support`, `bash scripts/check-h700-support`, `bash scripts/check-h700-fat-bootloaders`, `bash scripts/test-h700-update-extlinux`, and `bash scripts/check-build-paths`. Launcher ratings, no SDL: `python3 projects/Rediviva/packages/ui/onion-launcher/sources/tests/check_ratings.py`. From `projects/Rediviva/packages/ui/onion-launcher/sources`, `make check` and `make check-nav` need `pkg-config` for `sdl2`, `SDL2_image`, and `SDL2_ttf` (`sources/Makefile`).
 
 ## Skip
