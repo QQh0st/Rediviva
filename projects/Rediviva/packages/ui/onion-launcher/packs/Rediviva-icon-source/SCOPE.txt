@@ -7,10 +7,10 @@ and it is not modified. This scope note is not part of that legal code.
 
 Covered
 
-- The 22 SVG files in this directory's svg/ folder.
-- The 44 PNG files in this directory's settingsicons/ folder
+- The 23 SVG files in this directory's svg/ folder.
+- The 46 PNG files in this directory's settingsicons/ folder
   (icon-<slug>-n.png and icon-<slug>-f.png).
-- The 44 recolored PNG derivatives in
+- The 46 recolored PNG derivatives in
   projects/Rediviva/packages/ui/onion-launcher/sources/themes/default/icons/
   named icon-*-n.png and icon-*-f.png.
   Those are the icons shipped as the built-in Default theme. They keep the
@@ -22,12 +22,17 @@ hands) and rendered by make_clock_icon.py. It is original line art in the
 same stroke weight as the rest of the set, and it is under this same CC0
 dedication.
 
+icon-stickleds is one of those files. It was drawn in code (a stick and
+three LED dots) and rendered by make_stickleds_icon.py. It is original
+line art in the same stroke weight, and it is under this same CC0
+dedication.
+
 Not covered
 
 This dedication does not apply to Roboto, Exo 2, their license files,
 theme.json, launcher code, the repository README, or any CyberOnion,
 OnionUI, or Icons8 file. The system and home PNGs later added beside the
-44 settings files, their high-resolution extracts, and the Art Deco
+46 settings files, their high-resolution extracts, and the Art Deco
 bitterroot JPEG are not part of this dedication. Daniel licensed those
 under CC BY 4.0. See LICENSE-SYSTEM-ART.txt and
 sources/branding/PROVENANCE.txt.
@@ -49,7 +54,8 @@ matching 42 files in sources/themes/default/icons/ are 48x48, the alpha
 bytes match those sources, and the only visible color change is the one
 named above. icon-clock was added after that check. Its SVG was read
 locally, and the Default PNG alpha matches the source PNG. The other 21
-SVGs were read locally.
+SVGs were read locally. icon-stickleds was added after that check too.
+Its SVG is original line art rendered by make_stickleds_icon.py.
 
 What was not checked here
 

@@ -566,6 +566,7 @@ int theme_settings_icon(const char *stem, const char *label, const char **normal
         SETTINGS_ICON("Sleep timer",              "sleeptimer"),
         SETTINGS_ICON("Clock",                    "clock"),
         SETTINGS_ICON("Themes",                   "themes"),
+        SETTINGS_ICON("Stick LEDs",               "stickleds"),
         SETTINGS_ICON("Bluetooth",                "bluetooth"),
         SETTINGS_ICON("Services",                 "services"),
         SETTINGS_ICON("Start RetroArch (32-bit)", "retroarch32"),

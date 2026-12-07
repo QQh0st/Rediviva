@@ -7,3 +7,5 @@
 # the generic restore is a no-op without a saved led.color
 COLOR=$(get_setting led.color)
 [ -n "${COLOR}" ] || /usr/bin/ledcontrol default
+# Restore stick color and brightness. No-op unless the device flag is set.
+/usr/bin/analog_sticks_led_apply || true

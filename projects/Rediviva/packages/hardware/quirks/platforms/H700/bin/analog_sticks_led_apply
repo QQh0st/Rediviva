@@ -1,0 +1,196 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0
+# Copyright (C) 2026-present Rediviva
+
+# Paint the analog-stick LEDs from the active launcher theme.
+#
+# Boot, launcher start, a theme change, a brightness change, and wake
+# all call this with no argument. Sleep and shutdown call it with "off",
+# which forces the UART brightness byte to 0 and does not change the
+# saved setting.
+#
+# No-op unless DEVICE_ANALOG_STICKS_LED_CONTROL is true. The RG40XX H
+# and RG40XX V device quirks are the only writers of that flag. Every
+# other H700 model returns here without opening the UART.
+#
+# Brightness is analogsticks.brightness in system.cfg: off, low, medium,
+# high. A missing or unknown value is medium. The UART byte is
+# 0, 64, 160, or 255. RGB is not stored. It is read from the active
+# theme.json at apply time: colors.led when that value is #RRGGBB or
+# #RGB, otherwise colors.highlight, otherwise Default's highlight,
+# otherwise #E8A0CC. Both sticks get that one color.
+
+# uart5 is the stick MCU. The H700 tree aliases it as serial1, so the
+# node is /dev/ttyS1. The enable node rgb:kbd_backlight comes from the
+# led-rgb node on RG40XX H and V. A missing node is a quiet no-op.
+
+SERIAL_DEVICE="${ANALOG_LED_SERIAL:-/dev/ttyS1}"
+BACKLIGHT_DEVICE="${ANALOG_LED_BACKLIGHT:-/sys/class/leds/rgb:kbd_backlight/brightness}"
+LED_CONTROL="${ANALOG_LED_CONTROL:-/usr/bin/analog_sticks_ledcontrol}"
+PROFILE_FILE="${ANALOG_LED_PROFILE:-/etc/profile}"
+CFG_FILE="${J_CONF:-/storage/.config/system/configs/system.cfg}"
+STATE_DIR="${ONION_STATE_DIR:-/storage/.config/onion-launcher}"
+SHARE_DIR="${ONION_SHARE:-/usr/share/onion-launcher}"
+DEFAULT_THEME="${SHARE_DIR}/themes/default"
+FALLBACK_HEX="#E8A0CC"
+
+if [ "${DEVICE_ANALOG_STICKS_LED_CONTROL:-}" != "true" ] && [ -r "${PROFILE_FILE}" ]; then
+  # Boot and shutdown do not always export the flag. Profile loads the
+  # device quirk file that sets it. A caller that already exported true
+  # skips this, so a test can pass the flag in without the device profile.
+  # shellcheck disable=SC1090
+  . "${PROFILE_FILE}" >/dev/null 2>&1 || true
+fi
+
+if [ "${DEVICE_ANALOG_STICKS_LED_CONTROL:-}" != "true" ]; then
+  exit 0
+fi
+
+# First "key": "#hex" in theme.json. Prints #RRGGBB or #RGB, or nothing.
+theme_hex() {
+  _file=$1
+  _key=$2
+  [ -f "${_file}" ] || return 0
+  awk -v key="${_key}" '
+    function hex6(s) {
+      return substr(s, 1, 6) ~ /^[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]$/
+    }
+    function hex3(s) {
+      return substr(s, 1, 3) ~ /^[0-9A-Fa-f][0-9A-Fa-f][0-9A-Fa-f]$/
+    }
+    {
+      line = $0
+      needle = "\"" key "\""
+      pos = index(line, needle)
+      while (pos > 0) {
+        rest = substr(line, pos + length(needle))
+        if (sub(/^[[:space:]]*:[[:space:]]*"/, "", rest) == 1 && substr(rest, 1, 1) == "#") {
+          body = substr(rest, 2)
+          if (hex6(body) && substr(body, 7, 1) == "\"") {
+            print substr(rest, 1, 7)
+            exit
+          }
+          if (hex3(body) && substr(body, 4, 1) == "\"") {
+            print substr(rest, 1, 4)
+            exit
+          }
+        }
+        line = substr(line, pos + length(needle))
+        pos = index(line, needle)
+      }
+    }
+  ' "${_file}"
+}
+
+hex_byte() {
+  _pair=$1
+  if [ "${#_pair}" -eq 1 ]; then
+    _pair="${_pair}${_pair}"
+  fi
+  # 0xhh is the hexadecimal form dash and busybox both accept.
+  printf '%d' "$((0x${_pair}))"
+}
+
+# Sets R G B from a #RRGGBB or #RGB string. Returns 1 when the text is
+# not one of those two forms.
+expand_hex() {
+  _hex=$1
+  _body=${_hex#\#}
+  case "${_hex}" in
+    \#*) ;;
+    *) return 1 ;;
+  esac
+  case "${#_body}" in
+    6)
+      R=$(hex_byte "$(printf '%.2s' "${_body}")")
+      _rest=${_body#??}
+      G=$(hex_byte "$(printf '%.2s' "${_rest}")")
+      _rest=${_rest#??}
+      B=$(hex_byte "$(printf '%.2s' "${_rest}")")
+      ;;
+    3)
+      R=$(hex_byte "$(printf '%.1s' "${_body}")")
+      _rest=${_body#?}
+      G=$(hex_byte "$(printf '%.1s' "${_rest}")")
+      _rest=${_rest#?}
+      B=$(hex_byte "$(printf '%.1s' "${_rest}")")
+      ;;
+    *)
+      return 1
+      ;;
+  esac
+  return 0
+}
+
+# Retired Builtin and Dusk paths, a missing pointer, or a directory
+# with no theme.json all use Default. Same checks as the launcher.
+theme_dir() {
+  _pointer="${STATE_DIR}/current-theme"
+  _dir=""
+  if [ -f "${_pointer}" ]; then
+    _dir=$(awk 'NR==1 { sub(/\r$/, ""); sub(/^[[:space:]]+/, ""); sub(/[[:space:]]+$/, ""); print; exit }' "${_pointer}")
+  fi
+  case "${_dir}" in
+    *"/themes/Builtin"*|*"/themes/builtin"*|*"/themes/Dusk"*|*"/themes/dusk"*)
+      _dir=""
+      ;;
+  esac
+  if [ -z "${_dir}" ] || [ ! -f "${_dir}/theme.json" ]; then
+    printf '%s\n' "${DEFAULT_THEME}"
+    return
+  fi
+  printf '%s\n' "${_dir}"
+}
+
+resolve_color() {
+  _dir=$1
+  _hex=$(theme_hex "${_dir}/theme.json" led)
+  if ! expand_hex "${_hex}"; then
+    _hex=$(theme_hex "${_dir}/theme.json" highlight)
+  fi
+  if ! expand_hex "${_hex}"; then
+    _hex=$(theme_hex "${DEFAULT_THEME}/theme.json" highlight)
+  fi
+  if ! expand_hex "${_hex}"; then
+    expand_hex "${FALLBACK_HEX}" || true
+  fi
+}
+
+brightness_byte() {
+  _saved=""
+  if [ -f "${CFG_FILE}" ]; then
+    _saved=$(awk -F= '/^analogsticks\.brightness=/ { print substr($0, index($0, "=") + 1); exit }' "${CFG_FILE}")
+  fi
+  case "${_saved}" in
+    off) printf '%s\n' 0 ;;
+    low) printf '%s\n' 64 ;;
+    medium) printf '%s\n' 160 ;;
+    high) printf '%s\n' 255 ;;
+    # Missing and unknown values are medium.
+    *) printf '%s\n' 160 ;;
+  esac
+}
+
+if [ "${1:-apply}" = "off" ]; then
+  BYTE=0
+else
+  BYTE=$(brightness_byte)
+fi
+
+THEME_DIR=$(theme_dir)
+R=0
+G=0
+B=0
+resolve_color "${THEME_DIR}"
+
+if [ ! -e "${SERIAL_DEVICE}" ] || [ ! -e "${BACKLIGHT_DEVICE}" ]; then
+  exit 0
+fi
+
+if [ ! -x "${LED_CONTROL}" ]; then
+  exit 0
+fi
+
+# Same RGB on the right and the left. The V script paints every LED
+# from the left triplet and still requires all six color arguments.
+exec "${LED_CONTROL}" "${BYTE}" "${R}" "${G}" "${B}" "${R}" "${G}" "${B}"

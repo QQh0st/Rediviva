@@ -1,0 +1,26 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0
+# Copyright (C) 2026-present Rediviva
+
+# Dispatcher for the stick-LED apply helper. The H700 platform script
+# is the one implementation. Boot, the launcher, sleep, and shutdown
+# call this path. Other devices have no platform script and exit 0.
+#
+# Tests set ANALOG_LED_IMPL to the platform script so they do not need
+# the installed quirks tree.
+
+if [ -n "${ANALOG_LED_IMPL:-}" ]; then
+  exec "${ANALOG_LED_IMPL}" "$@"
+fi
+
+if [ -z "${HW_DEVICE:-}" ] && [ -r /etc/profile ]; then
+  # shellcheck disable=SC1091
+  . /etc/profile >/dev/null 2>&1 || true
+fi
+
+script="/usr/lib/autostart/quirks/platforms/${HW_DEVICE}/bin/analog_sticks_led_apply"
+if [ -n "${HW_DEVICE:-}" ] && [ -f "${script}" ]; then
+  exec "${script}" "$@"
+fi
+
+exit 0

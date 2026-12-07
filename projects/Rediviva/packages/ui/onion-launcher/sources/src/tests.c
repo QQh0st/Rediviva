@@ -996,6 +996,10 @@ static void test_rediviva_pack(void)
     expect(file_exists(path) == 1, "clock normal icon ships with Default");
     snprintf(path, sizeof(path), "%s/icons/icon-clock-f.png", dir);
     expect(file_exists(path) == 1, "clock focused icon ships with Default");
+    snprintf(path, sizeof(path), "%s/icons/icon-stickleds-n.png", dir);
+    expect(file_exists(path) == 1, "stick LED normal icon ships with Default");
+    snprintf(path, sizeof(path), "%s/icons/icon-stickleds-f.png", dir);
+    expect(file_exists(path) == 1, "stick LED focused icon ships with Default");
     snprintf(path, sizeof(path), "%s/CC0-1.0.txt", dir);
     expect(file_exists(path) == 1, "icon CC0 notice ships with Default");
     {

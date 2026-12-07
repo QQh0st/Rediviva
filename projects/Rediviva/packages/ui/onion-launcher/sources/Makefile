@@ -65,6 +65,8 @@ install: onion-launcher
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/icon-wifi-n.png
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/icon-clock-n.png
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/icon-clock-f.png
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/icon-stickleds-n.png
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/icon-stickleds-f.png
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/gb.png
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/megaduck.png
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/n64.png

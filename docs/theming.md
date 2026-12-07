@@ -302,6 +302,19 @@ Edit `colors` in `theme.json`. This turns the page a darker charcoal and the sel
 
 `gridSelected` is the label on a highlight fill. Default uses charcoal there. Ivory on the orchid fill is hard to read, so leave a dark color in `gridSelected` when `highlight` is light. The system-grid caption uses `highlight` itself, drawn on the page color.
 
+### Analog stick LEDs
+
+On RG40XX H and RG40XX V, the analog stick LEDs take their color from the active theme. Optional `colors.led` is used when it is a `#RRGGBB` or `#RGB` value. If that key is missing or not a valid hex color, the sticks use `colors.highlight`. If highlight is missing or invalid too, they use Default's highlight, `#E8A0CC`.
+
+Default does not set `colors.led`. Its highlight is enough. Both sticks use that one color. Brightness is the Settings choice Off, Low, Medium, or High. It is stored as `analogsticks.brightness` and is not part of the theme.
+
+```json
+"colors": {
+  "highlight": "#E8A0CC",
+  "led": "#E8A0CC"
+}
+```
+
 ## Custom fonts
 
 Put `.ttf` or `.otf` files in the theme's `fonts/` folder. In `theme.json`, `file` is the file name only. A name that contains `/`, or that starts with `.`, is rejected, and that role is filled with Exo 2 if Exo 2 can be opened.
@@ -377,7 +390,7 @@ The Default menu track is also CC BY 4.0. Its note is `LICENSE-BGM.txt` in the D
 
 A fresh image installs this folder at `/usr/share/onion-launcher/themes/default/` and opens it when `current-theme` is missing. There is no `backgrounds/` directory and no font file inside the theme. Title and the battery role name `Roboto-Medium.ttf`. List, hint, and grid name `Roboto-Regular.ttf`. Those files live in `/usr/share/onion-launcher/fonts/`.
 
-`icons/` has 44 settings pictures (`icon-<slug>-n.png` and `icon-<slug>-f.png`), 48x48. `-n` is champagne gold `#D8BC7E`. `-f` is charcoal `#2B2A28`, for the orchid selection. That set is CC0 1.0: `CC0-1.0.txt` and `LICENSE-ICONS.txt`. The SVG originals are in `projects/Rediviva/packages/ui/onion-launcher/packs/Rediviva-icon-source/` and are not installed.
+`icons/` has 46 settings pictures (`icon-<slug>-n.png` and `icon-<slug>-f.png`), 48x48. `-n` is champagne gold `#D8BC7E`. `-f` is charcoal `#2B2A28`, for the orchid selection. That set is CC0 1.0: `CC0-1.0.txt` and `LICENSE-ICONS.txt`. The SVG originals are in `projects/Rediviva/packages/ui/onion-launcher/packs/Rediviva-icon-source/` and are not installed.
 
 The same `icons/` directory has the 58 system pictures listed above, the eight home pictures (`ic-game`, `ic-recent`, `ic-favorite`, `ic-setting`, each `-n` and `-f`), and the four rating badges. `gb.png` turns on the console icon grid. It does not add a background image.
 
