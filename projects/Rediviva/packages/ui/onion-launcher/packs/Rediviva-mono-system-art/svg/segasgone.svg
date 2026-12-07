@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="130" viewBox="0 0 120 130">
+  <!-- segasgone. Dan Tappan, CC BY 4.0. Generic silhouette, no logo and no lettering. -->
+  <rect width="120" height="130" fill="#000000"/>
+  <rect x="30" y="22" width="24" height="18" rx="2" fill="#FFFFFF"/>
+  <rect x="14" y="36" width="52" height="52" rx="3" fill="#FFFFFF"/>
+  <rect x="24" y="48" width="32" height="22" rx="2" fill="#000000"/>
+  <rect x="86" y="46" width="8" height="36" fill="#FFFFFF"/>
+  <circle cx="90" cy="42" r="7" fill="#FFFFFF"/>
+  <circle cx="90" cy="86" r="14" fill="#FFFFFF"/>
+  <circle cx="90" cy="86" r="5" fill="#000000"/>
+</svg>

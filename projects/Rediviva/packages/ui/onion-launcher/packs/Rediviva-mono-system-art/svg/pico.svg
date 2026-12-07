@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="130" viewBox="0 0 120 130">
+  <!-- pico. Dan Tappan, CC BY 4.0. Generic silhouette, no logo and no lettering. -->
+  <rect width="120" height="130" fill="#000000"/>
+  <rect x="24" y="14" width="72" height="102" rx="12" fill="#FFFFFF"/>
+  <rect x="34" y="24" width="52" height="46" rx="4" fill="#000000"/>
+  <circle cx="52" cy="40" r="6" fill="#FFFFFF"/>
+  <rect x="44" y="54" width="32" height="4" fill="#FFFFFF"/>
+  <rect x="40" y="86" width="12" height="4" rx="1" fill="#000000"/>
+  <rect x="44" y="82" width="4" height="12" rx="1" fill="#000000"/>
+  <circle cx="70" cy="84" r="4" fill="#000000"/>
+  <circle cx="82" cy="96" r="4" fill="#000000"/>
+</svg>

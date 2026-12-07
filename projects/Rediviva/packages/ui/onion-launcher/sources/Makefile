@@ -25,6 +25,7 @@ check: onion-launcher-tests onion-launcher
 	python3 tests/check_ratings.py
 	python3 tests/check_redrawn_tiles.py
 	./tests/check_ratings.sh
+	python3 tests/check_ink_theme.py
 
 check-nav: onion-launcher
 	./tests/check_nav.sh
@@ -88,6 +89,27 @@ install: onion-launcher
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/CC0-1.0.txt
 	test ! -e $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/background.png
 	test ! -e $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/background.png
+	# Ink is an alternate theme. A fresh flash still loads Default.
+	# Home, settings, rating, and sound files are relative links into
+	# themes/default. cp -a keeps those links. The 58 system tiles are real files.
+	install -d $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/ink
+	cp -a themes/ink/. $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/ink/
+	test ! -e $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/ink/backgrounds
+	test ! -e $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/ink/fonts
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/ink/theme.json
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/ink/LICENSE-MONO-TILES.txt
+	ink_dir="$(DESTDIR)$(PREFIX)/share/onion-launcher/themes/ink"; \
+	for tile in 32X 5200 7800 amiga arcade atari atarist c64 col cpc cps1 cps2 cps3 \
+		dos dreamcast fairchild fc fds gb gba gbc gg gw itv lynx md megaduck ms msx \
+		n64 nds neocd neogeo ngp ody pce pcecd pico poke ports ps psp satella saturn \
+		scummvm segacd segasgone sfc sgb sgfx sufami supervision tic vb vdp vectrex \
+		ws zxs; do \
+	  test -f "$$ink_dir/icons/$$tile.png"; \
+	done
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/ink/icons/ic-game-n.png
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/ink/icons/icon-shutdown-n.png
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/ink/icons/rating-great.png
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/ink/sound/bgm.mp3
 	# Exo 2 stays for themes that name it. Roboto static faces are the Default UI.
 	install -m 0644 fonts/Exo2-Bold.ttf fonts/OFL.txt \
 		fonts/Roboto-Regular.ttf fonts/Roboto-Medium.ttf fonts/Roboto-Bold.ttf \

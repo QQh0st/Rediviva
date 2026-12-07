@@ -53,6 +53,17 @@ Rediviva system and home-screen artwork — Rediviva project (https://github.com
 - `projects/Rediviva/packages/ui/onion-launcher/packs/Rediviva-system-art/CC-BY-4.0.txt`
 - `projects/Rediviva/packages/ui/onion-launcher/packs/Rediviva-system-art/MANIFEST.md`
 
+### Monochrome system tiles
+
+Rediviva monochrome system tiles - Dan Tappan, CC BY 4.0.
+
+White art on a solid black tile for the Ink launcher theme. Home-screen pictures, settings icons, rating badges, and the menu track in that theme are the Default files, linked, and stay under the notices above and below.
+
+- `projects/Rediviva/packages/ui/onion-launcher/packs/Rediviva-mono-system-art/NOTICE.txt`
+- `projects/Rediviva/packages/ui/onion-launcher/packs/Rediviva-mono-system-art/CC-BY-4.0.txt`
+- `projects/Rediviva/packages/ui/onion-launcher/sources/themes/ink/LICENSE-MONO-TILES.txt`
+- `projects/Rediviva/packages/ui/onion-launcher/sources/themes/ink/CC-BY-4.0.txt`
+
 ## Settings icons
 
 The settings icon set is CC0 1.0 Universal. The legal text is the unmodified plaintext from <https://creativecommons.org/publicdomain/zero/1.0/legalcode.txt>.

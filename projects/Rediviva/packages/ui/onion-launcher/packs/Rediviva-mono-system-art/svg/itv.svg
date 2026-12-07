@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="130" viewBox="0 0 120 130">
+  <!-- itv. Dan Tappan, CC BY 4.0. Generic silhouette, no logo and no lettering. -->
+  <rect width="120" height="130" fill="#000000"/>
+  <rect x="26" y="18" width="30" height="18" rx="2" fill="#FFFFFF"/>
+  <rect x="10" y="32" width="62" height="74" rx="3" fill="#FFFFFF"/>
+  <rect x="20" y="48" width="42" height="24" rx="2" fill="#000000"/>
+  <rect x="80" y="46" width="30" height="44" rx="8" fill="#FFFFFF"/>
+  <rect x="89" y="66" width="12" height="4" rx="1" fill="#000000"/>
+  <rect x="93" y="62" width="4" height="12" rx="1" fill="#000000"/>
+</svg>

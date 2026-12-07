@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="130" viewBox="0 0 120 130">
+  <!-- gg. Dan Tappan, CC BY 4.0. Generic silhouette, no logo and no lettering. -->
+  <rect width="120" height="130" fill="#000000"/>
+  <rect x="12" y="28" width="96" height="74" rx="10" fill="#FFFFFF"/>
+  <rect x="22" y="38" width="76" height="32" rx="2" fill="#000000"/>
+  <circle cx="32" cy="86" r="4" fill="#000000"/>
+  <circle cx="50" cy="86" r="4" fill="#000000"/>
+  <circle cx="68" cy="86" r="4" fill="#000000"/>
+  <circle cx="86" cy="86" r="4" fill="#000000"/>
+</svg>

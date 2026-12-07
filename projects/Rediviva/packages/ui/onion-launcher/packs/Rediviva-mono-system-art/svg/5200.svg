@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="130" viewBox="0 0 120 130">
+  <!-- 5200. Dan Tappan, CC BY 4.0. Generic silhouette, no logo and no lettering. -->
+  <rect width="120" height="130" fill="#000000"/>
+  <rect x="22" y="16" width="28" height="16" rx="2" fill="#FFFFFF"/>
+  <rect x="8" y="28" width="58" height="76" rx="2" fill="#FFFFFF"/>
+  <rect x="74" y="36" width="36" height="60" rx="3" fill="#FFFFFF"/>
+  <rect x="16" y="46" width="42" height="22" rx="2" fill="#000000"/>
+  <circle cx="82" cy="48" r="2" fill="#000000"/>
+  <circle cx="92" cy="48" r="2" fill="#000000"/>
+  <circle cx="102" cy="48" r="2" fill="#000000"/>
+  <circle cx="82" cy="60" r="2" fill="#000000"/>
+  <circle cx="92" cy="60" r="2" fill="#000000"/>
+  <circle cx="102" cy="60" r="2" fill="#000000"/>
+  <circle cx="82" cy="72" r="2" fill="#000000"/>
+  <circle cx="92" cy="72" r="2" fill="#000000"/>
+  <circle cx="102" cy="72" r="2" fill="#000000"/>
+  <circle cx="82" cy="84" r="2" fill="#000000"/>
+  <circle cx="92" cy="84" r="2" fill="#000000"/>
+  <circle cx="102" cy="84" r="2" fill="#000000"/>
+</svg>

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="130" viewBox="0 0 120 130">
+  <!-- atarist. Dan Tappan, CC BY 4.0. Generic silhouette, no logo and no lettering. -->
+  <rect width="120" height="130" fill="#000000"/>
+  <rect x="8" y="48" width="104" height="58" rx="2" fill="#FFFFFF"/>
+  <rect x="78" y="60" width="26" height="32" rx="2" fill="#000000"/>
+  <rect x="82" y="72" width="18" height="4" fill="#FFFFFF"/>
+  <rect x="16" y="64" width="7" height="5" rx="1" fill="#000000"/>
+  <rect x="26" y="64" width="7" height="5" rx="1" fill="#000000"/>
+  <rect x="36" y="64" width="7" height="5" rx="1" fill="#000000"/>
+  <rect x="46" y="64" width="7" height="5" rx="1" fill="#000000"/>
+  <rect x="56" y="64" width="7" height="5" rx="1" fill="#000000"/>
+  <rect x="66" y="64" width="7" height="5" rx="1" fill="#000000"/>
+  <rect x="16" y="72" width="7" height="5" rx="1" fill="#000000"/>
+  <rect x="26" y="72" width="7" height="5" rx="1" fill="#000000"/>
+  <rect x="36" y="72" width="7" height="5" rx="1" fill="#000000"/>
+  <rect x="46" y="72" width="7" height="5" rx="1" fill="#000000"/>
+  <rect x="56" y="72" width="7" height="5" rx="1" fill="#000000"/>
+  <rect x="66" y="72" width="7" height="5" rx="1" fill="#000000"/>
+  <rect x="16" y="80" width="7" height="5" rx="1" fill="#000000"/>
+  <rect x="26" y="80" width="7" height="5" rx="1" fill="#000000"/>
+  <rect x="36" y="80" width="7" height="5" rx="1" fill="#000000"/>
+  <rect x="46" y="80" width="7" height="5" rx="1" fill="#000000"/>
+  <rect x="56" y="80" width="7" height="5" rx="1" fill="#000000"/>
+  <rect x="66" y="80" width="7" height="5" rx="1" fill="#000000"/>
+</svg>

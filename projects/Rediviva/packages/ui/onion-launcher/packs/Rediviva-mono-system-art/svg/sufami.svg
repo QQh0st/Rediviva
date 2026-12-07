@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="130" viewBox="0 0 120 130">
+  <!-- sufami. Dan Tappan, CC BY 4.0. Generic silhouette, no logo and no lettering. -->
+  <rect width="120" height="130" fill="#000000"/>
+  <rect x="28" y="12" width="26" height="40" rx="2" fill="#FFFFFF"/>
+  <rect x="66" y="12" width="26" height="40" rx="2" fill="#FFFFFF"/>
+  <rect x="20" y="44" width="80" height="72" rx="3" fill="#FFFFFF"/>
+  <rect x="30" y="54" width="60" height="28" rx="2" fill="#000000"/>
+  <rect x="32" y="100" width="4" height="8" fill="#000000"/>
+  <rect x="40" y="100" width="4" height="8" fill="#000000"/>
+  <rect x="48" y="100" width="4" height="8" fill="#000000"/>
+  <rect x="56" y="100" width="4" height="8" fill="#000000"/>
+  <rect x="64" y="100" width="4" height="8" fill="#000000"/>
+  <rect x="72" y="100" width="4" height="8" fill="#000000"/>
+  <rect x="80" y="100" width="4" height="8" fill="#000000"/>
+  <rect x="88" y="100" width="4" height="8" fill="#000000"/>
+</svg>

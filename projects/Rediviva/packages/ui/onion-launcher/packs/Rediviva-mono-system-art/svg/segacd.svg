@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="130" viewBox="0 0 120 130">
+  <!-- segacd. Dan Tappan, CC BY 4.0. Generic silhouette, no logo and no lettering. -->
+  <rect width="120" height="130" fill="#000000"/>
+  <rect x="8" y="40" width="104" height="56" rx="4" fill="#FFFFFF"/>
+  <circle cx="60" cy="68" r="20" fill="#000000"/>
+  <circle cx="60" cy="68" r="5" fill="#FFFFFF"/>
+</svg>

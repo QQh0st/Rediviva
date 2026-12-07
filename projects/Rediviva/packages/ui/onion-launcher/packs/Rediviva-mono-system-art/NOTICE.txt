@@ -1,0 +1,60 @@
+Monochrome system tiles
+
+Rediviva monochrome system tiles - Dan Tappan, CC BY 4.0.
+
+These 58 tiles are original drawings for the Ink launcher theme.
+Each runtime PNG is 120x130, white art on a solid black background.
+The black is part of the picture.
+
+The legal text is CC-BY-4.0.txt in this folder. It is the unmodified
+plaintext from
+https://creativecommons.org/licenses/by/4.0/legalcode.txt
+This note is not part of that legal text.
+
+Credit: Dan Tappan.
+
+Covered
+
+The SVG drawings and the rendered PNGs:
+
+  projects/Rediviva/packages/ui/onion-launcher/packs/Rediviva-mono-system-art/svg/
+  projects/Rediviva/packages/ui/onion-launcher/packs/Rediviva-mono-system-art/png/
+
+The same PNGs are copied into the Ink theme:
+
+  projects/Rediviva/packages/ui/onion-launcher/sources/themes/ink/icons/
+
+  32X.png, 5200.png, 7800.png, amiga.png, arcade.png, atari.png,
+  atarist.png, c64.png, col.png, cpc.png, cps1.png, cps2.png, cps3.png,
+  dos.png, dreamcast.png, fairchild.png, fc.png, fds.png, gb.png, gba.png,
+  gbc.png, gg.png, gw.png, itv.png, lynx.png, md.png, megaduck.png, ms.png,
+  msx.png, n64.png, nds.png, neocd.png, neogeo.png, ngp.png, ody.png,
+  pce.png, pcecd.png, pico.png, poke.png, ports.png, ps.png, psp.png,
+  satella.png, saturn.png, scummvm.png, segacd.png, segasgone.png, sfc.png,
+  sgb.png, sgfx.png, sufami.png, supervision.png, tic.png, vb.png, vdp.png,
+  vectrex.png, ws.png, zxs.png
+
+Not covered
+
+Home-screen pictures, settings icons, rating badges, and the menu track
+in the Ink theme are links to the Default theme. They keep the Default
+notices (LICENSE-SYSTEM-ART.txt, LICENSE-ICONS.txt, LICENSE-EMOJI.txt,
+and LICENSE-BGM.txt). This note does not relicense them.
+
+How the pictures were made
+
+Each tile is drawn in render.py from rectangles, circles, and a few
+polygons. The script writes svg/<id>.svg, renders that SVG at 4x with
+skia-python, and box-downsamples to 120x130 with numpy. It then copies
+the PNG into the Ink theme icons directory. The firmware image build
+does not run the script.
+
+The drawings were not traced, auto-traced, recolored, or cropped from
+the Default system tiles, from packs/Rediviva-system-art/large/, from
+photographs, from Icons8 or CyberOnion assets, or from Noto emoji.
+They use no logos, no wordmarks, and no lettering.
+
+CC BY 4.0 does not license names, logos, or trade dress of the hardware
+these silhouettes suggest, and it does not mean those third-party
+rights were cleared. Section 2(b) of the legal text says patent and
+trademark rights are not licensed.
