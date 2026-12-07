@@ -6,6 +6,7 @@
   "colors": {
     "background": "#2B2A28",
     "highlight": "#E8A0CC",
+    "led": "#FF3CA0",
     "list": "#F4EBDD",
     "title": "#F4EBDD",
     "hint": "#D8BC7E",

@@ -6,3 +6,5 @@
 
 # power LED off for the duration of sleep; the generic post hook restores it
 /usr/bin/ledcontrol poweroff
+# Stick LEDs off on RG40XX H and V. The helper no-ops on other models.
+/usr/bin/analog_sticks_led_apply off || true

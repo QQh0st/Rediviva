@@ -1,0 +1,16 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0
+# Copyright (C) 2026-present Rediviva
+
+# Device quirks have already written DEVICE_ANALOG_STICKS_LED_CONTROL.
+# autostart sources /etc/profile only after the common scripts, so load
+# it here. platforms/H700/030-analog_leds runs before that flag exists.
+
+if [ -r /etc/profile ]; then
+  # shellcheck disable=SC1091
+  . /etc/profile
+fi
+
+if [ -x /usr/bin/analog_sticks_led_apply ]; then
+  /usr/bin/analog_sticks_led_apply || true
+fi

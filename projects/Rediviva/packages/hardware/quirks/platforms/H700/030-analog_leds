@@ -2,13 +2,12 @@
 # SPDX-License-Identifier: GPL-2.0
 # Copyright (C) 2024-present ROCKNIX (https://github.com/ROCKNIX)
 
-. /etc/profile.d/001-functions
+# This used to read analogsticks.led and call analog_sticks_ledcontrol.
+# It runs with the platform quirks, before the device quirk writes
+# DEVICE_ANALOG_STICKS_LED_CONTROL and before profile is sourced, so
+# the UART command did not go out. Apply lives in
+# /usr/lib/autostart/common/035-analog-leds, after those steps.
+# The saved value is analogsticks.brightness. The color comes from
+# the active theme at apply time.
 
-# Unset on the Pro and SP. An unquoted test prints "unexpected operator".
-if [ "${DEVICE_ANALOG_STICKS_LED_CONTROL}" = "true" ]; then
-  LEDS_CONFIG=$(get_setting analogsticks.led)
-
-  if [ ! -z "${LEDS_CONFIG}" ]; then
-    /usr/bin/analog_sticks_ledcontrol $LEDS_CONFIG
-  fi
-fi
+exit 0

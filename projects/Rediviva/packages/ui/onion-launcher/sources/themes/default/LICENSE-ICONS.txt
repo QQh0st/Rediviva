@@ -8,11 +8,11 @@ projects/Rediviva/packages/ui/onion-launcher/packs/Rediviva-icon-source/.
 
 Covered
 
-- svg/icon-*.svg (22 files) in Rediviva-icon-source. These are editable
+- svg/icon-*.svg (23 files) in Rediviva-icon-source. These are editable
   sources. The launcher does not load them.
-- settingsicons/icon-*-n.png and icon-*-f.png (44 files) in that same
+- settingsicons/icon-*-n.png and icon-*-f.png (46 files) in that same
   source directory. Normal is #A703F8. Focused is #FFFFFF.
-- sources/themes/default/icons/ (44 settings files, beside the separate
+- sources/themes/default/icons/ (46 settings files, beside the separate
   system and home pictures). These are the recolored copies installed with
   the image at /usr/share/onion-launcher/themes/default/icons/.
   Normal is #D8BC7E. Focused is #2B2A28. Size and alpha match the source PNGs.
@@ -24,6 +24,13 @@ caps, 2.8 px strokes, hour hand up, minute hand toward four. It is not
 traced from Icons8, CyberOnion, or OnionUI. make_clock_icon.py in
 Rediviva-icon-source renders the SVG (glow filter off, 4x, box downsample)
 and writes both pairs. The same CC0 dedication covers it.
+
+icon-stickleds.svg, icon-stickleds-n.png, and icon-stickleds-f.png are
+part of this set. The picture is original code-generated line art: a
+stick (knob, shaft, and base) with three LED dots. It is not traced
+from Icons8, CyberOnion, or OnionUI. make_stickleds_icon.py in
+Rediviva-icon-source renders the SVG (glow filter off, 4x, box
+downsample) and writes both pairs. The same CC0 dedication covers it.
 
 Not covered
 

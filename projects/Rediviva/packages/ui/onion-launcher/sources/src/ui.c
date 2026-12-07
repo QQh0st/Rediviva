@@ -53,6 +53,31 @@ _Static_assert(ONION_LIST_LIMIT - ONION_LIST_TOP == 360, "list art max height is
 static const int SLEEP_CHOICES[] = {0, 1, 2, 5, 10, 15, 30};
 static const int SLEEP_CHOICE_COUNT = 7;
 
+/* analogsticks.brightness. The apply helper maps these to UART bytes
+   0, 64, 160, and 255. Medium is the fresh-flash default. */
+static const char *const STICK_LED_VALUES[] = {"off", "low", "medium", "high"};
+static const char *const STICK_LED_LABELS[] = {"Off", "Low", "Medium", "High"};
+#define STICK_LED_COUNT 4
+#define STICK_LED_MEDIUM 2
+
+static int stick_led_index(const char *value)
+{
+    int i;
+    if (!value || !value[0])
+        return STICK_LED_MEDIUM;
+    for (i = 0; i < STICK_LED_COUNT; i++) {
+        if (strcmp(value, STICK_LED_VALUES[i]) == 0)
+            return i;
+    }
+    return STICK_LED_MEDIUM;
+}
+
+static int stick_leds_enabled(void)
+{
+    const char *flag = getenv("DEVICE_ANALOG_STICKS_LED_CONTROL");
+    return flag && strcmp(flag, "true") == 0;
+}
+
 typedef enum View {
     VIEW_HOME = 0,
     VIEW_GAMES,
@@ -89,6 +114,7 @@ typedef enum ItemKind {
     KIND_BRIGHTNESS,
     KIND_MENUSOUND,
     KIND_SLEEP,
+    KIND_STICKLED,
     KIND_CLOCK,
     KIND_CLOCK_TOGGLE,
     KIND_CLOCK_VALUE,
@@ -156,6 +182,7 @@ typedef struct App {
     int bgm_frames;
     int bgm_pos;
     int brightness_step;
+    int stick_led;
     int menu_volume;
     int sleep_minutes;
     int dump_mode;
@@ -1053,6 +1080,9 @@ static void open_settings(App *app)
     add_item(app, KIND_SLEEP, "Sleep Timer", -1, "sleep");
     add_item(app, KIND_CLOCK, "Clock", -1, "clock");
     add_item(app, KIND_THEMES, "Themes", -1, "themes");
+    /* RG40XX H and V only. The device quirk exports this flag. */
+    if (stick_leds_enabled())
+        add_item(app, KIND_STICKLED, "Stick LEDs", -1, "stickleds");
     add_item(app, KIND_BLUETOOTH, "Bluetooth", -1, "bluetooth");
     add_item(app, KIND_SERVICES, "Services", -1, "services");
     tools_at = app->item_count;
@@ -1094,6 +1124,36 @@ static void request_power(const char *verb)
         ;
 }
 
+/* The UART write can take a moment. Detach it so the menu does not wait.
+   The helper reads the theme file and analogsticks.brightness itself. */
+static void apply_stick_leds(App *app)
+{
+    pid_t pid;
+    int status = 0;
+    if (!app || app->dump_mode || !stick_leds_enabled())
+        return;
+    pid = fork();
+    if (pid < 0)
+        return;
+    if (pid == 0) {
+        pid_t worker = fork();
+        if (worker < 0)
+            _exit(127);
+        if (worker > 0)
+            _exit(0);
+        setsid();
+        /* Drop the launcher's display and audio fds before the helper runs. */
+        for (int fd = 3; fd < 64; fd++)
+            close(fd);
+        execl("/bin/sh", "sh", "-c",
+              ". /etc/profile >/dev/null 2>&1; exec /usr/bin/analog_sticks_led_apply",
+              "stick-leds", (char *)NULL);
+        _exit(127);
+    }
+    while (waitpid(pid, &status, 0) < 0)
+        ;
+}
+
 static int load_theme_dir(App *app, const char *dir)
 {
     if (!dir || !dir[0] || theme_load(&app->theme, dir) != 0)
@@ -1117,6 +1177,7 @@ static void apply_theme_index(App *app, int index)
     if (file) {
         fprintf(file, "%s\n", app->themes[index].dir);
         fclose(file);
+        apply_stick_leds(app);
     }
 }
 
@@ -1325,7 +1386,12 @@ static void format_adjust_badge(const App *app, Item *item)
     item->badge[0] = '\0';
     if (item->kind == KIND_BRIGHTNESS)
         snprintf(item->badge, sizeof(item->badge), "%02d/20", app->brightness_step);
-    else if (item->kind == KIND_MENUSOUND)
+    else if (item->kind == KIND_STICKLED) {
+        int step = app->stick_led;
+        if (step < 0 || step >= STICK_LED_COUNT)
+            step = STICK_LED_MEDIUM;
+        str_copy(item->badge, sizeof(item->badge), STICK_LED_LABELS[step]);
+    } else if (item->kind == KIND_MENUSOUND)
         snprintf(item->badge, sizeof(item->badge), "%d/20", app->menu_volume);
     else if (item->kind == KIND_SLEEP) {
         if (app->sleep_minutes <= 0)
@@ -1388,6 +1454,7 @@ static void load_prefs(App *app)
     int derived;
     int restored = 0;
     app->brightness_step = 8;
+    app->stick_led = STICK_LED_MEDIUM;
     app->menu_volume = 10;
     app->sleep_minutes = 5;
     load_clock_prefs(app);
@@ -1435,6 +1502,9 @@ static void load_prefs(App *app)
     buf[0] = '\0';
     if (rediviva_get("system.sleep.minutes", buf, sizeof(buf)) == 0 && buf[0])
         app->sleep_minutes = SLEEP_CHOICES[sleep_index(atoi(buf))];
+    buf[0] = '\0';
+    if (rediviva_get("analogsticks.brightness", buf, sizeof(buf)) == 0 && buf[0])
+        app->stick_led = stick_led_index(buf);
 }
 
 /* ratings.cfg ships next to the themes. A host build keeps it under data/
@@ -1487,6 +1557,7 @@ static int app_init(App *app, int dump_mode)
     load_saved_theme(app);
     load_prefs(app);
     rebuild_home(app);
+    apply_stick_leds(app);
     return 0;
 }
 
@@ -2726,7 +2797,7 @@ static void draw_list_art(App *app, const Item *item)
 static int adjuster_kind(ItemKind kind)
 {
     return kind == KIND_BRIGHTNESS || kind == KIND_MENUSOUND || kind == KIND_SLEEP ||
-           kind == KIND_CLOCK_TOGGLE;
+           kind == KIND_STICKLED || kind == KIND_CLOCK_TOGGLE;
 }
 
 static SDL_Color badge_ink_for(const App *app, const Item *item, SDL_Color surface)
@@ -2992,7 +3063,7 @@ static const char *list_hints(const App *app)
     if (app->view == VIEW_WIFI && wifi_row_forgettable(app))
         return "A Select  |  B Back  |  Y Forget";
     /* Settings, the clock screen, and the other submenus share this.
-       Value rows (brightness, volume, sleep, automatic time, 24-hour)
+       Value rows (brightness, stick LEDs, volume, sleep, automatic time, 24-hour)
        still change with Left/Right; the footer stays the select/back line. */
     return "A Select  |  B Back";
 }
@@ -5746,6 +5817,20 @@ static void nudge_adjust(App *app, int sign)
                 rediviva_set("audio.menu", buf);
             }
         }
+    } else if (item->kind == KIND_STICKLED) {
+        int next = app->stick_led + sign;
+        if (next < 0)
+            next = 0;
+        if (next >= STICK_LED_COUNT)
+            next = STICK_LED_COUNT - 1;
+        if (next != app->stick_led) {
+            app->stick_led = next;
+            changed = 1;
+            if (!app->dump_mode) {
+                rediviva_set("analogsticks.brightness", STICK_LED_VALUES[next]);
+                apply_stick_leds(app);
+            }
+        }
     } else if (item->kind == KIND_SLEEP) {
         int index = sleep_index(app->sleep_minutes);
         int next = index + sign;
@@ -7408,6 +7493,8 @@ int ui_dump_navigation(const char *dir)
         int i;
         int sleep_at = -1;
         int clock_at = -1;
+        int themes_at = -1;
+        int stick_at = -1;
         SDL_Color counter = color_of(app.theme.page_color, 0xD8, 0xBC, 0x7E);
         app.view = VIEW_GAMES;
         app.clock_edit = 0;
@@ -7470,6 +7557,14 @@ int ui_dump_navigation(const char *dir)
                 sleep_at = i;
             if (strcmp(app.items[i].label, "Clock") == 0)
                 clock_at = i;
+            if (strcmp(app.items[i].label, "Themes") == 0)
+                themes_at = i;
+            if (strcmp(app.items[i].label, "Stick LEDs") == 0)
+                stick_at = i;
+        }
+        if (stick_at >= 0) {
+            fprintf(stderr, "Stick LEDs row is visible without the device flag\n");
+            rc = 1;
         }
         if (clock_at < 0 || clock_at != sleep_at + 1) {
             fprintf(stderr, "Clock row is %d, Sleep Timer is %d\n", clock_at, sleep_at);
@@ -7493,6 +7588,39 @@ int ui_dump_navigation(const char *dir)
                 rc = 1;
             }
         }
+        setenv("DEVICE_ANALOG_STICKS_LED_CONTROL", "true", 1);
+        open_settings(&app);
+        themes_at = -1;
+        stick_at = -1;
+        for (i = 0; i < app.item_count; i++) {
+            if (strcmp(app.items[i].label, "Themes") == 0)
+                themes_at = i;
+            if (strcmp(app.items[i].label, "Stick LEDs") == 0)
+                stick_at = i;
+        }
+        if (themes_at < 0 || stick_at != themes_at + 1) {
+            fprintf(stderr, "Stick LEDs row is %d, Themes is %d\n", stick_at, themes_at);
+            rc = 1;
+        } else if (strcmp(app.items[stick_at].badge, "Medium") != 0) {
+            fprintf(stderr, "Stick LEDs default badge is %s\n", app.items[stick_at].badge);
+            rc = 1;
+        } else {
+            int held = stick_at;
+            const char *want[] = {"Low", "Off", "Off", "Low", "Medium", "High", "High"};
+            int signs[] = {-1, -1, -1, 1, 1, 1, 1};
+            int step;
+            app.selected = stick_at;
+            for (step = 0; step < 7; step++) {
+                side_action(&app, signs[step]);
+                if (app.selected != held || strcmp(app.items[stick_at].badge, want[step]) != 0) {
+                    fprintf(stderr, "Stick LEDs step %d badge %s selection %d\n",
+                            step, app.items[stick_at].badge, app.selected);
+                    rc = 1;
+                    break;
+                }
+            }
+        }
+        unsetenv("DEVICE_ANALOG_STICKS_LED_CONTROL");
 
         open_clock(&app);
         app.selected = 0;
