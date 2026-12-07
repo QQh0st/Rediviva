@@ -5,8 +5,6 @@
 # Minimal OS variable loading for performance
 . /etc/profile.d/001-functions
 
-tocon "Setting root password..."
-
 # The directory has to exist before smbpasswd can create the file.
 # Do not touch an empty smbpasswd here. A zero-byte file has no root
 # account, and samba-root-sync removes one if the write fails.
@@ -15,5 +13,18 @@ then
   mkdir -p /storage/.cache/samba
 fi
 
-ROOTPASS=$(get_setting root.password)
-setrootpass "${ROOTPASS}"
+# setrootpass rehashes the shadow password, rewrites the Samba account,
+# and runs syncthing generate. That is about two seconds, so it runs
+# once. usercache has already copied the image shadow hash, and
+# userconfig has already copied root.password, before autostart. Those
+# are present on first boot and are not the signal. The Samba root line
+# is written only by setrootpass. No line means the password has not
+# been installed yet. Later boots find the line and skip.
+# Settings -> Services -> Generate New Password calls setrootpass
+# itself and does not go through this script.
+if ! grep -q '^root:' /storage/.cache/samba/smbpasswd 2>/dev/null
+then
+  tocon "Setting root password..."
+  ROOTPASS=$(get_setting root.password)
+  setrootpass "${ROOTPASS}"
+fi
