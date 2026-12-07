@@ -1,7 +1,8 @@
 #!/bin/sh
 # Host checks for the stick-LED apply helper.
 # Parses theme.json, refuses the UART command when the device flag is
-# unset, and covers off, low, medium, and high.
+# unset, covers off, low, medium, and high, and checks that the stick
+# UART is chosen from a fake sysfs tree.
 
 set -eu
 
@@ -25,7 +26,7 @@ assert_eq() {
 
 UART="${WORK}/uart"
 LOG="${WORK}/uart.log"
-SERIAL="${WORK}/ttyS1"
+SERIAL="${WORK}/serial-node"
 BACKLIGHT="${WORK}/backlight"
 : >"${SERIAL}"
 : >"${BACKLIGHT}"
@@ -283,5 +284,72 @@ env -u DEVICE_ANALOG_STICKS_LED_CONTROL \
 if [ -s "${LOG}" ]; then
   fail "dispatcher ran the UART command with the flag unset"
 fi
+
+# The stick UART is whichever ttyS* device link resolves to a path
+# containing 5001400.serial. ANALOG_LED_SERIAL wins over that scan.
+UART_LIB="${ROOT}/projects/Rediviva/packages/hardware/quirks/platforms/H700/bin/stick_uart.sh"
+H_UART="${ROOT}/projects/Rediviva/packages/hardware/quirks/platforms/H700/bin/analog_sticks_ledcontrol"
+V_UART="${ROOT}/projects/Rediviva/packages/hardware/quirks/devices/Anbernic RG40XX V/bin/analog_sticks_ledcontrol"
+FIND_SH="${ANALOG_LED_SH:-sh}"
+
+for script in "${HELPER}" "${H_UART}" "${V_UART}"; do
+  grep -q 'find_stick_uart' "${script}" || fail "missing finder in ${script}"
+  if grep -q '/dev/ttyS1' "${script}"; then
+    fail "hardcoded ttyS1 in ${script}"
+  fi
+done
+
+link_tty() {
+  _root=$1
+  _name=$2
+  _addr=$3
+  mkdir -p "${_root}/class/tty/${_name}" "${_root}/devices/platform/soc/${_addr}"
+  ln -s "../../../devices/platform/soc/${_addr}" "${_root}/class/tty/${_name}/device"
+}
+
+find_port() {
+  _sys=$1
+  _override=${2-}
+  if [ -n "${_override}" ]; then
+    # $1 is for the inner shell. It must stay quoted.
+    # shellcheck disable=SC2016
+    _got=$(
+      ANALOG_LED_SERIAL="${_override}" \
+        ANALOG_LED_SYS_TTY="${_sys}" \
+        "${FIND_SH}" -c '. "$1"; find_stick_uart' _ "${UART_LIB}"
+    )
+  else
+    # shellcheck disable=SC2016
+    _got=$(
+      env -u ANALOG_LED_SERIAL \
+        ANALOG_LED_SYS_TTY="${_sys}" \
+        "${FIND_SH}" -c '. "$1"; find_stick_uart' _ "${UART_LIB}"
+    )
+  fi
+  printf '%s\n' "${_got}"
+}
+
+SYS_MATCH="${WORK}/sys-match"
+link_tty "${SYS_MATCH}" ttyS0 5000000.serial
+link_tty "${SYS_MATCH}" ttyS2 5001400.serial
+link_tty "${SYS_MATCH}" ttyS3 serial8250
+assert_eq "$(find_port "${SYS_MATCH}/class/tty")" "/dev/ttyS2" "matched on ttyS2"
+
+SYS_OTHER="${WORK}/sys-other"
+link_tty "${SYS_OTHER}" ttyS0 5000000.serial
+link_tty "${SYS_OTHER}" ttyS2 5000400.serial
+link_tty "${SYS_OTHER}" ttyS5 5001400.serial
+assert_eq "$(find_port "${SYS_OTHER}/class/tty")" "/dev/ttyS5" "matched on another ttyS number"
+
+SYS_NONE="${WORK}/sys-none"
+link_tty "${SYS_NONE}" ttyS0 5000000.serial
+link_tty "${SYS_NONE}" ttyS3 serial8250
+assert_eq "$(find_port "${SYS_NONE}/class/tty")" "/dev/ttyS2" "no match falls back to ttyS2"
+
+assert_eq "$(find_port "${SYS_OTHER}/class/tty" "/dev/override-port")" "/dev/override-port" "override wins over detection"
+
+DEFAULT_JSON="${ROOT}/projects/Rediviva/packages/ui/onion-launcher/sources/themes/default/theme.json"
+grep -q '"highlight": "#E8A0CC"' "${DEFAULT_JSON}" || fail "Default highlight changed"
+grep -q '"led": "#FF3CA0"' "${DEFAULT_JSON}" || fail "Default colors.led"
 
 printf 'ok\n'

@@ -6,10 +6,12 @@
 # Simple script to watch the battery capacity and
 # turn the power LED orange when it reaches 30%, red at 20%, and blinking red at 10%
 
-# Stick MCU UART. uart5 is aliased as serial1 in the H700 tree
-# (projects/Rediviva/devices/H700/patches/linux/0153-enable-rgb-leds.patch), so the node
-# is /dev/ttyS1. RG40XX H enables that UART.
-SERIAL_DEVICE="/dev/ttyS1"
+# Stick MCU UART. Found by the 5001400.serial address. The ttyS number
+# depends on probe order, so it is not hardcoded. This is the copy
+# RG40XX H uses.
+# shellcheck disable=SC1091
+. "$(dirname "$0")/stick_uart.sh"
+SERIAL_DEVICE=$(find_stick_uart)
 LED_PATH="/sys/class/leds"
 
 function led_state() {

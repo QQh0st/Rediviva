@@ -304,14 +304,16 @@ Edit `colors` in `theme.json`. This turns the page a darker charcoal and the sel
 
 ### Analog stick LEDs
 
-On RG40XX H and RG40XX V, the analog stick LEDs take their color from the active theme. Optional `colors.led` is used when it is a `#RRGGBB` or `#RGB` value. If that key is missing or not a valid hex color, the sticks use `colors.highlight`. If highlight is missing or invalid too, they use Default's highlight, `#E8A0CC`.
+On RG40XX H and RG40XX V, the analog stick LEDs take their color from the active theme. Optional `colors.led` is a `#RRGGBB` or `#RGB` value. It is there so a theme can tune a color that does not come out right on the LEDs. The on-screen highlight stays `colors.highlight`.
 
-Default does not set `colors.led`. Its highlight is enough. Both sticks use that one color. Brightness is the Settings choice Off, Low, Medium, or High. It is stored as `analogsticks.brightness` and is not part of the theme.
+If `colors.led` is missing or not a valid hex color, the sticks use `colors.highlight`. If highlight is missing or invalid too, they use Default's highlight, `#E8A0CC`.
+
+Default leaves `highlight` at `#E8A0CC` and sets `colors.led` to `#FF3CA0`. The stick LEDs mix the orchid highlight toward violet, and `#FF3CA0` is the pink used for the sticks instead. Both sticks use that one color. Brightness is the Settings choice Off, Low, Medium, or High. It is stored as `analogsticks.brightness` and is not part of the theme.
 
 ```json
 "colors": {
   "highlight": "#E8A0CC",
-  "led": "#E8A0CC"
+  "led": "#FF3CA0"
 }
 ```
 

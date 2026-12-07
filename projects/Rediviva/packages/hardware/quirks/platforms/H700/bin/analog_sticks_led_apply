@@ -18,13 +18,16 @@
 # 0, 64, 160, or 255. RGB is not stored. It is read from the active
 # theme.json at apply time: colors.led when that value is #RRGGBB or
 # #RGB, otherwise colors.highlight, otherwise Default's highlight,
-# otherwise #E8A0CC. Both sticks get that one color.
-
-# uart5 is the stick MCU. The H700 tree aliases it as serial1, so the
-# node is /dev/ttyS1. The enable node rgb:kbd_backlight comes from the
+# otherwise #E8A0CC. Both sticks get that one color. Default's own
+# theme.json sets colors.led, so a stock theme does not have to use
+# the on-screen highlight on the LEDs.
+#
+# The stick UART is the node at 5001400.serial. stick_uart.sh finds it.
+# The ttyS number depends on probe order. rgb:kbd_backlight is the
 # led-rgb node on RG40XX H and V. A missing node is a quiet no-op.
 
-SERIAL_DEVICE="${ANALOG_LED_SERIAL:-/dev/ttyS1}"
+# shellcheck disable=SC1091
+. "$(dirname "$0")/stick_uart.sh"
 BACKLIGHT_DEVICE="${ANALOG_LED_BACKLIGHT:-/sys/class/leds/rgb:kbd_backlight/brightness}"
 LED_CONTROL="${ANALOG_LED_CONTROL:-/usr/bin/analog_sticks_ledcontrol}"
 PROFILE_FILE="${ANALOG_LED_PROFILE:-/etc/profile}"
@@ -183,6 +186,7 @@ G=0
 B=0
 resolve_color "${THEME_DIR}"
 
+SERIAL_DEVICE=$(find_stick_uart)
 if [ ! -e "${SERIAL_DEVICE}" ] || [ ! -e "${BACKLIGHT_DEVICE}" ]; then
   exit 0
 fi
