@@ -30,10 +30,12 @@ License
   file installed with Default. The installed scope note is
   sources/themes/default/LICENSE-SYSTEM-ART.txt.
   Covered here: the 58 runtime system PNGs including megaduck.png and the
-  four later tiles, the 8 home PNGs, and the 61 high-resolution files
-  in large/. gb.png has no separate extract. The four later tiles do.
-  The 57 system extracts are AI-generated, then cropped and resized for
-  the runtime files. They were not drawn by hand. A few generated marks
+  four later tiles, the 8 home PNGs, and the 62 high-resolution files
+  in large/. gb.png is a byte copy of gbc.png, in large/ and in the
+  runtime icons. Game Boy and Game Boy Color share the GBC picture.
+  The four later tiles have their own extracts. The other 57 system
+  extracts are AI-generated, then cropped and resized for the runtime
+  files. They were not drawn by hand. A few generated marks
   on the atari and ody pictures were painted over. Reference photos are
   not included. The home pictures are the later code-drawn set below.
   The license does not cover hardware trademarks and does not mean

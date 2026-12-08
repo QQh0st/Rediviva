@@ -5,7 +5,7 @@ Original AI-generated artwork in the Rediviva palette: charcoal #2B2A28, orchid 
 License: CC BY 4.0. Daniel chose it for these pictures. The legal text is CC-BY-4.0.txt. Attribution: Rediviva system and home-screen artwork — Rediviva project (https://github.com/QQh0st/Rediviva), CC BY 4.0. This does not replace the CC0 dedication on the settings icons.
 
 ## Files
-- systems/*.png: 54 files, 120x130 RGBA (53 new + approved gb.png, byte-identical).
+- systems/*.png: 54 files, 120x130 RGBA (53 new + gb.png). The shipped `large/gb.png` and runtime `icons/gb.png` are byte copies of `gbc.png`.
 - home/ic-{game,recent,favorite,setting}-{n,f}.png: 156x278 RGBA. This review draft's focused picture was a 156x164 orchid tile. The shipped files are the later code-drawn set. See "Home icons v5" below.
 - large/: high-resolution extracted originals.
 - contact/: actual-size contact sheets (charcoal), orchid overview, home sheet, 640x480 preview.
@@ -42,7 +42,7 @@ License: CC BY 4.0. Daniel chose it for these pictures. The legal text is CC-BY-
 | ps.png | console | PlayStation | https://commons.wikimedia.org/wiki/File:PlayStation-SCPH-1000-with-Controller.jpg |
 | sufami.png | console | Sufami Turbo (no usable photo ref) | search result unsuitable; described from text |
 | sgb.png | console | Super Game Boy | https://commons.wikimedia.org/wiki/File:Nintendo-Super-Game-Boy.jpg |
-| gb.png | handheld | Game Boy (approved prototype, unchanged) | https://commons.wikimedia.org/wiki/File:Nintendo_Game_Boy_DMG-01-0246.jpg |
+| gb.png | handheld | Game Boy. The shipped file is a byte copy of gbc.png | same picture as gbc.png |
 | gba.png | handheld | Game Boy Advance | https://commons.wikimedia.org/wiki/File:Game_Boy_Advance_front.jpg |
 | gbc.png | handheld | Game Boy Color | https://commons.wikimedia.org/wiki/File:Nintendo-Game-Boy-Color-FL.png |
 | gg.png | handheld | Game Gear | https://commons.wikimedia.org/wiki/File:Game-Gear-Handheld.jpg |

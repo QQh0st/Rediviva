@@ -21,6 +21,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from PIL import Image
+
 SOURCES = Path(__file__).resolve().parents[1]
 THEME = SOURCES / "themes" / "ink"
 DEFAULT = SOURCES / "themes" / "default"
@@ -44,7 +46,7 @@ FIXED_COLORS = {
     "grid": "#F4EBDD",
     "gridSelected": "#000000",
     "icon": "#D8BC7E",
-    "led": "#8878C3",
+    "led": "#7333FF",
 }
 
 REQUIRED_COLOR_KEYS = (
@@ -58,6 +60,9 @@ CREDIT = (
     "https://github.com/QQh0st/Rediviva"
 )
 SKIP_PREFIXES = ("icon-", "ic-", "rating-")
+HOME = ("ic-favorite", "ic-game", "ic-recent", "ic-setting")
+INK_PURPLE = (0x88, 0x78, 0xC3)
+SYSTEM_LARGE = PACK.parent / "Rediviva-system-art" / "large"
 
 failures = []
 
@@ -104,7 +109,7 @@ def linked_names(folder):
     return sorted(
         path.name
         for path in folder.glob("*.png")
-        if path.name.startswith(SKIP_PREFIXES)
+        if path.name.startswith(("icon-", "rating-"))
     )
 
 
@@ -151,7 +156,7 @@ def check_tiles():
         if extra:
             fail("Ink has extra system tiles: " + ", ".join(extra))
     if linked_names(THEME / "icons") != linked_names(DEFAULT / "icons"):
-        fail("Ink home, settings, and rating icons do not match Default")
+        fail("Ink settings and rating icons do not match Default")
     for stem in sorted(default_ids):
         path = THEME / "icons" / f"{stem}.png"
         if not path.is_file():
@@ -169,6 +174,8 @@ def check_tiles():
             fail(f"{stem}.png is not a 120x130 opaque RGB PNG")
     for name in linked_names(DEFAULT / "icons"):
         expect_relative_link(THEME / "icons" / name, DEFAULT / "icons")
+    check_home()
+    check_gb_copies()
 
 
 def check_convert():
@@ -197,6 +204,54 @@ def check_convert():
             committed_large = PACK / "large" / f"{stem}.png"
             if not got_large.is_file() or not committed_large.is_file() or not filecmp.cmp(got_large, committed_large, shallow=False):
                 fail(f"convert.py large file differs for {stem}.png")
+        for stem in HOME:
+            for face in ("n", "f"):
+                name = f"{stem}-{face}.png"
+                got = icons / name
+                committed = THEME / "icons" / name
+                if not got.is_file() or not committed.is_file() or not filecmp.cmp(got, committed, shallow=False):
+                    fail(f"convert.py home picture differs for {name}")
+
+
+def same_file(left, right, label):
+    if left.is_symlink() or right.is_symlink():
+        fail(f"{label} is a symlink")
+        return
+    if not left.is_file() or not right.is_file() or left.read_bytes() != right.read_bytes():
+        fail(f"{label} differ")
+
+
+def check_gb_copies():
+    same_file(DEFAULT / "icons" / "gb.png", DEFAULT / "icons" / "gbc.png", "Default icons gb and gbc")
+    same_file(SYSTEM_LARGE / "gb.png", SYSTEM_LARGE / "gbc.png", "Default large gb and gbc")
+    same_file(THEME / "icons" / "gb.png", THEME / "icons" / "gbc.png", "Ink icons gb and gbc")
+
+
+def check_home():
+    purple = INK_PURPLE
+    for stem in HOME:
+        for face in ("n", "f"):
+            path = THEME / "icons" / f"{stem}-{face}.png"
+            if not path.is_file():
+                fail(f"missing {path.name}")
+                continue
+            if path.is_symlink():
+                fail(f"{path.name} is a symlink")
+                continue
+            header = png_ihdr(path)
+            if header is None:
+                fail(f"{path.name} is not a PNG")
+                continue
+            width, height, bit, color, trns = header
+            if (width, height) != (156, 278) or bit != 8 or color != 2 or trns:
+                fail(f"{path.name} is not a 156x278 opaque RGB PNG")
+                continue
+            raw = Image.open(path).tobytes()
+            if face == "n":
+                if any(raw[i] != raw[i + 1] or raw[i + 1] != raw[i + 2] for i in range(0, len(raw), 3)):
+                    fail(f"{path.name} is not gray")
+            elif not any(raw[i:i + 3] == bytes(purple) for i in range(0, len(raw), 3)):
+                fail(f"{path.name} has no #8878C3 pixels")
 
 
 def main():

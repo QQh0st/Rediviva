@@ -18,7 +18,7 @@
     "grid": "#F4EBDD",
     "gridSelected": "#000000",
     "icon": "#D8BC7E",
-    "led": "#8878C3"
+    "led": "#7333FF"
   },
   "fonts": {
     "title": { "file": "Roboto-Medium.ttf", "size": 28, "bold": false, "outline": 0 },

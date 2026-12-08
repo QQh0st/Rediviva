@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-2.0-or-later
-"""Turn Default system extracts into the Ink gray tiles.
+"""Turn Default system and home art into the Ink pictures.
 
-One path for every system id. Read the color extract, snap each opaque
+System tiles use one path. Read the color extract, snap each opaque
 pixel to the nearest of the four Default colors, map those colors to
 gray, fit the picture into 120x130 with a 4 px margin, then composite
 onto black.
+
+Home pictures use the Default runtime files, at their own 156x278 size.
+The -n file is the same gray composite with no resize. The -f file
+starts from that gray picture and paints the corner brackets Ink purple.
 
   python3 projects/Rediviva/packages/ui/onion-launcher/packs/Rediviva-mono-system-art/scripts/convert.py
 
@@ -32,6 +36,10 @@ INK_ICONS = LAUNCHER / "sources" / "themes" / "ink" / "icons"
 TILE_W = 120
 TILE_H = 130
 PAD = 4
+HOME_W = 156
+HOME_H = 278
+# Ink highlight. Focused home brackets use this, not a gray.
+INK_PURPLE = np.array([0x88, 0x78, 0xC3], dtype=np.float64)
 
 # Charcoal, orchid, champagne, ivory. Same order as build.py.
 PALETTE = np.array(
@@ -61,18 +69,11 @@ def system_ids(icons_dir):
 
 
 def extract_path(stem):
-    """High-resolution extract, or the runtime tile when large/ has none.
-
-    large/gb.png is not in the Default pack. The runtime file is that
-    picture, and it goes through the same steps as every other id.
-    """
+    """High-resolution extract. Every system id, including gb, has one."""
     large = SYSTEM_LARGE / f"{stem}.png"
-    if large.is_file():
-        return large
-    runtime = DEFAULT_ICONS / f"{stem}.png"
-    if runtime.is_file():
-        return runtime
-    raise FileNotFoundError(f"no Default source for {stem}")
+    if not large.is_file():
+        raise FileNotFoundError(f"no extract for {stem}")
+    return large
 
 
 def nearest_index(pixels):
@@ -147,8 +148,48 @@ def convert_one(stem, icons_dir, large_dir):
     save_png(on_black(fit(gray, TILE_W, TILE_H, PAD)), icons_dir / f"{stem}.png")
 
 
+def home_stems(icons_dir):
+    """Stems that have both ic-<stem>-n.png and ic-<stem>-f.png."""
+    found = []
+    for path in sorted(icons_dir.glob("ic-*-n.png"), key=lambda item: item.name):
+        stem = path.name[: -len("-n.png")]
+        if not (icons_dir / f"{stem}-f.png").is_file():
+            raise FileNotFoundError(f"missing {stem}-f.png")
+        found.append(stem)
+    return found
+
+
+def paint_focus(gray_rgb, normal, focused):
+    """Replace bracket pixels with Ink purple blended onto black.
+
+    The brackets are the pixels where Default's -f differs from its -n.
+    Coverage is that -f pixel's alpha. The rest of the picture stays the
+    converted -n.
+    """
+    normal_px = np.asarray(normal.convert("RGBA"))
+    focused_px = np.asarray(focused.convert("RGBA"))
+    if normal_px.shape != focused_px.shape:
+        raise SystemExit("home -n and -f sizes differ")
+    base = np.array(gray_rgb, copy=True)
+    differ = np.any(normal_px != focused_px, axis=2)
+    alpha = focused_px[..., 3:4].astype(np.float64) / 255.0
+    painted = np.clip(INK_PURPLE * alpha, 0, 255).astype(np.uint8)
+    base[differ] = painted[differ]
+    return Image.fromarray(base, "RGB")
+
+
+def convert_home(stem, icons_dir):
+    normal = Image.open(DEFAULT_ICONS / f"{stem}-n.png")
+    focused = Image.open(DEFAULT_ICONS / f"{stem}-f.png")
+    if normal.size != (HOME_W, HOME_H) or focused.size != (HOME_W, HOME_H):
+        raise SystemExit(f"{stem} is not {HOME_W}x{HOME_H}")
+    gray = on_black(to_gray(normal))
+    save_png(gray, icons_dir / f"{stem}-n.png")
+    save_png(paint_focus(gray, normal, focused), icons_dir / f"{stem}-f.png")
+
+
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="Convert Default system tiles to Ink gray tiles.")
+    parser = argparse.ArgumentParser(description="Convert Default art to Ink pictures.")
     parser.add_argument("--icons-dir", type=Path, default=INK_ICONS)
     parser.add_argument("--large-dir", type=Path, default=PACK / "large")
     args = parser.parse_args(argv)
@@ -156,8 +197,13 @@ def main(argv=None):
     ids = system_ids(DEFAULT_ICONS)
     if len(ids) != 58:
         raise SystemExit(f"expected 58 Default system tiles, found {len(ids)}")
+    homes = home_stems(DEFAULT_ICONS)
+    if len(homes) != 4:
+        raise SystemExit(f"expected 4 Default home pictures, found {len(homes)}")
     for stem in ids:
         convert_one(stem, args.icons_dir, args.large_dir)
+    for stem in homes:
+        convert_home(stem, args.icons_dir)
     return 0
 
 
