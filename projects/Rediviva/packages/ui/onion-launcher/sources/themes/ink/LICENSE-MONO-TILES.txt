@@ -1,0 +1,17 @@
+Rediviva Ink system tiles and home pictures
+
+Tonal conversions of the Rediviva Default system and home art, made by
+scripts/convert.py. The image build installs the PNGs already written
+under sources/themes/ink/icons/. It does not run the script.
+
+Attribution: Rediviva system and home-screen artwork, Rediviva project, https://github.com/QQh0st/Rediviva, CC BY 4.0.
+
+The legal text is CC-BY-4.0.txt beside this file.
+
+These pictures are generic hardware shapes. Names, logos, and trademarks
+on the hardware belong to their owners. CC BY 4.0 does not license that
+trade dress.
+
+The eight home pictures are part of this note. Settings icons, rating
+badges, and the menu track in the Ink theme are the Default files,
+linked, and are not part of this notice.

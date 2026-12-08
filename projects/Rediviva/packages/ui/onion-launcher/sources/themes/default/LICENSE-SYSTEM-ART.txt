@@ -30,11 +30,11 @@ dreamcast.png, n64.png, psp.png, and saturn.png:
   ic-recent-f.png, ic-recent-n.png, ic-setting-f.png, ic-setting-n.png
 
 High-resolution extracts, not installed, in
-packs/Rediviva-system-art/large/ (61 files). gb.png has no separate
-extract; the runtime file is the approved picture. The other system
-extracts are the sources those runtime PNGs were cropped and resized
-from. dreamcast.png, n64.png, psp.png, and saturn.png each have an
-extract. The four home masters are home-recent.png, home-favorite.png,
+packs/Rediviva-system-art/large/ (62 files). gb.png is a byte copy of
+gbc.png, and icons/gb.png is a byte copy of icons/gbc.png. Game Boy
+and Game Boy Color share the GBC picture. The other system extracts
+are the sources those runtime PNGs were cropped and resized from.
+dreamcast.png, n64.png, psp.png, and saturn.png each have an extract. The four home masters are home-recent.png, home-favorite.png,
 home-game.png, and home-setting.png. They are the art only, without the
 corner brackets.
 

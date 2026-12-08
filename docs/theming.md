@@ -317,6 +317,8 @@ Default leaves `highlight` at `#E8A0CC` and sets `colors.led` to `#FF3CA0`. The 
 }
 ```
 
+The stick LEDs wash colors toward white, more so at higher brightness, so the on-screen highlight usually looks pale on the sticks. Two themes were tuned by eye on an RG40XX V. Default's highlight `#E8A0CC` uses `#FF3CA0`, and Ink's highlight `#8878C3` uses `#7333FF`. In HSV terms, both needed about 43 more points of saturation, full brightness (V 100%), and a hue shift of about 6 degrees. Only pink and purple were tested. Other colors, such as green or orange, may behave differently, so check a new theme on hardware and set `colors.led` if needed. There is no automatic correction: without `colors.led`, the sticks use `colors.highlight` as is.
+
 ## Custom fonts
 
 Put `.ttf` or `.otf` files in the theme's `fonts/` folder. In `theme.json`, `file` is the file name only. A name that contains `/`, or that starts with `.`, is rejected, and that role is filled with Exo 2 if Exo 2 can be opened.

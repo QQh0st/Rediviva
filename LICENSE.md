@@ -53,6 +53,19 @@ Rediviva system and home-screen artwork — Rediviva project (https://github.com
 - `projects/Rediviva/packages/ui/onion-launcher/packs/Rediviva-system-art/CC-BY-4.0.txt`
 - `projects/Rediviva/packages/ui/onion-launcher/packs/Rediviva-system-art/MANIFEST.md`
 
+### Ink system tiles
+
+Tonal conversions of the Rediviva Default system and home art, made by `scripts/convert.py`. Same attribution: Rediviva system and home-screen artwork, Rediviva project, https://github.com/QQh0st/Rediviva, CC BY 4.0.
+
+The eight Ink home pictures are part of that conversion. Settings icons, rating badges, and the menu track in that theme are the Default files, linked, and stay under the notices above and below.
+
+- `projects/Rediviva/packages/ui/onion-launcher/packs/Rediviva-mono-system-art/NOTICE.txt`
+- `projects/Rediviva/packages/ui/onion-launcher/packs/Rediviva-mono-system-art/PROVENANCE.txt`
+- `projects/Rediviva/packages/ui/onion-launcher/packs/Rediviva-mono-system-art/MANIFEST.md`
+- `projects/Rediviva/packages/ui/onion-launcher/packs/Rediviva-mono-system-art/CC-BY-4.0.txt`
+- `projects/Rediviva/packages/ui/onion-launcher/sources/themes/ink/LICENSE-MONO-TILES.txt`
+- `projects/Rediviva/packages/ui/onion-launcher/sources/themes/ink/CC-BY-4.0.txt`
+
 ## Settings icons
 
 The settings icon set is CC0 1.0 Universal. The legal text is the unmodified plaintext from <https://creativecommons.org/publicdomain/zero/1.0/legalcode.txt>.

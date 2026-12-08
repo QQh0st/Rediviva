@@ -118,7 +118,8 @@ out = Path(sys.argv[1])
 custom = Path(sys.argv[2])
 gb = Path("themes/default/icons/gb.png")
 digest = hashlib.sha256(gb.read_bytes()).hexdigest()
-expect = "7122db535c4aa61180800debb5f79681df564d7a844cb1922a809de9966085f2"
+# gb.png is a byte copy of gbc.png.
+expect = "ad08e5bafaa30377f3232451776582d0c45dba47c0688c7ab086eae5b84a49cc"
 if digest != expect:
     raise SystemExit(f"gb.png changed: {digest}")
 

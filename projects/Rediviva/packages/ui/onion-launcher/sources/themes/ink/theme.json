@@ -1,0 +1,42 @@
+{
+  "format": 1,
+  "name": "Ink",
+  "author": "Dan Tappan",
+  "screen": { "w": 640, "h": 480 },
+  "colors": {
+    "background": "#000000",
+    "highlight": "#8878C3",
+    "list": "#F4EBDD",
+    "title": "#F4EBDD",
+    "hint": "#D8BC7E",
+    "page": "#D8BC7E",
+    "total": "#D8BC7E",
+    "battery": "#D8BC7E",
+    "batteryGreen": "#8BC34A",
+    "batteryAmber": "#F2C14E",
+    "batteryRed": "#E5604D",
+    "grid": "#F4EBDD",
+    "gridSelected": "#000000",
+    "icon": "#D8BC7E",
+    "led": "#7333FF"
+  },
+  "fonts": {
+    "title": { "file": "Roboto-Medium.ttf", "size": 28, "bold": false, "outline": 0 },
+    "list":  { "file": "Roboto-Regular.ttf", "size": 24, "bold": false, "outline": 0 },
+    "hint":  { "file": "Roboto-Regular.ttf", "size": 16, "bold": false, "outline": 0 },
+    "battery": { "file": "Roboto-Medium.ttf", "size": 14, "bold": false, "outline": 0 },
+    "grid": { "file": "Roboto-Regular.ttf", "size": 22, "bold": false, "outline": 0 }
+  },
+  "battery": { "visible": true },
+  "layout": {
+    "listRowH": 60,
+    "listTextPadX": 20,
+    "homeIconSlots": 4,
+    "systemsCols": 4,
+    "systemsRows": 2,
+    "footerY": 450,
+    "grid1x4": 22,
+    "grid3x4": 16
+  },
+  "hideLabels": { "icons": false, "hints": false }
+}
