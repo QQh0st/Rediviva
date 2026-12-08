@@ -23,6 +23,7 @@ onion-launcher: $(CORE_SRC) $(UI_SRC)
 check: onion-launcher-tests onion-launcher
 	./onion-launcher-tests
 	python3 tests/check_ratings.py
+	python3 tests/check_redrawn_tiles.py
 	./tests/check_ratings.sh
 
 check-nav: onion-launcher

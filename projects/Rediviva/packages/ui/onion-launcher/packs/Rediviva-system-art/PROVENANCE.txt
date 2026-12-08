@@ -5,7 +5,10 @@ Daniel approved the supplied review draft for the shipped Default theme
 default theme in the flash."). The pixels were not regenerated.
 
 What this directory is
-  MANIFEST.md and validation.json are the review draft, kept as supplied.
+  MANIFEST.md began as the review draft. The inventory rows for the
+  fifteen accuracy redraws, and the "Accuracy redraws" section, were
+  updated when those tiles were replaced. validation.json is still the
+  original review measurements, kept as supplied.
   large/ holds the high-resolution extracts. scripts/ holds the draft's
   processing scripts. None of these are installed on the image.
   Contact sheets and reference photos are not in this pack. The review ZIP
@@ -109,3 +112,43 @@ Home icons v5
   theme colors could not carry the drawing: Favorites shade #944078,
   and Games greys #E0DAD0, #D0C8BC, #A8A298, #858179 mixed from ivory
   and charcoal.
+
+Accuracy redraws
+  Fifteen tiles were later redrawn for accuracy, in two batches.
+  Daniel approved the new pictures. The runtime PNGs and the matching
+  files in large/ were copied in as the approved bytes. They were not
+  resized or recompressed. scripts/build.py was not rerun in the
+  repository. The other Default tiles and the home icons are unchanged.
+
+  Batch 1 is fc, pce, pcecd, gg, ngp, gba, and sfc. sfc.png is the
+  US SNES drawing. The file name stays sfc.png. The prompts and the
+  Wikimedia Commons pages are in MANIFEST.md under "Accuracy redraws".
+  Those photos were generation inputs only. They are not in this pack.
+  fc is the original US front-loading NES, with no add-ons. pce is the
+  small Japanese PC Engine. pcecd is that console docked with the
+  CD-ROM2 unit. gg and ngp stay ivory so they read on the charcoal
+  page. The palette has no lavender, so the SNES buttons are orchid
+  #E8A0CC. The GBA body is mostly ivory, with champagne only for trim
+  and the two small buttons.
+
+  Batch 2 is arcade, cps1, cps2, cps3, lynx, megaduck, poke, and
+  supervision. These 120x130 tiles and their high-resolution extracts
+  in large/ are AI-generated, one console per sheet, then keyed and
+  snapped to the Default palette (charcoal #2B2A28, orchid #E8A0CC,
+  champagne #D8BC7E, ivory #F4EBDD) with the same build process as
+  the rest of the set. Public photos were used only as shape
+  references for accuracy. They are not included, and the tiles are
+  new drawings, not traces of them. There is no prompt log and no
+  reference list for this batch. The maintainer chose not to keep one.
+  arcade, cps1, cps2, and cps3 share one cabinet drawing: a Street
+  Fighter II era Capcom upright, with a marquee, a screen, and a
+  control panel with a joystick and buttons. The four files are the
+  same bytes on purpose. lynx is the original Atari Lynx (Lynx I).
+  megaduck is the Mega Duck with its d-pad plus Select and Start.
+  poke is the Pokemon Mini with three face buttons. supervision is
+  the original Watara Supervision, with the screen on a tilting hinge
+  above the controller body.
+  Same CC BY 4.0 attribution:
+  Rediviva system and home-screen artwork, Rediviva project
+  (https://github.com/QQh0st/Rediviva), CC BY 4.0.
+  The license does not cover hardware trademarks.
