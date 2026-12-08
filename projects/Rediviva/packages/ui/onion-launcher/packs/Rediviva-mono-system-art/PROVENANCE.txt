@@ -1,0 +1,29 @@
+Ink system tiles
+
+These files are tonal conversions of the Rediviva Default system art.
+scripts/convert.py makes them. It is not a set of separate drawings.
+
+What this directory is
+  MANIFEST.md describes the conversion.
+  scripts/convert.py reads each color extract, snaps opaque pixels to
+    the four Default colors, maps them to gray, and fits the runtime tile.
+  large/ holds the full-size gray image for each id, before that fit.
+  None of this directory is installed on the image. The runtime copies
+    are sources/themes/ink/icons/.
+
+License
+  Same CC BY 4.0 attribution as the Default system art:
+  Rediviva system and home-screen artwork, Rediviva project, https://github.com/QQh0st/Rediviva, CC BY 4.0.
+  The legal text is CC-BY-4.0.txt in this directory. The installed
+  scope note is sources/themes/ink/LICENSE-MONO-TILES.txt.
+  Covered here: the 58 gray system tiles and the matching files in large/.
+  Home-screen pictures, settings icons, rating badges, and the menu
+  track are the Default files, linked from the Ink theme, and are not
+  part of this note.
+  The license does not cover hardware trademarks and does not mean
+  third-party rights were cleared.
+
+Source pictures
+  The color extracts live in packs/Rediviva-system-art/large/.
+  large/gb.png is not in that pack. The Default runtime tile is the
+  source for gb, and convert.py runs the same steps on it.

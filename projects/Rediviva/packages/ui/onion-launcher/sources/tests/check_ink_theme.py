@@ -6,15 +6,19 @@ Run from anywhere:
 
   python3 projects/Rediviva/packages/ui/onion-launcher/sources/tests/check_ink_theme.py
 
-The script uses the Python standard library. It reads theme.json and PNG
-headers. It does not decode pixels and it does not import skia.
+The script reads theme.json and PNG headers, then runs convert.py in a
+temp directory and compares those bytes to the committed tiles. That
+rerun needs Pillow and numpy. The image build does not.
 """
 
+import filecmp
 import hashlib
 import json
 import os
 import struct
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 SOURCES = Path(__file__).resolve().parents[1]
@@ -22,30 +26,25 @@ THEME = SOURCES / "themes" / "ink"
 DEFAULT = SOURCES / "themes" / "default"
 PACK = SOURCES.parent / "packs" / "Rediviva-mono-system-art"
 
-# theme.json for Default at the time Ink was added. Any edit should fail
-# this check until the hash is updated on purpose.
-DEFAULT_THEME_SHA256 = "9826bd039149a398124da805f7c1a22502b2639fae2ac68d5c4d2ceb22fd5132"
-
-TILES = (
-    "32X", "5200", "7800", "amiga", "arcade", "atari", "atarist", "c64",
-    "col", "cpc", "cps1", "cps2", "cps3", "dos", "dreamcast", "fairchild",
-    "fc", "fds", "gb", "gba", "gbc", "gg", "gw", "itv", "lynx", "md",
-    "megaduck", "ms", "msx", "n64", "nds", "neocd", "neogeo", "ngp", "ody",
-    "pce", "pcecd", "pico", "poke", "ports", "ps", "psp", "satella",
-    "saturn", "scummvm", "segacd", "segasgone", "sfc", "sgb", "sgfx",
-    "sufami", "supervision", "tic", "vb", "vdp", "vectrex", "ws", "zxs",
-)
+# theme.json for Default when this check was last aligned.
+DEFAULT_THEME_SHA256 = "c790d289959a93d90eda6f3915b7ef49b9aa47b161b40b98efcb14ef079e94e3"
 
 FIXED_COLORS = {
     "background": "#000000",
-    "highlight": "#0C7FA0",
+    "highlight": "#8878C3",
     "list": "#F4EBDD",
     "title": "#F4EBDD",
-    "grid": "#F4EBDD",
+    "hint": "#D8BC7E",
+    "page": "#D8BC7E",
+    "total": "#D8BC7E",
+    "battery": "#D8BC7E",
     "batteryGreen": "#8BC34A",
     "batteryAmber": "#F2C14E",
     "batteryRed": "#E5604D",
-    "led": "#0C7FA0",
+    "grid": "#F4EBDD",
+    "gridSelected": "#000000",
+    "icon": "#D8BC7E",
+    "led": "#8878C3",
 }
 
 REQUIRED_COLOR_KEYS = (
@@ -54,15 +53,11 @@ REQUIRED_COLOR_KEYS = (
     "gridSelected", "icon", "led",
 )
 
-HOME = ("ic-game", "ic-recent", "ic-favorite", "ic-setting")
-SETTINGS = (
-    "shutdown", "restart", "language", "brightness", "wifi", "menusound",
-    "sleeptimer", "clock", "themes", "bluetooth", "services", "retroarch32",
-    "retroarch64", "scummvm", "portmaster", "filemanager", "rclonebackup",
-    "rclonerestore", "mountnfs", "removedotfiles", "scanidtech", "scanscummvm",
+CREDIT = (
+    "Rediviva system and home-screen artwork, Rediviva project, "
+    "https://github.com/QQh0st/Rediviva"
 )
-RATINGS = ("great", "good", "rough", "experimental")
-CREDIT = "Rediviva monochrome system tiles - Dan Tappan, CC BY 4.0"
+SKIP_PREFIXES = ("icon-", "ic-", "rating-")
 
 failures = []
 
@@ -73,24 +68,51 @@ def fail(text):
 
 def png_ihdr(path):
     data = path.read_bytes()
-    if data[:8] != b"\x89PNG\r\n\x1a\n":
-        return None
-    if data[12:16] != b"IHDR":
+    if data[:8] != b"\x89PNG\r\n\x1a\n" or data[12:16] != b"IHDR":
         return None
     if struct.unpack(">I", data[8:12])[0] < 13 or len(data) < 26:
         return None
     width, height, bit, color = struct.unpack(">IIBB", data[16:26])
-    return width, height, bit, color
+    return width, height, bit, color, has_trns(data)
+
+
+def has_trns(data):
+    pos = 8
+    while pos + 8 <= len(data):
+        length = struct.unpack(">I", data[pos:pos + 4])[0]
+        kind = data[pos + 4:pos + 8]
+        if kind == b"tRNS":
+            return True
+        if kind == b"IEND":
+            return False
+        pos += 12 + length
+        if length < 0 or pos > len(data):
+            return False
+    return False
+
+
+def system_ids(folder):
+    found = set()
+    for path in folder.glob("*.png"):
+        if path.name.startswith(SKIP_PREFIXES):
+            continue
+        found.add(path.stem)
+    return found
+
+
+def linked_names(folder):
+    return sorted(
+        path.name
+        for path in folder.glob("*.png")
+        if path.name.startswith(SKIP_PREFIXES)
+    )
 
 
 def valid_color(value):
-    if not isinstance(value, str):
+    if not isinstance(value, str) or not value.startswith("#"):
         return False
-    if len(value) == 7 and value[0] == "#":
-        hexes = value[1:]
-    elif len(value) == 4 and value[0] == "#":
-        hexes = value[1:]
-    else:
+    hexes = value[1:]
+    if len(hexes) not in (3, 6):
         return False
     return all(ch in "0123456789abcdefABCDEF" for ch in hexes)
 
@@ -116,9 +138,74 @@ def expect_relative_link(path, under):
         fail(f"{path.name} is empty")
 
 
+def check_tiles():
+    default_ids = system_ids(DEFAULT / "icons")
+    ink_ids = system_ids(THEME / "icons")
+    if len(default_ids) != 58:
+        fail(f"Default has {len(default_ids)} system tiles, expected 58")
+    if ink_ids != default_ids:
+        missing = sorted(default_ids - ink_ids)
+        extra = sorted(ink_ids - default_ids)
+        if missing:
+            fail("Ink is missing system tiles: " + ", ".join(missing))
+        if extra:
+            fail("Ink has extra system tiles: " + ", ".join(extra))
+    if linked_names(THEME / "icons") != linked_names(DEFAULT / "icons"):
+        fail("Ink home, settings, and rating icons do not match Default")
+    for stem in sorted(default_ids):
+        path = THEME / "icons" / f"{stem}.png"
+        if not path.is_file():
+            fail(f"missing {stem}.png")
+            continue
+        if path.is_symlink():
+            fail(f"{stem}.png is a symlink")
+            continue
+        header = png_ihdr(path)
+        if header is None:
+            fail(f"{stem}.png is not a PNG")
+            continue
+        width, height, bit, color, trns = header
+        if (width, height) != (120, 130) or bit != 8 or color != 2 or trns:
+            fail(f"{stem}.png is not a 120x130 opaque RGB PNG")
+    for name in linked_names(DEFAULT / "icons"):
+        expect_relative_link(THEME / "icons" / name, DEFAULT / "icons")
+
+
+def check_convert():
+    script = PACK / "scripts" / "convert.py"
+    if not script.is_file():
+        fail("scripts/convert.py is missing")
+        return
+    with tempfile.TemporaryDirectory() as tmp:
+        icons = Path(tmp) / "icons"
+        large = Path(tmp) / "large"
+        proc = subprocess.run(
+            [sys.executable, str(script), "--icons-dir", str(icons), "--large-dir", str(large)],
+            capture_output=True,
+            text=True,
+        )
+        if proc.returncode != 0:
+            detail = (proc.stderr or proc.stdout).strip().splitlines()
+            fail("convert.py failed: " + (detail[-1] if detail else "no output"))
+            return
+        for stem in sorted(system_ids(DEFAULT / "icons")):
+            got = icons / f"{stem}.png"
+            committed = THEME / "icons" / f"{stem}.png"
+            if not got.is_file() or not committed.is_file() or not filecmp.cmp(got, committed, shallow=False):
+                fail(f"convert.py tile differs for {stem}.png")
+            got_large = large / f"{stem}.png"
+            committed_large = PACK / "large" / f"{stem}.png"
+            if not got_large.is_file() or not committed_large.is_file() or not filecmp.cmp(got_large, committed_large, shallow=False):
+                fail(f"convert.py large file differs for {stem}.png")
+
+
 def main():
-    if len(TILES) != 58 or len(set(TILES)) != 58:
-        fail("tile list is not 58 unique names")
+    if (PACK / "render.py").exists():
+        fail("render.py is still in the mono pack")
+    if (PACK / "svg").exists():
+        fail("svg/ is still in the mono pack")
+    if (PACK / "png").exists():
+        fail("png/ is still in the mono pack")
 
     manifest = THEME / "theme.json"
     if not manifest.is_file():
@@ -135,7 +222,7 @@ def main():
     name = theme.get("name")
     if not isinstance(name, str) or not name.strip():
         fail("name is empty")
-    elif name.strip() == "Default" or name.strip().lower() in {"default", "builtin", "dusk"}:
+    elif name.strip().lower() in {"default", "builtin", "dusk"}:
         fail(f"name is {name!r}")
 
     for key in ("colors", "fonts", "battery", "layout", "hideLabels"):
@@ -151,8 +238,6 @@ def main():
             fail(f"missing colors.{key}")
     if "listSelected" in colors:
         fail("colors.listSelected is set")
-    if "led" not in colors:
-        fail("colors.led is missing")
     for key, value in colors.items():
         if not valid_color(value):
             fail(f"colors.{key} is not a #RRGGBB or #RGB color")
@@ -185,55 +270,29 @@ def main():
             fail("Ink tile license notice is missing the credit line")
         if "trade dress" not in text:
             fail("Ink tile license notice is missing the trademark warning")
+        if "hand-script" in text or "render.py" in text:
+            fail("Ink tile license notice still describes the old drawings")
     pack_notice = PACK / "NOTICE.txt"
     if not pack_notice.is_file():
         fail("pack NOTICE.txt is missing")
     elif notice.is_file() and notice.read_bytes() != pack_notice.read_bytes():
         fail("Ink tile license notice does not match the pack notice")
+    for doc_name in ("MANIFEST.md", "PROVENANCE.txt"):
+        doc = PACK / doc_name
+        if not doc.is_file():
+            fail(f"pack {doc_name} is missing")
+            continue
+        doc_text = doc.read_text()
+        if CREDIT not in doc_text or "convert.py" not in doc_text:
+            fail(f"pack {doc_name} does not describe the conversion")
+        if "hand-script" in doc_text or "render.py" in doc_text:
+            fail(f"pack {doc_name} still describes the old drawings")
     cc_pack = PACK / "CC-BY-4.0.txt"
     if not cc_pack.is_file() or not cc_pack.read_text().startswith("Attribution 4.0 International"):
         fail("pack CC-BY-4.0.txt is missing")
     expect_relative_link(THEME / "CC-BY-4.0.txt", DEFAULT)
 
-    for stem in TILES:
-        path = THEME / "icons" / f"{stem}.png"
-        if not path.is_file():
-            fail(f"missing {stem}.png")
-            continue
-        if path.is_symlink():
-            fail(f"{stem}.png is a symlink")
-            continue
-        header = png_ihdr(path)
-        if header is None:
-            fail(f"{stem}.png is not a PNG")
-            continue
-        width, height, bit, color = header
-        if (width, height) != (120, 130):
-            fail(f"{stem}.png is {width}x{height}")
-        if bit != 8 or color != 6:
-            fail(f"{stem}.png is not 8-bit RGBA")
-        default_tile = DEFAULT / "icons" / f"{stem}.png"
-        if default_tile.is_file() and path.read_bytes() == default_tile.read_bytes():
-            fail(f"{stem}.png matches the Default tile")
-        pack_png = PACK / "png" / f"{stem}.png"
-        pack_svg = PACK / "svg" / f"{stem}.svg"
-        if not pack_png.is_file() or pack_png.read_bytes() != path.read_bytes():
-            fail(f"{stem}.png does not match the pack PNG")
-        if not pack_svg.is_file():
-            fail(f"{stem}.svg is missing")
-        else:
-            svg = pack_svg.read_text()
-            if '<rect width="120" height="130" fill="#000000"/>' not in svg:
-                fail(f"{stem}.svg has no solid black background")
-
-    for stem in HOME:
-        for face in ("n", "f"):
-            expect_relative_link(THEME / "icons" / f"{stem}-{face}.png", DEFAULT / "icons")
-    for slug in SETTINGS:
-        for face in ("n", "f"):
-            expect_relative_link(THEME / "icons" / f"icon-{slug}-{face}.png", DEFAULT / "icons")
-    for pill in RATINGS:
-        expect_relative_link(THEME / "icons" / f"rating-{pill}.png", DEFAULT / "icons")
+    check_tiles()
 
     sound = THEME / "sound"
     if not sound.is_symlink():
@@ -257,6 +316,7 @@ def main():
     ):
         expect_relative_link(THEME / name, DEFAULT)
 
+    check_convert()
     report()
     return 1 if failures else 0
 

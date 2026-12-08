@@ -1,9 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<svg xmlns="http://www.w3.org/2000/svg" width="120" height="130" viewBox="0 0 120 130">
-  <!-- fairchild. Dan Tappan, CC BY 4.0. Generic silhouette, no logo and no lettering. -->
-  <rect width="120" height="130" fill="#000000"/>
-  <rect x="30" y="10" width="60" height="24" rx="3" fill="#FFFFFF"/>
-  <rect x="38" y="28" width="44" height="88" rx="3" fill="#FFFFFF"/>
-  <rect x="46" y="40" width="28" height="20" rx="2" fill="#000000"/>
-  <rect x="46" y="70" width="28" height="28" rx="2" fill="#000000"/>
-</svg>

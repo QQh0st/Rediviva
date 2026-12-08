@@ -5,7 +5,7 @@
   "screen": { "w": 640, "h": 480 },
   "colors": {
     "background": "#000000",
-    "highlight": "#0C7FA0",
+    "highlight": "#8878C3",
     "list": "#F4EBDD",
     "title": "#F4EBDD",
     "hint": "#D8BC7E",
@@ -18,7 +18,7 @@
     "grid": "#F4EBDD",
     "gridSelected": "#000000",
     "icon": "#D8BC7E",
-    "led": "#0C7FA0"
+    "led": "#8878C3"
   },
   "fonts": {
     "title": { "file": "Roboto-Medium.ttf", "size": 28, "bold": false, "outline": 0 },
