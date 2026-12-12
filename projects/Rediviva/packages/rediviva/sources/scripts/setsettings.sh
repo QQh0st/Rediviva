@@ -2,10 +2,28 @@
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2023 JELOS (https://github.com/JustEnoughLinuxOS)
 
+# get_setting, and on a standalone call the device profile. runemu.sh
+# already exported the device variables, so a launch does not read
+# /etc/profile again. REDIVIVA_PROFILE is a test hook that supplies
+# its own get_setting and J_CONF.
+_REDIVIVA_LAUNCH_ENV="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/launch-env.sh"
+if [ -f "${_REDIVIVA_LAUNCH_ENV}" ]; then
+  # shellcheck disable=SC1090
+  . "${_REDIVIVA_LAUNCH_ENV}"
+fi
+unset _REDIVIVA_LAUNCH_ENV
+
 if [ -n "${REDIVIVA_PROFILE}" ]; then
+  # shellcheck disable=SC1090
   . "${REDIVIVA_PROFILE}"
+elif declare -F rediviva_launch_env >/dev/null 2>&1; then
+  rediviva_launch_env functions
 else
+  # shellcheck disable=SC1091
   . /etc/profile
+fi
+if declare -F rediviva_install_cfg_cache >/dev/null 2>&1; then
+  rediviva_install_cfg_cache
 fi
 
 _DISPLAY_DEFAULTS="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/display-defaults.sh"
@@ -263,7 +281,9 @@ function log() {
 
 function cleanup() {
     log "Work complete"
-    sync
+    # Do not sync. This process exits just before retroarch starts, and
+    # sync flushes every dirty page on the SD card. The append config is
+    # on tmpfs and is read immediately.
     exit
 }
 
@@ -438,8 +458,16 @@ function set_fps() {
     add_setting "showFPS" "fps_show"
 }
 
+function set_gamemode() {
+    # H700 does not ship libgamemode.so. RetroArch tries to dlopen it
+    # when this is left at the compiled default, on every launch.
+    add_setting "none" "gamemode_enable" "false"
+}
+
 function set_config_save() {
-    add_setting "config_save_on_exit" "false"
+    # The first argument of add_setting is a system.cfg key. Passing the
+    # RetroArch key there wrote a line `false = ""` into the append config.
+    add_setting "none" "config_save_on_exit" "false"
 }
 
 function set_cheevos() {
@@ -643,8 +671,10 @@ EOF
 
 function set_translation() {
     local USE_AI_SERVICE="$(game_setting ai_service_enabled)"
-    case ${USE_AI_SERVICE} in
-        0|false|none)
+    # Empty is the shipped default. It used to fall through and force
+    # ai_service_enable on, then rewrite the service URL, on every game.
+    case "${USE_AI_SERVICE}" in
+        ""|0|false|none)
             add_setting "none" "ai_service_enable" "false"
         ;;
         *)
@@ -716,23 +746,25 @@ function set_shader() {
 
 function set_filter() {
     local FILTER="$(game_setting videofilter)"
-    case ${FILTER} in
-        0|false|none)
+    # Unset used to hit the path below with an empty name and write the
+    # filter directory as video_filter. RetroArch then dlopen()s every
+    # plugin in that directory and fails to find a filter array.
+    case "${FILTER}" in
+        ""|0|false|none)
             add_setting "none" "video_filter" ""
         ;;
         *)
             local FILTER_PATH="/usr/share/retroarch/filters"
+            local BITS="64"
             add_setting "none" "video_ctx_scaling" "false"
             local CHECK_BITNESS="$(match ${CORE} ${IS_32BIT[@]})"
             if [ "${CHECK_BITNESS}" = 1 ]
             then
                 BITS="32"
-            else
-                BITS="64"
             fi
-                add_setting "none" "video_filter" "${FILTER_PATH}/${BITS}bit/video/${FILTER}"
-                add_setting "none" "video_filter_dir" "${FILTER_PATH}/${BITS}bit/video/"
-                add_setting "none" "audio_filter_dir" "${FILTER_PATH}/${BITS}bit/audio"
+            add_setting "none" "video_filter" "${FILTER_PATH}/${BITS}bit/video/${FILTER}"
+            add_setting "none" "video_filter_dir" "${FILTER_PATH}/${BITS}bit/video/"
+            add_setting "none" "audio_filter_dir" "${FILTER_PATH}/${BITS}bit/audio"
         ;;
     esac
 }
@@ -1249,6 +1281,7 @@ flush_settings
 set_ra_menudriver &
 set_config_save &
 set_fps &
+set_gamemode &
 set_cheevos &
 set_translation &
 set_aspectratio &

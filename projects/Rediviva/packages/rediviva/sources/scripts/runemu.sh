@@ -4,9 +4,20 @@
 # Copyright (C) 2019-present Shanti Gilbert (https://github.com/shantigilbert)
 # Copyright (C) 2023 JELOS (https://github.com/JustEnoughLinuxOS)
 
-# Source predefined functions and variables
-. /etc/profile
-. /etc/os-release
+# Settings, CPU/GPU governors, and gpu_profiling. The session already
+# exported device variables, so this does not read every profile.d file.
+# /etc/os-release is read by 001-functions. A second copy here is not used.
+_REDIVIVA_LAUNCH_ENV="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/launch-env.sh"
+if [ -f "${_REDIVIVA_LAUNCH_ENV}" ]; then
+  # shellcheck disable=SC1090
+  . "${_REDIVIVA_LAUNCH_ENV}"
+  rediviva_launch_env full
+  rediviva_install_cfg_cache
+else
+  # shellcheck disable=SC1091
+  . /etc/profile
+fi
+unset _REDIVIVA_LAUNCH_ENV
 
 ### Switch to performance mode early to speed up configuration and reduce time it takes to get into games.
 performance
@@ -31,7 +42,8 @@ GAMEFOLDER="${ROMNAME//${BASEROMNAME}}"
 ### Define the variables used throughout the script
 BLUETOOTH_STATE=$(get_setting controllers.bluetooth.enabled)
 VERBOSE=false
-LOG_DIRECTORY="/var/log"
+# Default is /var/log. A host dry-run can point this at a scratch directory.
+LOG_DIRECTORY="${REDIVIVA_LOG_DIR:-/var/log}"
 LOG_FILE="exec.log"
 RUN_SHELL="/usr/bin/bash"
 RETROARCH_TEMP_CONFIG="/storage/.config/retroarch/retroarch.cfg"
@@ -41,12 +53,19 @@ SET_SETTINGS_TMP="/tmp/shader"
 OUTPUT_LOG="${LOG_DIRECTORY}/${LOG_FILE}"
 SCRIPT_NAME=$(basename "$0")
 
-### Export Game Guide Path
+### Game guides are an optional .txt beside the ROM. Most games have none.
+### The tool is a separate process, so skip it unless the file is there.
+### A leftover path is removed only when one was written earlier.
 GAME_GUIDE_PATH_CHECK="${1%.*}.txt"
-if [ ! -f "${GAME_GUIDE_PATH_CHECK}" ]; then
-  GAME_GUIDE_PATH_CHECK="No Game Guide Found"
-fi
+GAME_GUIDE_PATH_FILE="/storage/.config/sdl2text/game_guide.path"
+if [ -f "${GAME_GUIDE_PATH_CHECK}" ]; then
   /usr/bin/game-guides-tool "${1}"
+else
+  GAME_GUIDE_PATH_CHECK="No Game Guide Found"
+  if [ -f "${GAME_GUIDE_PATH_FILE}" ]; then
+    rm -f "${GAME_GUIDE_PATH_FILE}"
+  fi
+fi
 
 ### Function Library
 function log() {
@@ -152,8 +171,12 @@ set_kill stop
 ${VERBOSE} && log $0 "Configuring for ${EMULATOR}"
 case ${EMULATOR} in
   retroarch)
-    # Make sure NETWORK_PLAY isn't defined before we start our tests/configuration.
-    del_setting netplay.mode
+    # Most launches have no netplay.mode line. del_setting takes the
+    # system.cfg lock and rewrites the file with sed -i, which is a stall
+    # on the SD card. Skip that unless the line is actually present.
+    if [ -n "${J_CONF:-}" ] && [ -f "${J_CONF}" ] && grep -q '^netplay\.mode=' "${J_CONF}"; then
+      del_setting netplay.mode
+    fi
 
     case ${ARGUMENTS} in
       *"--host"*)
@@ -181,6 +204,10 @@ case ${EMULATOR} in
 
     ### H700 libretro cores are the 64-bit build. gpsp and desmume are not shipped.
     RABIN="retroarch"
+    # Default binary. A host dry-run can set RETROARCH_BIN to a stub.
+    if [ -z "${RETROARCH_BIN:-}" ]; then
+      RETROARCH_BIN="/usr/bin/${RABIN}"
+    fi
 
     ### Configure specific emulator requirements
     case ${CORE} in
@@ -201,7 +228,7 @@ case ${EMULATOR} in
     esac
 
 
-    RUNTHIS='${EMUPERF} /usr/bin/${RABIN} -L /tmp/cores/${CORE}_libretro.so --config ${RETROARCH_TEMP_CONFIG} --appendconfig ${RETROARCH_APPEND_CONFIG} "${ROMNAME}"'
+    RUNTHIS='${EMUPERF} ${RETROARCH_BIN} -L /tmp/cores/${CORE}_libretro.so --config ${RETROARCH_TEMP_CONFIG} --appendconfig ${RETROARCH_APPEND_CONFIG} "${ROMNAME}"'
 
     CONTROLLERCONFIG="${ARGUMENTS#*--controllers=*}"
 
@@ -241,7 +268,12 @@ case ${EMULATOR} in
       rm -f "${SET_SETTINGS_TMP}"
     fi
     ${VERBOSE} && log $0 "Execute setsettings (${PLATFORM} ${ROMNAME} ${CORE} --controllers=${CONTROLLERCONFIG} --autosave=${AUTOSAVE} --snapshot=${SNAPSHOT})"
-    (/usr/bin/setsettings.sh "${PLATFORM}" "${ROMNAME}" "${CORE}" --controllers="${CONTROLLERCONFIG}" --autosave="${AUTOSAVE}" --snapshot="${SNAPSHOT}" >${SET_SETTINGS_TMP})
+    # Same directory on the image (/usr/bin) and in a checkout.
+    SETSETTINGS_BIN="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/setsettings.sh"
+    if [ ! -f "${SETSETTINGS_BIN}" ]; then
+      SETSETTINGS_BIN="/usr/bin/setsettings.sh"
+    fi
+    ( "${SETSETTINGS_BIN}" "${PLATFORM}" "${ROMNAME}" "${CORE}" --controllers="${CONTROLLERCONFIG}" --autosave="${AUTOSAVE}" --snapshot="${SNAPSHOT}" >${SET_SETTINGS_TMP} )
 
     ### Enable RetroArch Network Control for this session so the sleep hook
     ### (sleep-savestate) and the dual-screen UI can send save-state commands.
@@ -310,23 +342,25 @@ clear_screen
 ${VERBOSE} && log $0 "executing game: ${ROMNAME}"
 ${VERBOSE} && log $0 "script to execute: ${RUNTHIS}"
 
-### Set the cores to use
-CORES=$(get_setting "cores" "${PLATFORM}" "${ROMNAME##*/}")
-${VERBOSE} && log $0 "Configure big.little (${CORES})"
-case ${CORES} in
-  little)
-    EMUPERF="${SLOW_CORES}"
-  ;;
-  big)
-    EMUPERF="${FAST_CORES}"
-  ;;
-  *)
-    unset EMUPERF
-  ;;
-esac
-
-### We need the original system cooling profile later so get it now!
-COOLINGPROFILE=$(get_setting cooling.profile)
+### Set the cores to use. H700 has no big.LITTLE masks, so the lookup
+### would only ever assign an empty EMUPERF.
+if [ -n "${FAST_CORES:-}" ] || [ -n "${SLOW_CORES:-}" ]; then
+  CORES=$(get_setting "cores" "${PLATFORM}" "${ROMNAME##*/}")
+  ${VERBOSE} && log $0 "Configure big.little (${CORES})"
+  case ${CORES} in
+    little)
+      EMUPERF="${SLOW_CORES}"
+    ;;
+    big)
+      EMUPERF="${FAST_CORES}"
+    ;;
+    *)
+      unset EMUPERF
+    ;;
+  esac
+else
+  unset EMUPERF
+fi
 
 ### Configure GPU performance mode
 GPUPERF=$(get_setting "gpuperf" "${PLATFORM}" "${ROMNAME##*/}")
@@ -339,6 +373,9 @@ fi
 
 if [ "${DEVICE_HAS_FAN}" = "true" ]
 then
+  ### Saved before a per-game profile overwrites it. H700 has no fan,
+  ### so this block, and the restore after the game, does not run there.
+  COOLINGPROFILE=$(get_setting cooling.profile)
   ### Set any custom fan profile (make this better!)
   GAMEFAN=$(get_setting "cooling.profile" "${PLATFORM}" "${ROMNAME##*/}")
   if [ ! -z "${GAMEFAN}" ]
