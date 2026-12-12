@@ -1,0 +1,45 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0
+# Copyright (C) 2026-present Rediviva
+
+# Blank the panel and mute the DAC before sway stops.
+#
+# On H700 hardware, poweroff pops the speaker and flashes the bootsplash
+# when the compositor tears down while the panel and the codec are still
+# live. The sequence that removed both is: write 4 to every backlight
+# bl_power (FB_BLANK_POWERDOWN), mute the DAC, then wait 0.3s. Saved
+# brightness files are not touched, so the next boot still has the level
+# the user set.
+#
+# The two steps are independent. A missing backlight node does not skip
+# the mute, and a missing mixer does not skip the blank. Shutdown is
+# already in progress; this script always exits 0.
+#
+# Host tests point these at a fake tree. On device they stay unset, and
+# the commands match the sequence above.
+#   BACKLIGHT_SYS   default /sys/class/backlight
+#   AMIXER          default amixer
+#   QUIESCE_SLEEP   default 0.3
+
+BACKLIGHT_SYS="${BACKLIGHT_SYS:-/sys/class/backlight}"
+AMIXER="${AMIXER:-amixer}"
+QUIESCE_SLEEP="${QUIESCE_SLEEP:-0.3}"
+
+# With no match the glob is left as a literal path. Skip that, and skip
+# anything that is not a regular file. A failed write is ignored so a
+# read-only node cannot stall shutdown or print into the journal.
+for bl_power in "${BACKLIGHT_SYS}"/*/bl_power; do
+  [ -f "${bl_power}" ] || continue
+  # The subshell owns the redirect, so a failed open stays quiet.
+  ( printf '%s\n' 4 >"${bl_power}" ) 2>/dev/null || true
+done
+
+# -x covers an absolute stub. command -v covers the name "amixer" on PATH.
+# A missing binary or a rejected control is ignored.
+if [ -x "${AMIXER}" ] || command -v "${AMIXER}" >/dev/null 2>&1; then
+  "${AMIXER}" -c0 sset DAC off >/dev/null 2>&1 || true
+fi
+
+sleep "${QUIESCE_SLEEP}" || true
+
+exit 0

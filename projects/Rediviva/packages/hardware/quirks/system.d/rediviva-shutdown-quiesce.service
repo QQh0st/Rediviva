@@ -1,0 +1,15 @@
+[Unit]
+Description=Blank the panel and mute the DAC before sway stops.
+# After= so systemd stops this unit before sway.service on poweroff
+# and reboot. ExecStop then blanks the panel and mutes the DAC while
+# the compositor is still up.
+After=sway.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/true
+ExecStop=/usr/bin/shutdown-quiesce
+
+[Install]
+WantedBy=graphical.target
