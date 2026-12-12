@@ -10,6 +10,9 @@
 #include <iostream>
 #include <string>
 #include <unistd.h>
+#include <cerrno>
+#include <fcntl.h>
+#include <sys/wait.h>
 
 // -1 asks mako to use default-timeout from the matching criteria.
 // A positive expire timeout would ignore the 2500 ms level timeout.
@@ -44,14 +47,32 @@ static void apply_style(void)
     const char *style = std::getenv("OSD_STYLE");
     if (!path_ok(style))
         style = "/usr/bin/osd-style";
-    std::string cmd;
-    if (system("command -v timeout >/dev/null 2>&1") == 0)
-        cmd = std::string("timeout 8 ") + style + " apply >/dev/null 2>&1";
-    else
-        cmd = std::string(style) + " apply >/dev/null 2>&1";
+
+    pid_t pid = fork();
+    if (pid < 0)
+        return;
+    if (pid == 0)
+    {
+        int devnull = open("/dev/null", O_WRONLY);
+        if (devnull >= 0)
+        {
+            dup2(devnull, STDOUT_FILENO);
+            dup2(devnull, STDERR_FILENO);
+            if (devnull > STDERR_FILENO)
+                close(devnull);
+        }
+        const char *argv_timeout[] = {"timeout", "8", style, "apply", nullptr};
+        execvp("timeout", const_cast<char *const *>(argv_timeout));
+        // Fall back if timeout is not installed.
+        const char *argv_direct[] = {style, "apply", nullptr};
+        execvp(style, const_cast<char *const *>(argv_direct));
+        _exit(127);
+    }
+
     // A failed refresh still sends. The previous config remains.
-    int rc = system(cmd.c_str());
-    (void)rc;
+    int status = 0;
+    while (waitpid(pid, &status, 0) < 0 && errno == EINTR)
+        ;
 }
 
 static std::string get_focused_app(void)
