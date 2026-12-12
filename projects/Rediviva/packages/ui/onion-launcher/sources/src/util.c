@@ -5,6 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <limits.h>
 
 int grid_page_scroll(int selected, int scroll, int page, int cols)
 {
@@ -22,7 +23,7 @@ int grid_page_scroll(int selected, int scroll, int page, int cols)
     /* Flooring a scroll that landed one cell into the next row hides that
        row. Step whole rows until the selection is inside the page. */
     while (selected >= scroll + page) {
-        if (scroll > selected || scroll + cols < scroll)
+        if (scroll > selected || cols > INT_MAX - scroll)
             break;
         scroll += cols;
     }
