@@ -1722,29 +1722,28 @@ static void test_bgm_gapless(const char *root)
     free(untagged.samples);
     free(tone);
 
-    /* The shipped menu track. 48 kHz mono, LAME delay 576, padding 1344.
-       Gapless length is the 80.000 s master: 3,840,000 samples. */
+    /* The shipped menu track. 44.1 kHz stereo, LAME delay 576, padding 1152.
+       Gapless length is 80.000 s at the device rate: 3,528,000 frames.
+       Playback is already 44.1 kHz stereo, so the resample is a copy. */
     {
         BgmPcm ship;
         const char *shipped = "themes/default/sound/bgm.mp3";
         memset(&ship, 0, sizeof(ship));
         expect(bgm_decode_native(shipped, &ship) == 0, "decode the shipped menu track");
         if (ship.samples) {
-            expect(ship.rate == 48000 && ship.channels == 1, "shipped track is 48 kHz mono");
+            expect(ship.rate == 44100 && ship.channels == 2, "shipped track is 44.1 kHz stereo");
             expect(ship.gapless == 1, "shipped track has a LAME/Xing header");
-            expect(ship.delay == 576 && ship.padding == 1344, "shipped encoder delay and padding");
-            expect(ship.frames == 3840000, "shipped track trims to the master length");
-            expect_max(seam_silence(ship.samples, ship.frames, 1, 2048, 8), 8,
+            expect(ship.delay == 576 && ship.padding == 1152, "shipped encoder delay and padding");
+            expect(ship.frames == 3528000, "shipped track trims to 80 s at 44100 Hz");
+            expect_max(seam_silence(ship.samples, ship.frames, 2, 2048, 8), 8,
                        "shipped native seam has no silence run");
             play = bgm_resample_loop(ship.samples, ship.frames, ship.channels, ship.rate, &play_frames);
-            expect(play && play_frames == 3528000, "shipped track resamples to 3,528,000 frames");
-            expect((long long)play_frames * 48000 == (long long)ship.frames * 44100,
-                   "shipped resample keeps the 48 kHz duration");
+            expect(play && play_frames == ship.frames, "44.1 kHz stereo loop is not resampled");
             if (play) {
                 expect_max(seam_silence(play, play_frames, BGM_CH, 2048, 8), 8,
                            "shipped playback seam has no silence run");
                 expect_max(seam_step(play, play_frames, BGM_CH),
-                           seam_step(ship.samples, ship.frames, 1) + 200,
+                           seam_step(ship.samples, ship.frames, 2) + 200,
                            "resampling does not add a click at the wrap");
             }
             free(play);

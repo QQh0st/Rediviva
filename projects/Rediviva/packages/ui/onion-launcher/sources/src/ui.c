@@ -563,14 +563,19 @@ static SDL_Texture *cached_texture(App *app, const char *path)
 {
     int i;
     int slot = -1;
-    if (!path || !path[0] || !file_exists(path))
+    if (!path || !path[0])
         return NULL;
+    /* A redraw asks for the same icons again. The hit returns before
+       file_exists(), which stats the path. A theme change clears this
+       table, so a replaced file is not kept. */
     for (i = 0; i < 96; i++) {
         if (app->cache[i].key[0] && strcmp(app->cache[i].key, path) == 0)
             return app->cache[i].tex;
         if (slot < 0 && !app->cache[i].key[0])
             slot = i;
     }
+    if (!file_exists(path))
+        return NULL;
     if (slot < 0) {
         slot = 0;
         if (app->cache[slot].tex)
@@ -2206,27 +2211,40 @@ static void fill_box(SDL_Renderer *renderer, int x, int y, int w, int h, SDL_Col
     SDL_RenderFillRect(renderer, &r);
 }
 
+/* Header clock, minute resolution. The idle loop compares this string
+   and sleeps until the next minute instead of redrawing at 60 Hz. */
+static void format_clock_text(const App *app, char *clock, size_t clock_len)
+{
+    time_t now;
+    struct tm local;
+
+    if (!clock || clock_len == 0)
+        return;
+    clock[0] = '\0';
+    if (!app)
+        return;
+    now = time(NULL);
+    if (!localtime_r(&now, &local))
+        return;
+    if (app->clock_24)
+        strftime(clock, clock_len, "%H:%M", &local);
+    else if (strftime(clock, clock_len, "%I:%M %p", &local) > 0 && clock[0] == '0')
+        memmove(clock, clock + 1, strlen(clock));
+}
+
 /* Clock and percent. The battery widget and the title clip share this string. */
 static void format_status_text(const App *app, char *text, size_t text_len)
 {
     char clock[16];
     int battery;
-    time_t now;
-    struct tm *local;
 
     if (!text || text_len == 0)
         return;
     text[0] = '\0';
-    clock[0] = '\0';
     if (!app)
         return;
+    format_clock_text(app, clock, sizeof(clock));
     battery = battery_percent();
-    now = time(NULL);
-    local = localtime(&now);
-    if (local && app->clock_24)
-        strftime(clock, sizeof(clock), "%H:%M", local);
-    else if (local && strftime(clock, sizeof(clock), "%I:%M %p", local) > 0 && clock[0] == '0')
-        memmove(clock, clock + 1, strlen(clock));
     if (battery >= 0 && app->theme.battery_visible)
         snprintf(text, text_len, "%s  %d%%", clock, battery);
     else
@@ -4552,6 +4570,24 @@ static void drain_input(void)
         ;
 }
 
+/* Expose, size, and focus are the window events that can leave the
+   last presented frame stale. The idle loop sleeps in WaitEvent, so
+   these have to set the redraw flag themselves. */
+static int window_needs_redraw(Uint8 window_event)
+{
+    switch (window_event) {
+    case SDL_WINDOWEVENT_EXPOSED:
+    case SDL_WINDOWEVENT_SHOWN:
+    case SDL_WINDOWEVENT_RESIZED:
+    case SDL_WINDOWEVENT_SIZE_CHANGED:
+    case SDL_WINDOWEVENT_FOCUS_GAINED:
+    case SDL_WINDOWEVENT_FOCUS_LOST:
+        return 1;
+    default:
+        return 0;
+    }
+}
+
 static int run_progress(App *app, char *const argv[], const char *stdin_text, char *dst, size_t dst_len, int budget_ms,
                           const char *title)
 {
@@ -4663,31 +4699,51 @@ static int run_progress(App *app, char *const argv[], const char *stdin_text, ch
     return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
 }
 
+static int dismiss_pressed(const SDL_Event *event)
+{
+    if (event->type == SDL_KEYDOWN) {
+        SDL_Keycode key = event->key.keysym.sym;
+        return key == SDLK_RETURN || key == SDLK_a || key == SDLK_BACKSPACE || key == SDLK_b || key == SDLK_ESCAPE;
+    }
+    if (event->type == SDL_CONTROLLERBUTTONDOWN) {
+        SDL_GameControllerButton button = event->cbutton.button;
+        return button == SDL_CONTROLLER_BUTTON_A || button == SDL_CONTROLLER_BUTTON_B;
+    }
+    return 0;
+}
+
+/* The notice does not change while it is up, so it waits for a key
+   instead of presenting a new frame every 16 ms. */
 static void wait_dismiss(App *app, const char *title, const char *body, int ok)
 {
     SDL_Color page = color_of(app->theme.background, 0x2B, 0x2A, 0x28);
     SDL_Color title_ink = ok ? semantic_on(page, sdl_rgb(46, 184, 92), sdl_rgb(0x0A, 0x4F, 0x22))
                              : semantic_on(page, sdl_rgb(255, 107, 107), sdl_rgb(0x7A, 0x1C, 0x28));
     SDL_Color ink = color_of(app->theme.list_color, 255, 255, 255);
+    int dirty = 1;
     for (;;) {
         SDL_Event event;
-        draw_background(app);
-        draw_text(app, app->font, title, 24, 36, title_ink, 580);
-        draw_lines(app, body, 24, 88, ink, 14);
-        draw_onion_footer(app, "A Continue  |  B Back", NULL);
-        SDL_RenderPresent(app->renderer);
-        while (SDL_PollEvent(&event)) {
-            if (event.type == SDL_KEYDOWN) {
-                SDL_Keycode key = event.key.keysym.sym;
-                if (key == SDLK_RETURN || key == SDLK_a || key == SDLK_BACKSPACE || key == SDLK_b || key == SDLK_ESCAPE)
-                    return;
-            } else if (event.type == SDL_CONTROLLERBUTTONDOWN) {
-                SDL_GameControllerButton button = event.cbutton.button;
-                if (button == SDL_CONTROLLER_BUTTON_A || button == SDL_CONTROLLER_BUTTON_B)
-                    return;
-            }
+        if (dirty) {
+            draw_background(app);
+            draw_text(app, app->font, title, 24, 36, title_ink, 580);
+            draw_lines(app, body, 24, 88, ink, 14);
+            draw_onion_footer(app, "A Continue  |  B Back", NULL);
+            SDL_RenderPresent(app->renderer);
+            dirty = 0;
         }
-        SDL_Delay(16);
+        /* Nothing on this screen is periodic. A timeout leaves it as it was. */
+        if (!SDL_WaitEventTimeout(&event, 1000))
+            continue;
+        if (dismiss_pressed(&event))
+            return;
+        if (event.type == SDL_WINDOWEVENT && window_needs_redraw(event.window.event))
+            dirty = 1;
+        while (SDL_PollEvent(&event)) {
+            if (dismiss_pressed(&event))
+                return;
+            if (event.type == SDL_WINDOWEVENT && window_needs_redraw(event.window.event))
+                dirty = 1;
+        }
     }
 }
 
@@ -5685,7 +5741,9 @@ static int open_audio_once(App *app)
     want.freq = BGM_RATE;
     want.format = AUDIO_S16SYS;
     want.channels = BGM_CH;
-    want.samples = 2048;
+    /* 4096 stereo frames at 44.1 kHz is about 93 ms, so the callback
+       runs half as often as it did with 2048. */
+    want.samples = 4096;
     want.callback = bgm_callback;
     want.userdata = app;
     app->audio_dev = SDL_OpenAudioDevice(NULL, 0, &want, &have, 0);
@@ -5695,7 +5753,8 @@ static int open_audio_once(App *app)
         return 0;
     }
     app->audio_ready = 1;
-    SDL_PauseAudioDevice(app->audio_dev, app->menu_volume <= 0);
+    /* This function is only called when the volume is above zero. */
+    SDL_PauseAudioDevice(app->audio_dev, 0);
     fprintf(stderr, "onion-launcher: menu sound %s volume %d/20\n", driver ? driver : "audio", app->menu_volume);
     return 1;
 }
@@ -5704,6 +5763,12 @@ static void open_menu_audio(App *app)
 {
     const char *saved;
     if (!app || app->dump_mode || app->audio_ready)
+        return;
+    /* SDL_PauseAudioDevice keeps the PulseAudio stream open, so
+       SDLAudioP2 and PulseMainloop still wake while the menu is
+       silent. Volume 0 closes the device instead. The decoded track
+       stays in bgm_pcm and starts again when the volume comes back. */
+    if (app->menu_volume <= 0)
         return;
     if (!app->bgm_pcm || app->bgm_frames <= 0)
         return;
@@ -5719,19 +5784,31 @@ static void open_menu_audio(App *app)
         setenv("SDL_AUDIODRIVER", saved, 1);
 }
 
+/* Close at 0/20. Open when the volume is raised, or when a theme
+   change replaced the track while the volume is still above zero. */
+static void apply_menu_volume(App *app)
+{
+    if (!app || app->dump_mode)
+        return;
+    if (app->menu_volume <= 0) {
+        close_menu_audio(app);
+        return;
+    }
+    if (!app->audio_ready)
+        open_menu_audio(app);
+}
+
 static void load_theme_bgm(App *app)
 {
     char path[576];
     Sint16 *pcm = NULL;
     Sint16 *old;
     int frames = 0;
-    int resume;
     if (!app || app->dump_mode)
         return;
     path[0] = '\0';
-    resume = app->audio_ready;
-    if (resume)
-        close_menu_audio(app);
+    /* The callback reads bgm_pcm. Close the device before freeing it. */
+    close_menu_audio(app);
     if (!theme_bgm_path(app, path, sizeof(path)))
         fprintf(stderr, "onion-launcher: menu sound no bgm.mp3 in %s\n", app->theme.dir);
     else {
@@ -5746,8 +5823,8 @@ static void load_theme_bgm(App *app)
     app->bgm_frames = frames;
     app->bgm_pos = 0;
     free(old);
-    if (resume)
-        open_menu_audio(app);
+    /* Volume 0 stays closed. Above 0, reopen on the new track. */
+    apply_menu_volume(app);
 }
 
 static int row_is_adjuster(const App *app)
@@ -5877,8 +5954,8 @@ static void nudge_adjust(App *app, int sign)
     if (!changed)
         return;
     format_adjust_badge(app, item);
-    if (item->kind == KIND_MENUSOUND && app->audio_ready)
-        SDL_PauseAudioDevice(app->audio_dev, app->menu_volume <= 0);
+    if (item->kind == KIND_MENUSOUND)
+        apply_menu_volume(app);
 }
 
 static void move_selection(App *app, int delta)
@@ -5984,11 +6061,471 @@ static void poll_controllers(void)
     }
 }
 
+typedef struct IdleShown {
+    char clock[16];
+    int battery;
+    int charging;
+    int wifi;
+    char sync[48];
+} IdleShown;
+
+/* Whole seconds until the header clock (HH:MM) can change. */
+static int ms_until_next_minute(void)
+{
+    time_t now;
+    struct tm local;
+
+    now = time(NULL);
+    if (!localtime_r(&now, &local))
+        return 1000;
+    if (local.tm_sec <= 0)
+        return 60000;
+    return (60 - local.tm_sec) * 1000;
+}
+
+static void note_visible_status(App *app, IdleShown *shown)
+{
+    format_clock_text(app, shown->clock, sizeof(shown->clock));
+    shown->battery = battery_percent();
+    shown->charging = battery_charging();
+    shown->wifi = app->wifi_link_up;
+    str_copy(shown->sync, sizeof(shown->sync), app->sync_text);
+}
+
+/* Called on a timeout with no input. Returns 1 only when the header
+   clock, the battery percent or charge bolt, the Wi-Fi glyph, or the
+   clock screen's sync line would actually look different. */
+static int refresh_idle_status(App *app, IdleShown *shown, Uint32 *next_battery)
+{
+    char clock[16];
+    char prev_sync[48];
+    int changed = 0;
+    int prev_wifi;
+    Uint32 now = SDL_GetTicks();
+
+    format_clock_text(app, clock, sizeof(clock));
+    if (strcmp(clock, shown->clock) != 0) {
+        str_copy(shown->clock, sizeof(shown->clock), clock);
+        /* Time and Date on the clock screen are copies of the wall clock. */
+        refresh_clock_rows(app);
+        changed = 1;
+    }
+    /* The battery sysfs is not read on the 1 s idle wake. 30 s is enough
+       for a percent that moves by one and for the charging bolt. */
+    if (SDL_TICKS_PASSED(now, *next_battery)) {
+        int battery = battery_percent();
+        int charging = battery_charging();
+        *next_battery = now + 30000;
+        if (battery != shown->battery || charging != shown->charging) {
+            shown->battery = battery;
+            shown->charging = charging;
+            changed = 1;
+        }
+    }
+    if (SDL_TICKS_PASSED(now, app->wifi_link_ms + 60000)) {
+        prev_wifi = app->wifi_link_up;
+        str_copy(prev_sync, sizeof(prev_sync), app->sync_text);
+        refresh_wifi_link(app);
+        refresh_sync_text(app);
+        if (app->wifi_link_up != prev_wifi) {
+            shown->wifi = app->wifi_link_up;
+            changed = 1;
+        }
+        if (strcmp(app->sync_text, prev_sync) != 0) {
+            str_copy(shown->sync, sizeof(shown->sync), app->sync_text);
+            /* Last Synced is a row on the clock screen. Other views do not show it. */
+            if (app->view == VIEW_CLOCK) {
+                refresh_clock_rows(app);
+                changed = 1;
+            }
+        }
+    }
+    return changed;
+}
+
+/* Stick repeat sleeps until the next step (70 ms once it is running,
+   or the remainder of the 180 ms first hold). Otherwise sleep until the
+   next clock minute, battery read, or Wi-Fi refresh, and never longer
+   than one second. */
+static int idle_timeout_ms(const App *app, int repeat_delta, Uint32 next_repeat, Uint32 next_battery)
+{
+    Uint32 now;
+    int until_minute;
+    int until_battery;
+    int until_wifi;
+    int timeout;
+
+    if (repeat_delta) {
+        Uint32 remain;
+        now = SDL_GetTicks();
+        if ((Sint32)(now - next_repeat) > 0)
+            return 0;
+        remain = next_repeat - now;
+        /* Equal timestamps must not spin: the step uses a strict greater-than. */
+        if (remain == 0)
+            return 1;
+        if (remain > 70)
+            remain = 70;
+        return (int)remain;
+    }
+    now = SDL_GetTicks();
+    until_minute = ms_until_next_minute();
+    if (SDL_TICKS_PASSED(now, next_battery))
+        until_battery = 0;
+    else
+        until_battery = (int)(next_battery - now);
+    if (SDL_TICKS_PASSED(now, app->wifi_link_ms + 60000))
+        until_wifi = 0;
+    else
+        until_wifi = (int)(app->wifi_link_ms + 60000 - now);
+    timeout = until_minute;
+    if (until_battery < timeout)
+        timeout = until_battery;
+    if (until_wifi < timeout)
+        timeout = until_wifi;
+    if (timeout > 1000)
+        timeout = 1000;
+    if (timeout < 0)
+        timeout = 0;
+    return timeout;
+}
+
+static void apply_repeat(App *app, int repeat_delta, int repeat_keypad, int repeat_adjust, int repeat_clock)
+{
+    if (repeat_clock == 1 && app->clock_edit)
+        clock_nudge_field(&app->clock_draft, app->clock_edit, app->clock_field,
+                          repeat_delta > 0 ? -1 : 1, app->clock_24);
+    else if (repeat_clock == 2 && app->clock_edit)
+        clock_shift_field(app, repeat_delta);
+    else if (repeat_adjust)
+        nudge_adjust(app, repeat_delta);
+    else if (app->view == VIEW_KEYPAD && repeat_keypad)
+        keypad_move(app, repeat_keypad == 2 ? repeat_delta : 0, repeat_keypad == 1 ? repeat_delta : 0);
+    else if (app->view == VIEW_INFO)
+        info_move(app, repeat_delta);
+    else if (app->view != VIEW_KEYPAD && !repeat_clock)
+        move_selection(app, repeat_delta);
+}
+
+/* One stick deflection. The first step waits, then apply_repeat walks
+   while the axis stays outside the dead zone. Returns 1 when the
+   picture changed. */
+static int arm_stick(App *app, int vertical, int delta, Uint32 *next_repeat, int *repeat_delta,
+                     int *repeat_keypad, int *repeat_adjust, int *repeat_clock)
+{
+    int acted = 1;
+    if (!delta) {
+        *repeat_delta = 0;
+        *repeat_adjust = 0;
+        *repeat_clock = 0;
+        return 0;
+    }
+    if (SDL_GetTicks() <= *next_repeat)
+        return 0;
+    if (app->view == VIEW_KEYPAD) {
+        keypad_move(app, vertical ? 0 : (delta > 0 ? 1 : -1), vertical ? (delta > 0 ? 1 : -1) : 0);
+        *repeat_keypad = vertical ? 1 : 2;
+        *repeat_adjust = 0;
+        *repeat_clock = 0;
+        *repeat_delta = delta > 0 ? 1 : -1;
+    } else if (app->clock_edit) {
+        if (vertical)
+            clock_nudge_field(&app->clock_draft, app->clock_edit, app->clock_field,
+                              delta > 0 ? -1 : 1, app->clock_24);
+        else
+            clock_shift_field(app, delta > 0 ? 1 : -1);
+        *repeat_keypad = 0;
+        *repeat_adjust = 0;
+        *repeat_clock = vertical ? 1 : 2;
+        *repeat_delta = delta > 0 ? 1 : -1;
+    } else if (app->view == VIEW_INFO) {
+        if (vertical)
+            info_move(app, delta);
+        else
+            acted = 0;
+        *repeat_keypad = 0;
+        *repeat_adjust = 0;
+        *repeat_clock = 0;
+        *repeat_delta = vertical ? delta : 0;
+    } else if (!vertical && row_is_adjuster(app)) {
+        nudge_adjust(app, delta > 0 ? 1 : -1);
+        *repeat_keypad = 0;
+        *repeat_adjust = 1;
+        *repeat_clock = 0;
+        *repeat_delta = delta > 0 ? 1 : -1;
+    } else {
+        /* Horizontal stick steps one row. Paging is the D-pad. */
+        move_selection(app, delta);
+        *repeat_keypad = 0;
+        *repeat_adjust = 0;
+        *repeat_clock = 0;
+        *repeat_delta = delta;
+    }
+    *next_repeat = SDL_GetTicks() + 180;
+    return acted;
+}
+
+/* A hat tap, same paths as the d-pad. No auto-repeat: the stick is the
+   control that keeps walking after the first step. */
+static int pulse_direction(App *app, int vertical, int sign)
+{
+    if (sign == 0)
+        return 0;
+    if (app->view == VIEW_KEYPAD) {
+        keypad_move(app, vertical ? 0 : sign, vertical ? sign : 0);
+        return 1;
+    }
+    if (app->view == VIEW_INFO) {
+        if (!vertical)
+            return 0;
+        info_move(app, sign);
+        return 1;
+    }
+    if (app->clock_edit && vertical) {
+        clock_nudge_field(&app->clock_draft, app->clock_edit, app->clock_field,
+                          sign > 0 ? -1 : 1, app->clock_24);
+        return 1;
+    }
+    if (app->clock_edit) {
+        clock_shift_field(app, sign);
+        return 1;
+    }
+    if (vertical)
+        move_selection(app, step_row(app, sign));
+    else
+        side_action(app, sign);
+    return 1;
+}
+
+/* Raw hat and stick for a joystick SDL did not open as a game controller.
+   A mapped pad already delivered a controller button or axis for the
+   same push; applying both would move the highlight twice. */
+static int handle_raw_joystick(App *app, const SDL_Event *event, Uint32 *next_repeat, int *repeat_delta,
+                               int *repeat_keypad, int *repeat_adjust, int *repeat_clock)
+{
+    SDL_JoystickID which;
+    int vertical = 0;
+    int delta = 0;
+    Uint8 hat;
+
+    if (event->type == SDL_JOYAXISMOTION)
+        which = event->jaxis.which;
+    else if (event->type == SDL_JOYHATMOTION)
+        which = event->jhat.which;
+    else
+        return 0;
+    if (SDL_GameControllerFromInstanceID(which))
+        return 0;
+    if (event->type == SDL_JOYHATMOTION) {
+        hat = event->jhat.value;
+        if (hat == SDL_HAT_CENTERED)
+            return 0;
+        if (hat & SDL_HAT_UP)
+            return pulse_direction(app, 1, -1);
+        if (hat & SDL_HAT_DOWN)
+            return pulse_direction(app, 1, 1);
+        if (hat & SDL_HAT_LEFT)
+            return pulse_direction(app, 0, -1);
+        if (hat & SDL_HAT_RIGHT)
+            return pulse_direction(app, 0, 1);
+        return 0;
+    }
+    /* Axes 0 and 1 are the left stick on the pads this menu sees. */
+    if (event->jaxis.axis > 1)
+        return 0;
+    vertical = event->jaxis.axis == 1;
+    if (event->jaxis.value > 16000)
+        delta = vertical ? step_row(app, 1) : 1;
+    else if (event->jaxis.value < -16000)
+        delta = vertical ? step_row(app, -1) : -1;
+    return arm_stick(app, vertical, delta, next_repeat, repeat_delta, repeat_keypad, repeat_adjust, repeat_clock);
+}
+
+/* 1 when this event changed the picture, including coming back from a
+   game: launch_command runs inside the key or button that started it,
+   and the present after this returns is the first frame of the menu. */
+static int handle_event(App *app, const SDL_Event *event, int *running, Uint32 *next_repeat, int *repeat_delta,
+                        int *repeat_keypad, int *repeat_adjust, int *repeat_clock)
+{
+    if (event->type == SDL_QUIT) {
+        *running = 0;
+        return 0;
+    }
+    if (event->type == SDL_WINDOWEVENT)
+        return window_needs_redraw(event->window.event);
+    if (event->type == SDL_CONTROLLERDEVICEADDED || event->type == SDL_CONTROLLERDEVICEREMOVED) {
+        poll_controllers();
+        return 0;
+    }
+    if (event->type == SDL_KEYDOWN) {
+        SDL_Keycode key = event->key.keysym.sym;
+        if (key == SDLK_ESCAPE) {
+            *running = 0;
+            return 0;
+        }
+        if (app->view == VIEW_KEYPAD) {
+            if (key == SDLK_UP)
+                keypad_move(app, 0, -1);
+            else if (key == SDLK_DOWN)
+                keypad_move(app, 0, 1);
+            else if (key == SDLK_LEFT)
+                keypad_move(app, -1, 0);
+            else if (key == SDLK_RIGHT)
+                keypad_move(app, 1, 0);
+            else if (key == SDLK_RETURN || key == SDLK_a)
+                keypad_press(app);
+            else if (key == SDLK_BACKSPACE || key == SDLK_b)
+                go_back(app);
+            else
+                return 0;
+            return 1;
+        }
+        if (app->view == VIEW_INFO) {
+            if (key == SDLK_UP)
+                info_move(app, -1);
+            else if (key == SDLK_DOWN)
+                info_move(app, 1);
+            else if (key == SDLK_PAGEUP)
+                info_page(app, -1);
+            else if (key == SDLK_PAGEDOWN)
+                info_page(app, 1);
+            else if (key == SDLK_RETURN || key == SDLK_a)
+                activate(app);
+            else if (key == SDLK_BACKSPACE || key == SDLK_b)
+                go_back(app);
+            else
+                return 0;
+            return 1;
+        }
+        if (app->clock_edit && (key == SDLK_UP || key == SDLK_DOWN)) {
+            clock_nudge_field(&app->clock_draft, app->clock_edit, app->clock_field,
+                              key == SDLK_UP ? 1 : -1, app->clock_24);
+            return 1;
+        }
+        if (key == SDLK_UP)
+            move_selection(app, step_row(app, -1));
+        else if (key == SDLK_DOWN)
+            move_selection(app, step_row(app, 1));
+        else if (key == SDLK_LEFT)
+            side_action(app, -1);
+        else if (key == SDLK_RIGHT)
+            side_action(app, 1);
+        else if (key == SDLK_PAGEUP)
+            page_action(app, -1);
+        else if (key == SDLK_PAGEDOWN)
+            page_action(app, 1);
+        else if (key == SDLK_RETURN || key == SDLK_a)
+            activate(app);
+        else if (key == SDLK_BACKSPACE || key == SDLK_b) {
+            /* B on the home screen does not leave it. */
+            if (app->view == VIEW_HOME && !app->clock_edit)
+                return 0;
+            go_back(app);
+        } else if (key == SDLK_y)
+            on_y(app);
+        else if (key == SDLK_x)
+            on_x(app);
+        else
+            return 0;
+        return 1;
+    }
+    if (event->type == SDL_CONTROLLERBUTTONDOWN) {
+        SDL_GameControllerButton button = event->cbutton.button;
+        if (app->view == VIEW_KEYPAD) {
+            if (button == SDL_CONTROLLER_BUTTON_DPAD_UP)
+                keypad_move(app, 0, -1);
+            else if (button == SDL_CONTROLLER_BUTTON_DPAD_DOWN)
+                keypad_move(app, 0, 1);
+            else if (button == SDL_CONTROLLER_BUTTON_DPAD_LEFT)
+                keypad_move(app, -1, 0);
+            else if (button == SDL_CONTROLLER_BUTTON_DPAD_RIGHT)
+                keypad_move(app, 1, 0);
+            /* Printed A confirms a key. Printed B leaves the keypad. */
+            else if (button == SDL_CONTROLLER_BUTTON_A)
+                keypad_press(app);
+            else if (button == SDL_CONTROLLER_BUTTON_B)
+                go_back(app);
+            else
+                return 0;
+            return 1;
+        }
+        if (app->view == VIEW_INFO) {
+            if (button == SDL_CONTROLLER_BUTTON_DPAD_UP)
+                info_move(app, -1);
+            else if (button == SDL_CONTROLLER_BUTTON_DPAD_DOWN)
+                info_move(app, 1);
+            else if (button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER)
+                info_page(app, -1);
+            else if (button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER)
+                info_page(app, 1);
+            else if (button == SDL_CONTROLLER_BUTTON_A)
+                activate(app);
+            else if (button == SDL_CONTROLLER_BUTTON_B)
+                go_back(app);
+            else
+                return 0;
+            return 1;
+        }
+        if (app->clock_edit && (button == SDL_CONTROLLER_BUTTON_DPAD_UP ||
+                                button == SDL_CONTROLLER_BUTTON_DPAD_DOWN)) {
+            clock_nudge_field(&app->clock_draft, app->clock_edit, app->clock_field,
+                              button == SDL_CONTROLLER_BUTTON_DPAD_UP ? 1 : -1, app->clock_24);
+            return 1;
+        }
+        if (button == SDL_CONTROLLER_BUTTON_DPAD_UP)
+            move_selection(app, step_row(app, -1));
+        else if (button == SDL_CONTROLLER_BUTTON_DPAD_DOWN)
+            move_selection(app, step_row(app, 1));
+        else if (button == SDL_CONTROLLER_BUTTON_DPAD_LEFT)
+            side_action(app, -1);
+        else if (button == SDL_CONTROLLER_BUTTON_DPAD_RIGHT)
+            side_action(app, 1);
+        /* Printed A is the east button and confirms. Printed B is south and goes back.
+           Printed X opens the gamelist info screen. */
+        else if (button == SDL_CONTROLLER_BUTTON_A)
+            activate(app);
+        else if (button == SDL_CONTROLLER_BUTTON_B) {
+            if (app->view == VIEW_HOME && !app->clock_edit)
+                return 0;
+            go_back(app);
+        } else if (button == SDL_CONTROLLER_BUTTON_Y)
+            on_y(app);
+        else if (button == SDL_CONTROLLER_BUTTON_X)
+            on_x(app);
+        else if (button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER)
+            page_action(app, -1);
+        else if (button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER)
+            page_action(app, 1);
+        else
+            return 0;
+        return 1;
+    }
+    if (event->type == SDL_CONTROLLERAXISMOTION &&
+        (event->caxis.axis == SDL_CONTROLLER_AXIS_LEFTY || event->caxis.axis == SDL_CONTROLLER_AXIS_LEFTX)) {
+        int vertical = event->caxis.axis == SDL_CONTROLLER_AXIS_LEFTY;
+        int delta = 0;
+        if (event->caxis.value > 16000)
+            delta = vertical ? step_row(app, 1) : 1;
+        else if (event->caxis.value < -16000)
+            delta = vertical ? step_row(app, -1) : -1;
+        return arm_stick(app, vertical, delta, next_repeat, repeat_delta, repeat_keypad, repeat_adjust, repeat_clock);
+    }
+    if (event->type == SDL_JOYAXISMOTION || event->type == SDL_JOYHATMOTION)
+        return handle_raw_joystick(app, event, next_repeat, repeat_delta, repeat_keypad, repeat_adjust, repeat_clock);
+    return 0;
+}
+
 int ui_run(void)
 {
     App app;
+    IdleShown shown;
     int running = 1;
+    /* Starts set so the first frame is presented on the opening pass.
+       A launched game returns inside handle_event, which sets this
+       again before that pass presents. */
+    int dirty = 1;
     Uint32 next_repeat = 0;
+    Uint32 next_battery;
     int repeat_delta = 0;
     int repeat_keypad = 0;
     int repeat_adjust = 0;
@@ -6004,200 +6541,40 @@ int ui_run(void)
     open_menu_audio(&app);
     poll_controllers();
     refresh_wifi_link(&app);
+    memset(&shown, 0, sizeof(shown));
+    shown.battery = -1;
+    next_battery = SDL_GetTicks() + 30000;
 
     while (running) {
         SDL_Event event;
-        while (SDL_PollEvent(&event)) {
-            if (event.type == SDL_QUIT)
-                running = 0;
-            else if (event.type == SDL_CONTROLLERDEVICEADDED || event.type == SDL_CONTROLLERDEVICEREMOVED)
-                poll_controllers();
-            else if (event.type == SDL_KEYDOWN) {
-                SDL_Keycode key = event.key.keysym.sym;
-                if (key == SDLK_ESCAPE)
-                    running = 0;
-                else if (app.view == VIEW_KEYPAD) {
-                    if (key == SDLK_UP)
-                        keypad_move(&app, 0, -1);
-                    else if (key == SDLK_DOWN)
-                        keypad_move(&app, 0, 1);
-                    else if (key == SDLK_LEFT)
-                        keypad_move(&app, -1, 0);
-                    else if (key == SDLK_RIGHT)
-                        keypad_move(&app, 1, 0);
-                    else if (key == SDLK_RETURN || key == SDLK_a)
-                        keypad_press(&app);
-                    else if (key == SDLK_BACKSPACE || key == SDLK_b)
-                        go_back(&app);
-                } else if (app.view == VIEW_INFO) {
-                    if (key == SDLK_UP)
-                        info_move(&app, -1);
-                    else if (key == SDLK_DOWN)
-                        info_move(&app, 1);
-                    else if (key == SDLK_PAGEUP)
-                        info_page(&app, -1);
-                    else if (key == SDLK_PAGEDOWN)
-                        info_page(&app, 1);
-                    else if (key == SDLK_RETURN || key == SDLK_a)
-                        activate(&app);
-                    else if (key == SDLK_BACKSPACE || key == SDLK_b)
-                        go_back(&app);
-                } else if (app.clock_edit && (key == SDLK_UP || key == SDLK_DOWN))
-                    clock_nudge_field(&app.clock_draft, app.clock_edit, app.clock_field,
-                                      key == SDLK_UP ? 1 : -1, app.clock_24);
-                else if (key == SDLK_UP)
-                    move_selection(&app, step_row(&app, -1));
-                else if (key == SDLK_DOWN)
-                    move_selection(&app, step_row(&app, 1));
-                else if (key == SDLK_LEFT)
-                    side_action(&app, -1);
-                else if (key == SDLK_RIGHT)
-                    side_action(&app, 1);
-                else if (key == SDLK_PAGEUP)
-                    page_action(&app, -1);
-                else if (key == SDLK_PAGEDOWN)
-                    page_action(&app, 1);
-                else if (key == SDLK_RETURN || key == SDLK_a)
-                    activate(&app);
-                else if (key == SDLK_BACKSPACE || key == SDLK_b)
-                    go_back(&app);
-                else if (key == SDLK_y)
-                    on_y(&app);
-                else if (key == SDLK_x)
-                    on_x(&app);
-            }             else if (event.type == SDL_CONTROLLERBUTTONDOWN) {
-                SDL_GameControllerButton button = event.cbutton.button;
-                if (app.view == VIEW_KEYPAD) {
-                    if (button == SDL_CONTROLLER_BUTTON_DPAD_UP)
-                        keypad_move(&app, 0, -1);
-                    else if (button == SDL_CONTROLLER_BUTTON_DPAD_DOWN)
-                        keypad_move(&app, 0, 1);
-                    else if (button == SDL_CONTROLLER_BUTTON_DPAD_LEFT)
-                        keypad_move(&app, -1, 0);
-                    else if (button == SDL_CONTROLLER_BUTTON_DPAD_RIGHT)
-                        keypad_move(&app, 1, 0);
-                    /* Printed A confirms a key. Printed B leaves the keypad. */
-                    else if (button == SDL_CONTROLLER_BUTTON_A)
-                        keypad_press(&app);
-                    else if (button == SDL_CONTROLLER_BUTTON_B)
-                        go_back(&app);
-                } else if (app.view == VIEW_INFO) {
-                    if (button == SDL_CONTROLLER_BUTTON_DPAD_UP)
-                        info_move(&app, -1);
-                    else if (button == SDL_CONTROLLER_BUTTON_DPAD_DOWN)
-                        info_move(&app, 1);
-                    else if (button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER)
-                        info_page(&app, -1);
-                    else if (button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER)
-                        info_page(&app, 1);
-                    else if (button == SDL_CONTROLLER_BUTTON_A)
-                        activate(&app);
-                    else if (button == SDL_CONTROLLER_BUTTON_B)
-                        go_back(&app);
-                } else if (app.clock_edit && (button == SDL_CONTROLLER_BUTTON_DPAD_UP ||
-                                             button == SDL_CONTROLLER_BUTTON_DPAD_DOWN))
-                    clock_nudge_field(&app.clock_draft, app.clock_edit, app.clock_field,
-                                      button == SDL_CONTROLLER_BUTTON_DPAD_UP ? 1 : -1, app.clock_24);
-                else if (button == SDL_CONTROLLER_BUTTON_DPAD_UP)
-                    move_selection(&app, step_row(&app, -1));
-                else if (button == SDL_CONTROLLER_BUTTON_DPAD_DOWN)
-                    move_selection(&app, step_row(&app, 1));
-                else if (button == SDL_CONTROLLER_BUTTON_DPAD_LEFT)
-                    side_action(&app, -1);
-                else if (button == SDL_CONTROLLER_BUTTON_DPAD_RIGHT)
-                    side_action(&app, 1);
-                /* Printed A is the east button and confirms. Printed B is south and goes back.
-                   Printed X opens the gamelist info screen. It was unbound here. */
-                else if (button == SDL_CONTROLLER_BUTTON_A)
-                    activate(&app);
-                else if (button == SDL_CONTROLLER_BUTTON_B)
-                    go_back(&app);
-                else if (button == SDL_CONTROLLER_BUTTON_Y)
-                    on_y(&app);
-                else if (button == SDL_CONTROLLER_BUTTON_X)
-                    on_x(&app);
-                else if (button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER)
-                    page_action(&app, -1);
-                else if (button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER)
-                    page_action(&app, 1);
-            } else if (event.type == SDL_CONTROLLERAXISMOTION &&
-                       (event.caxis.axis == SDL_CONTROLLER_AXIS_LEFTY || event.caxis.axis == SDL_CONTROLLER_AXIS_LEFTX)) {
-                int vertical = event.caxis.axis == SDL_CONTROLLER_AXIS_LEFTY;
-                int delta = 0;
-                if (event.caxis.value > 16000)
-                    delta = vertical ? step_row(&app, 1) : 1;
-                else if (event.caxis.value < -16000)
-                    delta = vertical ? step_row(&app, -1) : -1;
-                if (delta && SDL_GetTicks() > next_repeat) {
-                    if (app.view == VIEW_KEYPAD) {
-                        keypad_move(&app, vertical ? 0 : (delta > 0 ? 1 : -1), vertical ? (delta > 0 ? 1 : -1) : 0);
-                        repeat_keypad = vertical ? 1 : 2;
-                        repeat_adjust = 0;
-                        repeat_clock = 0;
-                        repeat_delta = delta > 0 ? 1 : -1;
-                    } else if (app.clock_edit) {
-                        if (vertical)
-                            clock_nudge_field(&app.clock_draft, app.clock_edit, app.clock_field,
-                                              delta > 0 ? -1 : 1, app.clock_24);
-                        else
-                            clock_shift_field(&app, delta > 0 ? 1 : -1);
-                        repeat_keypad = 0;
-                        repeat_adjust = 0;
-                        repeat_clock = vertical ? 1 : 2;
-                        repeat_delta = delta > 0 ? 1 : -1;
-                    } else if (app.view == VIEW_INFO) {
-                        if (vertical)
-                            info_move(&app, delta);
-                        repeat_keypad = 0;
-                        repeat_adjust = 0;
-                        repeat_clock = 0;
-                        repeat_delta = vertical ? delta : 0;
-                    } else if (!vertical && row_is_adjuster(&app)) {
-                        nudge_adjust(&app, delta > 0 ? 1 : -1);
-                        repeat_keypad = 0;
-                        repeat_adjust = 1;
-                        repeat_clock = 0;
-                        repeat_delta = delta > 0 ? 1 : -1;
-                    } else {
-                        /* Horizontal stick steps one row. Paging is the D-pad. */
-                        move_selection(&app, delta);
-                        repeat_keypad = 0;
-                        repeat_adjust = 0;
-                        repeat_clock = 0;
-                        repeat_delta = delta;
-                    }
-                    next_repeat = SDL_GetTicks() + 180;
-                }
-                if (!delta) {
-                    repeat_delta = 0;
-                    repeat_adjust = 0;
-                    repeat_clock = 0;
-                }
-            }
+        int timeout_ms;
+        int got;
+
+        /* timeout 0 still pumps a queued event, then presents. The idle
+           path blocks until the next input or the next status deadline. */
+        timeout_ms = dirty ? 0 : idle_timeout_ms(&app, repeat_delta, next_repeat, next_battery);
+        got = SDL_WaitEventTimeout(&event, timeout_ms);
+        if (got) {
+            dirty |= handle_event(&app, &event, &running, &next_repeat, &repeat_delta,
+                                  &repeat_keypad, &repeat_adjust, &repeat_clock);
+            while (SDL_PollEvent(&event))
+                dirty |= handle_event(&app, &event, &running, &next_repeat, &repeat_delta,
+                                      &repeat_keypad, &repeat_adjust, &repeat_clock);
         }
         if (repeat_delta && SDL_GetTicks() > next_repeat) {
-            if (repeat_clock == 1 && app.clock_edit)
-                clock_nudge_field(&app.clock_draft, app.clock_edit, app.clock_field,
-                                  repeat_delta > 0 ? -1 : 1, app.clock_24);
-            else if (repeat_clock == 2 && app.clock_edit)
-                clock_shift_field(&app, repeat_delta);
-            else if (repeat_adjust)
-                nudge_adjust(&app, repeat_delta);
-            else if (app.view == VIEW_KEYPAD && repeat_keypad)
-                keypad_move(&app, repeat_keypad == 2 ? repeat_delta : 0, repeat_keypad == 1 ? repeat_delta : 0);
-            else if (app.view == VIEW_INFO)
-                info_move(&app, repeat_delta);
-            else if (app.view != VIEW_KEYPAD && !repeat_clock)
-                move_selection(&app, repeat_delta);
+            apply_repeat(&app, repeat_delta, repeat_keypad, repeat_adjust, repeat_clock);
             next_repeat = SDL_GetTicks() + 70;
+            dirty = 1;
+        } else if (!got && !dirty) {
+            if (refresh_idle_status(&app, &shown, &next_battery))
+                dirty = 1;
         }
-        if (SDL_TICKS_PASSED(SDL_GetTicks(), app.wifi_link_ms + 60000)) {
-            refresh_wifi_link(&app);
-            refresh_sync_text(&app);
+        if (dirty) {
+            draw_list(&app);
+            SDL_RenderPresent(app.renderer);
+            note_visible_status(&app, &shown);
+            dirty = 0;
         }
-        draw_list(&app);
-        SDL_RenderPresent(app.renderer);
-        SDL_Delay(16);
     }
 
     app_shutdown(&app);
