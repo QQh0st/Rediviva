@@ -1,15 +1,26 @@
 # Rediviva
 ![Art Deco poster of a bitterroot flower](projects/Rediviva/packages/ui/onion-launcher/sources/branding/rediviva-art-deco.jpg)
 
-Rediviva is a custom Linux firmware for Allwinner H700 handhelds with a 4:3 640×480 display. It is a full system image that can replace the Stock OS in whole. It can be used in the following Anbernic devices:
-* RG35XX SP
-* RG35XX Plus
-* RG35XX H
-* RG40XX V
-* RG35XX Pro
-* RG40XX H
-* RG28XX
-* RG35XX
+Rediviva is a custom Linux firmware for Allwinner H700 handhelds with a 4:3 640×480 display. It is a full system image that can replace the Stock OS in whole.
+
+## Demo
+
+Watch the [Rediviva v0.1.0 Demo: OnionOS-Style CFW for Anbernic RG35XX & RG40XX (H700)](https://youtu.be/jaALbLwtB9A) on YouTube.
+
+## Supported devices
+
+| Device | Status |
+| --- | --- |
+| RG35XX Pro | Tested (DDR4) |
+| RG35XX SP | Tested (LPDDR3) |
+| RG40XX V | Tested (DDR3) |
+| RG35XX Plus | Targeted, not yet confirmed |
+| RG35XX H | Targeted, not yet confirmed |
+| RG35XX (2024) | Targeted, not yet confirmed |
+| RG40XX H | Targeted, not yet confirmed |
+| RG28XX | Targeted, not yet confirmed |
+
+The three tested models cover all three RAM variants and hardware features in this family. The other five models are built into the same image and expected to work, though they have not been confirmed on hardware yet.
 
 Rediviva was made in collaboration with AI. It uses AI-generated music, artwork, and code, carefully guided and curated by the maintainer.
 
@@ -34,6 +45,16 @@ The supported tool is [Rediviva Flasher](https://github.com/QQh0st/Rediviva-Flas
 
 * Firmware images: https://github.com/QQh0st/Rediviva/releases
 * Flasher releases: https://github.com/QQh0st/Rediviva-Flasher/releases
+
+## Known issues
+
+* Only Rediviva Flasher can make a bootable card for now. Rediviva ships one image for all models, and the flasher writes the device tree and, on LPDDR3/DDR3 handhelds, the DDR3 bootloader. balenaEtcher, Raspberry Pi Imager, and other plain image writers do not, so their cards will not boot.
+* Rediviva Flasher runs on Windows x64 only.
+* Rediviva Flasher is not code signed yet, so Windows SmartScreen may warn the first time you run it. Choose More info, then Run anyway.
+* Software cannot tell some models apart (RG35XX Pro / RG35XX H, RG40XX V / RG40XX H, RG28XX / RG35XX Plus). Choose the model printed on the case when flashing.
+* No in-place upgrade from ROCKNIX. Reflash and copy your files back.
+* At boot, the backlight runs brighter for about 5 seconds before the saved brightness is applied.
+* In Recents, a game's preview screenshot does not always update after entering and exiting that game several times in a row. The save state itself is current; only the preview picture is stale.
 
 ## Your games
 
