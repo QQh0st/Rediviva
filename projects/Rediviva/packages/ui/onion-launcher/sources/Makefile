@@ -10,7 +10,7 @@ LDLIBS += $(shell $(PKG_CONFIG) --libs sdl2 SDL2_image SDL2_ttf) -lm
 PREFIX ?= /usr
 DESTDIR ?=
 
-CORE_SRC = src/json.c src/util.c src/eslist.c src/catalog.c src/lists.c src/theme.c src/services.c src/clock.c src/ratings.c src/bgm.c
+CORE_SRC = src/json.c src/util.c src/eslist.c src/catalog.c src/lists.c src/theme.c src/services.c src/clock.c src/ratings.c src/bgm.c src/upgrade.c
 UI_SRC = src/ui.c src/main.c
 
 .PHONY: all check install clean demo
@@ -67,6 +67,8 @@ install: onion-launcher
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/icon-wifi-n.png
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/icon-clock-n.png
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/icon-clock-f.png
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/icon-upgrade-n.png
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/icon-upgrade-f.png
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/icon-stickleds-n.png
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/icon-stickleds-f.png
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/gb.png

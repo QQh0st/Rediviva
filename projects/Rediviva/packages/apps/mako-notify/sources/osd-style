@@ -348,6 +348,23 @@ text-color=${text}
 background-color=${track}
 border-color=${border}
 border-size=0
+
+[app-name=rediviva-upgrade]
+anchor=top-center
+width=580
+height=180
+font=sans-serif 15
+padding=12
+margin=10
+outer-margin=0
+default-timeout=10000
+format=%s
+icons=0
+text-alignment=center
+text-color=${text}
+background-color=${track}
+border-color=${border}
+border-size=0
 EOF
 }
 
@@ -374,7 +391,11 @@ recolor_glyphs() {
 }
 
 # Bump when the generated config changes, so an old stamp cannot skip a rewrite.
-STYLE_GEN=3
+# 4 adds the rediviva-upgrade banner. Roboto is installed for the launcher
+# under /usr/share/onion-launcher/fonts, which fontconfig does not scan, so
+# the banner uses the generic sans-serif family. DejaVu Sans Condensed is
+# the sans face shipped in /usr/share/fonts.
+STYLE_GEN=4
 
 theme_stamp_text() {
     local file="$1"
