@@ -8,7 +8,7 @@ This directory is the generator for the Default theme menu track. The shipped fi
 - `plot_contour.py`: draws `melody-contour.png` from `melody.json` and prints the section ranges below.
 - `melody-contour.png`: lead pitch over time with the sections labelled.
 - `LICENSE-CC-BY-4.0.txt`: official legal code from creativecommons.org.
-- The shipped MP3 is not in this directory. It is `projects/Rediviva/packages/ui/onion-launcher/sources/themes/default/sound/bgm.mp3`: 48 kHz mono, LAME CBR 160 kb/s, with the LAME/Xing header (encoder delay and padding) used for gapless playback.
+- The shipped MP3 is not in this directory. It is `projects/Rediviva/packages/ui/onion-launcher/sources/themes/default/sound/bgm.mp3`: 44.1 kHz stereo, LAME CBR 192 kb/s, with the LAME/Xing header (encoder delay and padding) used for gapless playback.
 - There is no `snowglobe-morning_master.wav` in the repository. The script's WAV is 48 kHz, 24-bit mono, 3,840,000 samples (80.000 s, exact at 84 BPM). The measurements below include that WAV.
 
 ## Composition
@@ -63,17 +63,17 @@ This track was composed and rendered by Grok Bot (an AI assistant) using procedu
 > "Snowglobe Morning" (Rediviva default theme music) by the Rediviva project, https://github.com/QQh0st/Rediviva, licensed under CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
 
 ## Measurements (ffmpeg ebur128 with true peak, measured over 3 consecutive loops)
-- Integrated loudness: -26.0 LUFS for both the WAV and the MP3. LRA is 2.9 LU for the WAV and 3.0 LU for the MP3.
-- True peak: -12.2 dBTP for both the WAV and the MP3.
-- At CBR, ffmpeg's libmp3lame decoded about 0.45 dB quieter than the master, so the MP3 was encoded with a +0.45 dB gain to match. The WAV is unchanged.
+- Integrated loudness: -26.0 LUFS for the WAV master. LRA is 2.9 LU.
+- True peak: -12.2 dBTP for the WAV master.
+- The shipped MP3 is that WAV encoded with ffmpeg libmp3lame at 44.1 kHz, stereo, 192 kb/s CBR (`ffmpeg -i snowglobe-morning_master.wav -ar 44100 -ac 2 -c:a libmp3lame -b:a 192k`). The WAV is unchanged.
 - Loop seam (float mix):
   - The step from the last sample to the first is 1.3e-3. A median step is 1.6e-3, and the maximum is 3.9e-2.
   - The second-difference value at the seam is 2.0e-5. The maximum within the track is 8.4e-3.
   - Short-window RMS: the 10 ms window that straddles the seam measures -29.2 dBFS. The RMS rise into bar 1 is 5.2 dB with 10 ms windows and 8.6 dB with 50 ms windows. That is the normal downbeat onset of bass and pad. The other 27 downbeats have median rises of 6.1 dB and 9.3 dB.
   - Note tails wrap around, and all filters, echoes and the reverb are circular.
-- MP3: ffmpeg decodes exactly 3,840,000 samples, so it honours the delay and padding. The decoded seam step is 1.3e-3, against a median of 1.5e-3. ffprobe reports start_time 0.023 s and a duration of 80.040 s.
+- MP3: 44.1 kHz stereo, LAME CBR 192 kb/s. The launcher trims the LAME/Xing tag (encoder delay 576, padding 1152) to 3,528,000 stereo frames, which is 80.000 s at 44.1 kHz. ffprobe reports start_time 0.025 s and a duration of 80.039 s.
 
 ## Caveats
 - Daniel has heard this track on three handhelds. He says it sounds good and is not too loud. The numerical checks do not by themselves prove that every player loops it without a click.
-- Players that ignore the LAME header will add about 24-50 ms of silence at each loop.
+- Players that ignore the LAME header will add about 39 ms of silence at each loop (encoder delay 576 plus padding 1152, at 44.1 kHz).
 - The quiet level is intentional. Do not normalise it.
