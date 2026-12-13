@@ -5650,15 +5650,14 @@ static void upgrade_remove_staged_tars(const char *keep)
         return;
     while ((ent = readdir(dir)) != NULL) {
         char path[512];
-        struct stat st;
         if (keep && strcmp(ent->d_name, keep) == 0)
             continue;
         if (!upgrade_is_image_tar(ent->d_name, NULL, 0))
             continue;
         if (snprintf(path, sizeof(path), "%s/%s", UPGRADE_DIR, ent->d_name) >= (int)sizeof(path))
             continue;
-        if (stat(path, &st) != 0 || !S_ISREG(st.st_mode))
-            continue;
+        /* unlink removes that name. It does not follow a symlink, and it
+           refuses a directory, so there is no stat-then-delete race. */
         unlink(path);
     }
     closedir(dir);
