@@ -20,8 +20,24 @@ makeinstall_target() {
     cp -r "${PKG_DIR}/platforms/${DEVICE}" ${INSTALL}/usr/lib/autostart/quirks/platforms/
   fi
   chmod -R 0755 ${INSTALL}/usr/lib/autostart/quirks
+
+  # rediviva-shutdown-quiesce.service ExecStop calls this path.
+  # The copy above also ships the script under the H700 quirk tree.
+  if [ -f "${PKG_DIR}/platforms/${DEVICE}/bin/shutdown-quiesce" ]; then
+    mkdir -p ${INSTALL}/usr/bin
+    cp "${PKG_DIR}/platforms/${DEVICE}/bin/shutdown-quiesce" ${INSTALL}/usr/bin/shutdown-quiesce
+    chmod 0755 ${INSTALL}/usr/bin/shutdown-quiesce
+  fi
+
+  # scripts/install copies system.d as well. This puts the unit in the
+  # package staging tree next to the script it runs.
+  if [ -f "${PKG_DIR}/system.d/rediviva-shutdown-quiesce.service" ]; then
+    mkdir -p ${INSTALL}/usr/lib/systemd/system
+    cp "${PKG_DIR}/system.d/rediviva-shutdown-quiesce.service" ${INSTALL}/usr/lib/systemd/system/
+  fi
 }
 
 post_install() {
   enable_service led-poweroff.service
+  enable_service rediviva-shutdown-quiesce.service
 }
