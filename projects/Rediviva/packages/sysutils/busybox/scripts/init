@@ -489,6 +489,35 @@ hdmi_con() {
   fi
 }
 
+# Bottom scroll region shared by the splash status lines and a system
+# update. band is rows/5, clamped to 4..8, and never shorter than 2.
+# DECSTBM (CSI r) limits lf() scrolling to vc_top..vc_bottom. A short
+# region does not take the ypan path, so rows above it, including the
+# centered logo, stay put. The kernel ignores a region shorter than 2 rows.
+# The cursor is left on the first row of that band. Without a row count,
+# park near the bottom. That draw does not scroll, and later newlines can
+# still scroll the whole screen.
+place_status_band() {
+  rows=""
+  if [ -n "${BOOT_CONSOLE_ROWS}" ]; then
+    rows="${BOOT_CONSOLE_ROWS}"
+  else
+    rows="$(stty size </dev/console 2>/dev/null | awk '{print $1}')"
+  fi
+
+  if [ -n "${rows}" ] && [ "${rows}" -ge 6 ] 2>/dev/null; then
+    band=$((rows / 5))
+    [ "${band}" -gt 8 ] && band=8
+    [ "${band}" -lt 4 ] && band=4
+    [ "${band}" -ge "${rows}" ] && band=$((rows - 2))
+    [ "${band}" -lt 2 ] && band=2
+    top=$((rows - band + 1))
+    echo -en "\033[${top};${rows}r\033[${top};1H" >/dev/console
+  else
+    echo -en "\033[1000H\033[2A" >/dev/console
+  fi
+}
+
 load_splash() {
   # Linux 7.2 drivers/tty/vt/vt.c. These are not 24-bit SGR sequences.
   # OSC P rewrites one slot of the 16-color palette fbcon actually paints.
@@ -514,13 +543,6 @@ load_splash() {
   # region does not take the ypan path, so rows above it, including the
   # wordmark, stay put while later first-boot lines scroll inside the band.
   # The kernel ignores a region shorter than 2 rows.
-  rows=""
-  if [ -n "${BOOT_CONSOLE_ROWS}" ]; then
-    rows="${BOOT_CONSOLE_ROWS}"
-  else
-    rows="$(stty size </dev/console 2>/dev/null | awk '{print $1}')"
-  fi
-
   issue="$(cat /sysroot/etc/issue)"
   if [ -f "/storage/.configured" ]; then
     status="==> Loading, please wait..."
@@ -528,19 +550,7 @@ load_splash() {
     status="==> Initializing, please wait..."
   fi
 
-  if [ -n "${rows}" ] && [ "${rows}" -ge 6 ] 2>/dev/null; then
-    band=$((rows / 5))
-    [ "${band}" -gt 8 ] && band=8
-    [ "${band}" -lt 4 ] && band=4
-    [ "${band}" -ge "${rows}" ] && band=$((rows - 2))
-    [ "${band}" -lt 2 ] && band=2
-    top=$((rows - band + 1))
-    echo -en "\033[${top};${rows}r\033[${top};1H" >/dev/console
-  else
-    # No row count: park on the last line and step up. This draw does not
-    # scroll. Later newlines can still scroll the whole screen.
-    echo -en "\033[1000H\033[2A" >/dev/console
-  fi
+  place_status_band
   echo -n "${issue}" >/dev/console
   echo >/dev/console
   echo -n "${status}" >/dev/console
@@ -961,11 +971,14 @@ check_update() {
   mkdir -p ${UPDATE_DIR}/.tmp/avfs &>/dev/null
   sync
 
-  clear >/dev/console
+  # The splash keeps painting the centered logo above the bottom band.
+  # A full-screen clear would park the cursor on row 1, under that logo,
+  # so the progress percentage would be covered. Stay in the band, then
+  # erase only from the cursor to the end of the screen.
+  place_status_band
+  echo -en "\033[J" >/dev/console
   echo "UPDATE IN PROGRESS"
-  echo ""
-  echo "Please do not reboot or turn off your device!"
-  echo ""
+  echo "Do not turn off the device."
 
   if [ -f "${UPDATE_TAR}" ]; then
     TARRESULT="0"

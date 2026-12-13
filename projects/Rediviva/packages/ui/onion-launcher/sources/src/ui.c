@@ -11,6 +11,7 @@
 _Static_assert(RATING_EXPERIMENTAL == 4, "rating badge texture table");
 #include "services.h"
 #include "theme.h"
+#include "upgrade.h"
 #include "util.h"
 
 #include <SDL.h>
@@ -27,6 +28,7 @@ _Static_assert(RATING_EXPERIMENTAL == 4, "rating badge texture table");
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/statvfs.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -93,7 +95,8 @@ typedef enum View {
     VIEW_NETINFO,
     VIEW_CLOCK,
     VIEW_TZ,
-    VIEW_INFO
+    VIEW_INFO,
+    VIEW_UPGRADE
 } View;
 
 typedef enum ItemKind {
@@ -118,7 +121,10 @@ typedef enum ItemKind {
     KIND_CLOCK,
     KIND_CLOCK_TOGGLE,
     KIND_CLOCK_VALUE,
-    KIND_TZ
+    KIND_TZ,
+    KIND_UPGRADE,
+    KIND_UPGRADE_CHECK,
+    KIND_UPGRADE_STAGE
 } ItemKind;
 
 typedef struct Item {
@@ -212,6 +218,11 @@ typedef struct App {
     int info_visible;
     int info_can_scroll;
     int info_wrapped_w;
+    /* Set only after Check for upgrade succeeds. Latest stays Unknown until then. */
+    int upgrade_checked;
+    UpgradeRelease upgrade_release;
+    char upgrade_installed_ymd[16];
+    char upgrade_installed_text[16];
 } App;
 
 #define INFO_LINE_CHARS 192
@@ -1079,6 +1090,7 @@ static void open_settings(App *app)
     str_copy(app->title, sizeof(app->title), "Settings");
     add_item(app, KIND_POWER, "Shutdown", -1, "shutdown");
     add_item(app, KIND_POWER, "Restart", -1, "restart");
+    add_item(app, KIND_UPGRADE, "System Upgrade", -1, "upgrade");
     add_item(app, KIND_BRIGHTNESS, "Brightness", -1, "brightness");
     add_item(app, KIND_WIFI, "Wi-Fi", -1, "wifi");
     add_item(app, KIND_MENUSOUND, "Menu Sound", -1, "menusound");
@@ -3056,7 +3068,7 @@ static int list_dividers(const App *app)
 {
     return app->view == VIEW_WIFI || app->view == VIEW_THEMES ||
            app->view == VIEW_BLUETOOTH || app->view == VIEW_SERVICES || app->view == VIEW_NETINFO ||
-           app->view == VIEW_CLOCK || app->view == VIEW_TZ;
+           app->view == VIEW_CLOCK || app->view == VIEW_TZ || app->view == VIEW_UPGRADE;
 }
 
 static const char *list_hints(const App *app)
@@ -5131,6 +5143,651 @@ static void select_label(App *app, const char *label)
     }
 }
 
+#define UPGRADE_DIR "/storage/.update"
+#define UPGRADE_PART "/storage/.update/.upgrade.tar.part"
+#define UPGRADE_SHA_PART "/storage/.update/.upgrade.tar.sha256.part"
+#define UPGRADE_OS_RELEASE "/etc/os-release"
+#define UPGRADE_FETCH_CAP (1024u * 1024u)
+
+static const char *UPGRADE_DOWNLOAD_BODY =
+    "This is a full OS image, about 850 MB.\n"
+    "The download takes roughly 5 minutes.\n"
+    "Installing on reboot takes roughly 5 minutes.\n"
+    "Keep the device plugged in or charged.";
+
+static int event_is_a(const SDL_Event *event)
+{
+    if (event->type == SDL_KEYDOWN && !event->key.repeat) {
+        SDL_Keycode key = event->key.keysym.sym;
+        return key == SDLK_RETURN || key == SDLK_a;
+    }
+    if (event->type == SDL_CONTROLLERBUTTONDOWN)
+        return event->cbutton.button == SDL_CONTROLLER_BUTTON_A;
+    return 0;
+}
+
+static int event_is_b(const SDL_Event *event)
+{
+    if (event->type == SDL_KEYDOWN && !event->key.repeat) {
+        SDL_Keycode key = event->key.keysym.sym;
+        return key == SDLK_BACKSPACE || key == SDLK_b || key == SDLK_ESCAPE;
+    }
+    if (event->type == SDL_CONTROLLERBUTTONDOWN)
+        return event->cbutton.button == SDL_CONTROLLER_BUTTON_B;
+    return 0;
+}
+
+static int event_b_released(const SDL_Event *event)
+{
+    if (event->type == SDL_KEYUP) {
+        SDL_Keycode key = event->key.keysym.sym;
+        return key == SDLK_BACKSPACE || key == SDLK_b || key == SDLK_ESCAPE;
+    }
+    if (event->type == SDL_CONTROLLERBUTTONUP)
+        return event->cbutton.button == SDL_CONTROLLER_BUTTON_B;
+    return 0;
+}
+
+/* mako may be absent. The child is detached so a missing binary or a
+   slow bus does not stall the menu. */
+static void upgrade_notify(const char *timeout_ms, const char *text)
+{
+    pid_t pid;
+    int status = 0;
+    if (!timeout_ms || !text)
+        return;
+    pid = fork();
+    if (pid < 0)
+        return;
+    if (pid == 0) {
+        pid_t worker = fork();
+        if (worker < 0)
+            _exit(127);
+        if (worker > 0)
+            _exit(0);
+        setsid();
+        execl("/usr/bin/mako-notify", "mako-notify", "--app-name", "rediviva-upgrade", "--timeout", timeout_ms,
+              text, (char *)NULL);
+        _exit(127);
+    }
+    while (waitpid(pid, &status, 0) < 0 && errno == EINTR)
+        ;
+}
+
+static void upgrade_stop_child(pid_t pid)
+{
+    int status = 0;
+    int i;
+    if (pid <= 0)
+        return;
+    kill(pid, SIGTERM);
+    for (i = 0; i < 40; i++) {
+        pid_t got = waitpid(pid, &status, WNOHANG);
+        if (got == pid || (got < 0 && errno != EINTR))
+            return;
+        SDL_Delay(25);
+    }
+    kill(pid, SIGKILL);
+    while (waitpid(pid, &status, 0) < 0 && errno == EINTR)
+        ;
+}
+
+static long long upgrade_file_bytes(const char *path)
+{
+    struct stat st;
+    if (!path || stat(path, &st) != 0 || st.st_size < 0)
+        return 0;
+    return (long long)st.st_size;
+}
+
+static void upgrade_clear_parts(void)
+{
+    unlink(UPGRADE_PART);
+    unlink(UPGRADE_SHA_PART);
+}
+
+static void draw_upgrade_notice(App *app, const char *title, const char *body, const char *footer)
+{
+    SDL_Color title_ink = color_of(app->theme.title_color, 0xF4, 0xEB, 0xDD);
+    SDL_Color ink = color_of(app->theme.list_color, 0xF4, 0xEB, 0xDD);
+    draw_background(app);
+    draw_text(app, app->font, title, 24, 36, title_ink, 580);
+    draw_lines(app, body, 24, 88, ink, 8);
+    if (footer && footer[0])
+        draw_onion_footer(app, footer, NULL);
+    SDL_RenderPresent(app->renderer);
+}
+
+/* Same track, gap, and fill as draw_wait. */
+static void draw_upgrade_bar(App *app, float fraction)
+{
+    SDL_Color bar = color_of(app->theme.highlight, 0xE8, 0xA0, 0xCC);
+    SDL_Color page = color_of(app->theme.background, 0x2B, 0x2A, 0x28);
+    SDL_Color stroke = color_of(app->theme.hint_color, 0xD8, 0xBC, 0x7E);
+    SDL_Rect track;
+    SDL_Rect border;
+    SDL_Rect fill;
+    if (fraction < 0.f)
+        fraction = 0.f;
+    if (fraction > 1.f)
+        fraction = 1.f;
+    track.x = 24;
+    track.y = 236;
+    track.w = 592;
+    track.h = 18;
+    if (contrast_ratio(stroke, page) < 3.0)
+        stroke = color_of(app->theme.title_color, 0xF4, 0xEB, 0xDD);
+    SDL_SetRenderDrawColor(app->renderer, stroke.r, stroke.g, stroke.b, 255);
+    border = track;
+    SDL_RenderDrawRect(app->renderer, &border);
+    border.x += 1;
+    border.y += 1;
+    border.w -= 2;
+    border.h -= 2;
+    if (border.w > 0 && border.h > 0)
+        SDL_RenderDrawRect(app->renderer, &border);
+    fill.x = track.x + 3;
+    fill.y = track.y + 3;
+    fill.h = track.h - 6;
+    fill.w = (int)((float)(track.w - 6) * fraction);
+    if (fill.h > 0 && fill.w > 0) {
+        SDL_SetRenderDrawColor(app->renderer, bar.r, bar.g, bar.b, 255);
+        SDL_RenderFillRect(app->renderer, &fill);
+    }
+}
+
+static long long upgrade_mib(long long bytes)
+{
+    if (bytes <= 0)
+        return 0;
+    return bytes / (1024LL * 1024LL);
+}
+
+static void draw_upgrade_download(App *app, long long got, long long total, int confirming)
+{
+    SDL_Color title_ink = color_of(app->theme.title_color, 0xF4, 0xEB, 0xDD);
+    SDL_Color ink = color_of(app->theme.list_color, 0xF4, 0xEB, 0xDD);
+    char meter[96];
+    float fraction = 0.f;
+    const char *body = UPGRADE_DOWNLOAD_BODY;
+    const char *footer = "B Cancel";
+    draw_background(app);
+    draw_text(app, app->font, "Downloading System Upgrade", 24, 150, title_ink, 580);
+    if (total > 0) {
+        int percent = got >= total ? 100 : (int)((got * 100) / total);
+        if (percent < 0)
+            percent = 0;
+        fraction = (float)got / (float)total;
+        snprintf(meter, sizeof(meter), "%d%%    %lld / %lld MiB", percent, upgrade_mib(got), upgrade_mib(total));
+    } else {
+        snprintf(meter, sizeof(meter), "%lld MiB downloaded", upgrade_mib(got));
+    }
+    draw_text(app, app->font_small ? app->font_small : app->font, meter, 24, 196, ink, 580);
+    draw_upgrade_bar(app, fraction);
+    if (confirming) {
+        body = "Cancel upgrade download?\nProgress will be lost.";
+        footer = "A Keep downloading  |  B Confirm cancel";
+    }
+    draw_lines(app, body, 24, 270, ink, 6);
+    draw_onion_footer(app, footer, NULL);
+    SDL_RenderPresent(app->renderer);
+}
+
+static void upgrade_load_installed(App *app)
+{
+    char *text = read_file(UPGRADE_OS_RELEASE, NULL);
+    char ymd[16];
+    char display[16];
+    ymd[0] = '\0';
+    display[0] = '\0';
+    upgrade_installed_version(text, ymd, sizeof(ymd), display, sizeof(display));
+    free(text);
+    str_copy(app->upgrade_installed_ymd, sizeof(app->upgrade_installed_ymd), ymd);
+    str_copy(app->upgrade_installed_text, sizeof(app->upgrade_installed_text), display[0] ? display : "Unknown");
+}
+
+static void open_upgrade(App *app)
+{
+    const char *latest = "Unknown";
+    app->view = VIEW_UPGRADE;
+    app->back_view = VIEW_SETTINGS;
+    app->item_count = 0;
+    app->open_system = NULL;
+    app->open_dir[0] = '\0';
+    str_copy(app->title, sizeof(app->title), "System Upgrade");
+    upgrade_load_installed(app);
+    if (app->upgrade_checked && app->upgrade_release.display[0])
+        latest = app->upgrade_release.display;
+    add_item(app, KIND_UPGRADE_CHECK, "Check for upgrade", -1, NULL);
+    add_item(app, KIND_UPGRADE_STAGE, "Download & stage upgrade", -1, NULL);
+    add_info(app, "Installed version", app->upgrade_installed_text);
+    add_info(app, "Latest version", latest);
+    reset_selection(app);
+}
+
+static void upgrade_show(App *app, const char *label)
+{
+    drain_input();
+    open_upgrade(app);
+    if (label)
+        select_label(app, label);
+}
+
+static void upgrade_notice(App *app, const char *title, const char *body, int ok, const char *label)
+{
+    drain_input();
+    wait_dismiss(app, title, body, ok);
+    upgrade_show(app, label);
+}
+
+/* Append stdout until the child exits. B cancels the check. A full buffer
+   is treated as a failed read so a cut-off document is not parsed. */
+static int upgrade_fetch_latest(App *app, char **out)
+{
+    char *argv[] = {"wget", "-qO-", "-T", "15", "-U", "Rediviva",
+                    "https://api.github.com/repos/QQh0st/Rediviva/releases/latest", NULL};
+    int fds[2];
+    pid_t pid;
+    char *buf;
+    size_t used = 0;
+    int status = 0;
+    int cancelled = 0;
+    int truncated = 0;
+    int reaped = 0;
+    int lost = 0;
+    *out = NULL;
+    buf = malloc(UPGRADE_FETCH_CAP);
+    if (!buf)
+        return -1;
+    buf[0] = '\0';
+    if (pipe(fds) != 0) {
+        free(buf);
+        return -1;
+    }
+    pid = fork();
+    if (pid < 0) {
+        close(fds[0]);
+        close(fds[1]);
+        free(buf);
+        return -1;
+    }
+    if (pid == 0) {
+        int errfd = open("/dev/null", O_WRONLY);
+        dup2(fds[1], STDOUT_FILENO);
+        close(fds[0]);
+        close(fds[1]);
+        if (errfd >= 0) {
+            dup2(errfd, STDERR_FILENO);
+            if (errfd != STDERR_FILENO)
+                close(errfd);
+        }
+        execvp(argv[0], argv);
+        _exit(127);
+    }
+    close(fds[1]);
+    fcntl(fds[0], F_SETFL, O_NONBLOCK);
+    for (;;) {
+        int done;
+        SDL_Event event;
+        for (;;) {
+            char chunk[2048];
+            ssize_t n = read(fds[0], chunk, sizeof(chunk));
+            size_t room;
+            size_t take;
+            if (n == 0)
+                break;
+            if (n < 0) {
+                if (errno == EINTR)
+                    continue;
+                break;
+            }
+            if (used >= UPGRADE_FETCH_CAP - 1) {
+                truncated = 1;
+                break;
+            }
+            room = UPGRADE_FETCH_CAP - 1 - used;
+            take = (size_t)n;
+            if (take > room) {
+                take = room;
+                truncated = 1;
+            }
+            memcpy(buf + used, chunk, take);
+            used += take;
+            buf[used] = '\0';
+            if (truncated)
+                break;
+        }
+        draw_upgrade_notice(app, "Checking for System Upgrade",
+                            "Asking the update server for the latest image.", "B Cancel");
+        while (SDL_PollEvent(&event)) {
+            if (event_is_b(&event))
+                cancelled = 1;
+        }
+        done = waitpid(pid, &status, WNOHANG);
+        if (done == pid)
+            reaped = 1;
+        else if (done < 0 && errno != EINTR) {
+            reaped = 1;
+            lost = 1;
+        }
+        if (cancelled || truncated || reaped)
+            break;
+        SDL_Delay(40);
+    }
+    if (!reaped)
+        upgrade_stop_child(pid);
+    if (!cancelled && !truncated) {
+        for (;;) {
+            char chunk[2048];
+            ssize_t n = read(fds[0], chunk, sizeof(chunk));
+            size_t room;
+            size_t take;
+            if (n == 0)
+                break;
+            if (n < 0) {
+                if (errno == EINTR)
+                    continue;
+                break;
+            }
+            if (used >= UPGRADE_FETCH_CAP - 1) {
+                truncated = 1;
+                break;
+            }
+            room = UPGRADE_FETCH_CAP - 1 - used;
+            take = (size_t)n;
+            if (take > room) {
+                take = room;
+                truncated = 1;
+            }
+            memcpy(buf + used, chunk, take);
+            used += take;
+            buf[used] = '\0';
+            if (truncated)
+                break;
+        }
+    }
+    close(fds[0]);
+    if (cancelled || truncated || lost || !WIFEXITED(status) || WEXITSTATUS(status) != 0) {
+        free(buf);
+        return cancelled ? 1 : -1;
+    }
+    *out = buf;
+    return 0;
+}
+
+static void upgrade_check_now(App *app)
+{
+    char *body = NULL;
+    UpgradeRelease release;
+    int fetched;
+    int parsed;
+    const char *label = "Check for upgrade";
+    memset(&release, 0, sizeof(release));
+    upgrade_notify("10000", "Checking for system upgrade...");
+    fetched = upgrade_fetch_latest(app, &body);
+    if (fetched == 1) {
+        free(body);
+        upgrade_show(app, label);
+        return;
+    }
+    if (fetched != 0) {
+        free(body);
+        upgrade_notice(app, "Upgrade Check Failed",
+                       "Could not reach the update server.\nCheck the network and try again.", 0, label);
+        return;
+    }
+    parsed = upgrade_parse_latest(body, &release);
+    free(body);
+    if (parsed != 0) {
+        upgrade_notice(app, "Upgrade Check Failed",
+                       parsed == -2 ? "The latest release has no system image for this device."
+                                    : "The update list could not be read.",
+                       0, label);
+        return;
+    }
+    app->upgrade_checked = 1;
+    app->upgrade_release = release;
+    upgrade_show(app, label);
+}
+
+static int upgrade_prepare_dir(void)
+{
+    if (dir_exists(UPGRADE_DIR))
+        return 0;
+    if (mkdir(UPGRADE_DIR, 0755) == 0 || errno == EEXIST)
+        return 0;
+    return -1;
+}
+
+static int upgrade_download_tar(App *app)
+{
+    char url[UPGRADE_URL_LEN];
+    char *argv[8];
+    pid_t pid;
+    int status = 0;
+    int confirming = 0;
+    int await_release = 0;
+    int cancelled = 0;
+    int reaped = 0;
+    int lost = 0;
+    str_copy(url, sizeof(url), app->upgrade_release.url);
+    argv[0] = "wget";
+    argv[1] = "-q";
+    argv[2] = "-O";
+    argv[3] = UPGRADE_PART;
+    argv[4] = "-U";
+    argv[5] = "Rediviva";
+    argv[6] = url;
+    argv[7] = NULL;
+    pid = fork();
+    if (pid < 0)
+        return -1;
+    if (pid == 0) {
+        int fd = open("/dev/null", O_WRONLY);
+        if (fd >= 0) {
+            dup2(fd, STDOUT_FILENO);
+            dup2(fd, STDERR_FILENO);
+            if (fd > STDERR_FILENO)
+                close(fd);
+        }
+        execvp(argv[0], argv);
+        _exit(127);
+    }
+    for (;;) {
+        SDL_Event event;
+        int done;
+        draw_upgrade_download(app, upgrade_file_bytes(UPGRADE_PART), app->upgrade_release.size, confirming);
+        while (SDL_PollEvent(&event)) {
+            if (event_b_released(&event))
+                await_release = 0;
+            if (event_is_a(&event) && confirming) {
+                confirming = 0;
+            } else if (event_is_b(&event)) {
+                if (!confirming) {
+                    confirming = 1;
+                    await_release = 1;
+                } else if (!await_release) {
+                    cancelled = 1;
+                }
+            }
+        }
+        if (!reaped) {
+            done = waitpid(pid, &status, WNOHANG);
+            if (done == pid)
+                reaped = 1;
+            else if (done < 0 && errno != EINTR) {
+                reaped = 1;
+                lost = 1;
+            }
+        }
+        if (cancelled)
+            break;
+        if (reaped && !confirming)
+            break;
+        SDL_Delay(40);
+    }
+    if (cancelled) {
+        if (!reaped)
+            upgrade_stop_child(pid);
+        return 1;
+    }
+    if (!reaped)
+        upgrade_stop_child(pid);
+    if (lost || !WIFEXITED(status) || WEXITSTATUS(status) != 0)
+        return -1;
+    if (upgrade_file_bytes(UPGRADE_PART) <= 0)
+        return -1;
+    return 0;
+}
+
+/* Drop older staged images. keep is the file just renamed into place.
+   rename() already replaced a file of that same name, so it is left alone. */
+static void upgrade_remove_staged_tars(const char *keep)
+{
+    DIR *dir = opendir(UPGRADE_DIR);
+    struct dirent *ent;
+    if (!dir)
+        return;
+    while ((ent = readdir(dir)) != NULL) {
+        char path[512];
+        if (keep && strcmp(ent->d_name, keep) == 0)
+            continue;
+        if (!upgrade_is_image_tar(ent->d_name, NULL, 0))
+            continue;
+        if (snprintf(path, sizeof(path), "%s/%s", UPGRADE_DIR, ent->d_name) >= (int)sizeof(path))
+            continue;
+        /* unlink removes that name. It does not follow a symlink, and it
+           refuses a directory, so there is no stat-then-delete race. */
+        unlink(path);
+    }
+    closedir(dir);
+}
+
+/* Download the checksum, compare it, then rename the part into place.
+   Any failure removes the part files and shows a notice. */
+static int upgrade_verify_and_stage(App *app)
+{
+    char sha_url[UPGRADE_URL_LEN];
+    char dest[512];
+    char *sha_text;
+    char expect[UPGRADE_DIGEST_LEN];
+    char actual[256];
+    char *fetch[8];
+    char *sum[] = {"sha256sum", UPGRADE_PART, NULL};
+    int rc;
+    const char *label = "Download & stage upgrade";
+    draw_upgrade_notice(app, "Verifying SHA-256 checksum...",
+                        "Checking the downloaded image before it is staged.", "Please wait");
+    str_copy(sha_url, sizeof(sha_url), app->upgrade_release.sha_url);
+    fetch[0] = "wget";
+    fetch[1] = "-q";
+    fetch[2] = "-O";
+    fetch[3] = UPGRADE_SHA_PART;
+    fetch[4] = "-U";
+    fetch[5] = "Rediviva";
+    fetch[6] = sha_url;
+    fetch[7] = NULL;
+    rc = run_wait(fetch);
+    sha_text = rc == 0 ? read_file(UPGRADE_SHA_PART, NULL) : NULL;
+    if (rc != 0 || !sha_text || upgrade_parse_digest(sha_text, expect, sizeof(expect)) != 0) {
+        free(sha_text);
+        upgrade_clear_parts();
+        upgrade_notice(app, "Checksum Failed",
+                       "The checksum file could not be read.\nThe download was removed and nothing was staged.", 0,
+                       label);
+        return -1;
+    }
+    free(sha_text);
+    rc = run_capture_rc(sum, actual, sizeof(actual));
+    if (rc != 0 || !upgrade_digests_match(expect, actual)) {
+        upgrade_clear_parts();
+        upgrade_notice(app, "Checksum Failed",
+                       "The checksum did not match.\nThe download was removed and nothing was staged.", 0, label);
+        return -1;
+    }
+    if (snprintf(dest, sizeof(dest), "%s/%s", UPGRADE_DIR, app->upgrade_release.name) >= (int)sizeof(dest)) {
+        upgrade_clear_parts();
+        upgrade_notice(app, "Could Not Stage", "The image could not be moved into place.\nNothing was staged.", 0,
+                       label);
+        return -1;
+    }
+    /* rename replaces an existing file of the same name on this filesystem.
+       Older names are removed only after that move succeeds. */
+    if (rename(UPGRADE_PART, dest) != 0) {
+        upgrade_clear_parts();
+        upgrade_notice(app, "Could Not Stage", "The image could not be moved into place.\nNothing was staged.", 0,
+                       label);
+        return -1;
+    }
+    upgrade_remove_staged_tars(app->upgrade_release.name);
+    unlink(UPGRADE_SHA_PART);
+    sync();
+    return 0;
+}
+
+static void upgrade_stage_now(App *app)
+{
+    char space[192];
+    struct statvfs vfs;
+    unsigned long long unit;
+    unsigned long long avail;
+    unsigned long long need;
+    int downloaded;
+    const char *label = "Download & stage upgrade";
+    upgrade_load_installed(app);
+    if (!app->upgrade_checked || !app->upgrade_release.name[0]) {
+        upgrade_notice(app, "Check for Upgrade First", "Run Check for upgrade first.", 0, label);
+        return;
+    }
+    if (!upgrade_is_newer(app->upgrade_installed_ymd, app->upgrade_release.ymd)) {
+        snprintf(space, sizeof(space), "This system is already up to date.\nInstalled %s.\nLatest %s.",
+                 app->upgrade_installed_text[0] ? app->upgrade_installed_text : "Unknown",
+                 app->upgrade_release.display[0] ? app->upgrade_release.display : "Unknown");
+        upgrade_notice(app, "Up to Date", space, 1, label);
+        return;
+    }
+    if (!app->upgrade_release.has_sha || !app->upgrade_release.sha_url[0]) {
+        upgrade_notice(app, "Checksum Missing",
+                       "This release has no checksum file.\nAn unverified image will not be staged.", 0, label);
+        return;
+    }
+    if (statvfs("/storage", &vfs) != 0) {
+        upgrade_notice(app, "Not Enough Space", "Could not read free space on storage.", 0, label);
+        return;
+    }
+    unit = vfs.f_frsize ? (unsigned long long)vfs.f_frsize : (unsigned long long)vfs.f_bsize;
+    avail = (unsigned long long)vfs.f_bavail * unit;
+    need = (unsigned long long)upgrade_bytes_required(app->upgrade_release.size);
+    if (avail < need) {
+        snprintf(space, sizeof(space),
+                 "Not enough free space on storage.\nAvailable %llu MiB.\nRequired %llu MiB.",
+                 avail / (1024ull * 1024ull), need / (1024ull * 1024ull));
+        upgrade_notice(app, "Not Enough Space", space, 0, label);
+        return;
+    }
+    if (upgrade_prepare_dir() != 0) {
+        upgrade_notice(app, "Download Failed", "Could not create the update folder on storage.", 0, label);
+        return;
+    }
+    upgrade_clear_parts();
+    downloaded = upgrade_download_tar(app);
+    if (downloaded == 1) {
+        upgrade_clear_parts();
+        upgrade_show(app, label);
+        return;
+    }
+    if (downloaded != 0) {
+        upgrade_clear_parts();
+        upgrade_notice(app, "Download Failed", "The download did not finish.\nNothing was staged.", 0, label);
+        return;
+    }
+    if (upgrade_verify_and_stage(app) != 0)
+        return;
+    upgrade_notify("20000",
+                   "System upgrade staged for next reboot (if you want to upgrade now, please hit Restart in the settings menu)");
+    upgrade_show(app, label);
+}
+
 static void open_clock(App *app)
 {
     app->view = VIEW_CLOCK;
@@ -5443,6 +6100,18 @@ static void activate(App *app)
         open_services(app);
         return;
     }
+    if (item->kind == KIND_UPGRADE && app->view == VIEW_SETTINGS) {
+        open_upgrade(app);
+        return;
+    }
+    if (app->view == VIEW_UPGRADE && item->kind == KIND_UPGRADE_CHECK) {
+        upgrade_check_now(app);
+        return;
+    }
+    if (app->view == VIEW_UPGRADE && item->kind == KIND_UPGRADE_STAGE) {
+        upgrade_stage_now(app);
+        return;
+    }
     if (item->kind == KIND_SERVICE) {
         activate_service(app, item);
         return;
@@ -5562,6 +6231,11 @@ static void go_back(App *app)
     if (app->view == VIEW_SERVICES) {
         open_settings(app);
         select_kind(app, KIND_SERVICES);
+        return;
+    }
+    if (app->view == VIEW_UPGRADE) {
+        open_settings(app);
+        select_kind(app, KIND_UPGRADE);
         return;
     }
     if (app->view == VIEW_THEMES) {

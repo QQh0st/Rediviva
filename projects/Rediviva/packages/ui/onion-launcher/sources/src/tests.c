@@ -7,6 +7,7 @@
 #include "ratings.h"
 #include "services.h"
 #include "theme.h"
+#include "upgrade.h"
 #include "util.h"
 
 #include <fcntl.h>
@@ -36,6 +37,8 @@ static void expect_max(int value, int max, const char *message)
         failures++;
     }
 }
+
+static int png_wh(const char *path, int *width, int *height);
 
 static void write_text(const char *path, const char *text)
 {
@@ -1000,6 +1003,23 @@ static void test_rediviva_pack(void)
     expect(file_exists(path) == 1, "stick LED normal icon ships with Default");
     snprintf(path, sizeof(path), "%s/icons/icon-stickleds-f.png", dir);
     expect(file_exists(path) == 1, "stick LED focused icon ships with Default");
+    snprintf(path, sizeof(path), "%s/icons/icon-upgrade-n.png", dir);
+    expect(file_exists(path) == 1, "upgrade normal icon ships with Default");
+    snprintf(path, sizeof(path), "%s/icons/icon-upgrade-f.png", dir);
+    expect(file_exists(path) == 1, "upgrade focused icon ships with Default");
+    {
+        int clock_w = 0;
+        int clock_h = 0;
+        int up_w = 0;
+        int up_h = 0;
+        char clock_path[512];
+        char up_path[512];
+        snprintf(clock_path, sizeof(clock_path), "%s/icons/icon-clock-n.png", dir);
+        snprintf(up_path, sizeof(up_path), "%s/icons/icon-upgrade-n.png", dir);
+        expect(png_wh(clock_path, &clock_w, &clock_h) == 1, "clock icon is a PNG");
+        expect(png_wh(up_path, &up_w, &up_h) == 1, "upgrade icon is a PNG");
+        expect(up_w == clock_w && up_h == clock_h && up_w == 48 && up_h == 48, "upgrade icon matches the 48x48 settings size");
+    }
     snprintf(path, sizeof(path), "%s/CC0-1.0.txt", dir);
     expect(file_exists(path) == 1, "icon CC0 notice ships with Default");
     {
@@ -1985,6 +2005,170 @@ static void test_es_gamelist(const char *root)
     }
 }
 
+static int png_wh(const char *path, int *width, int *height)
+{
+    unsigned char hdr[24];
+    FILE *file = fopen(path, "rb");
+    if (!file)
+        return 0;
+    if (fread(hdr, 1, sizeof(hdr), file) != sizeof(hdr)) {
+        fclose(file);
+        return 0;
+    }
+    fclose(file);
+    if (memcmp(hdr, "\x89PNG\r\n\x1a\n", 8) != 0 || memcmp(hdr + 12, "IHDR", 4) != 0)
+        return 0;
+    if (width)
+        *width = (hdr[16] << 24) | (hdr[17] << 16) | (hdr[18] << 8) | hdr[19];
+    if (height)
+        *height = (hdr[20] << 24) | (hdr[21] << 16) | (hdr[22] << 8) | hdr[23];
+    return 1;
+}
+
+static void expect_version(const char *ymd, const char *want, const char *message)
+{
+    char display[16];
+    int rc = upgrade_format_version(ymd, display, sizeof(display));
+    if (strcmp(want, "Unknown") == 0)
+        expect(rc != 0 && strcmp(display, "Unknown") == 0, message);
+    else
+        expect(rc == 0 && strcmp(display, want) == 0, message);
+}
+
+static void test_upgrade(void)
+{
+    UpgradeRelease release;
+    char ymd[16];
+    char display[16];
+    char digest[65];
+    const char *os_quoted =
+        "NAME=\"Rediviva\"\n"
+        "OS_VERSION=\"20261213\"\n"
+        "OS_BUILD=release\n";
+    const char *os_plain = "OS_VERSION=20240229\r\n";
+    const char *os_spaced = "OS_VERSION = '20260105'\n";
+    const char *os_comment = "# OS_VERSION=20261213\nOS_VERSION=\n";
+    const char *os_bad = "OS_VERSION=\"20260229\"\n";
+    const char *os_nov = "OS_VERSION=20241131\n";
+    const char *latest =
+        "{\n"
+        "  \"tag_name\": \"20261213\",\n"
+        "  \"assets\": [\n"
+        "    {\"name\": \"notes.txt\", \"browser_download_url\": \"https://example.invalid/notes.txt\", \"size\": 12},\n"
+        "    {\"name\": \"Rediviva-H700.aarch64-20260101.tar\",\n"
+        "     \"browser_download_url\": \"https://github.com/QQh0st/Rediviva/releases/download/20260101/Rediviva-H700.aarch64-20260101.tar\",\n"
+        "     \"size\": 10},\n"
+        "    {\"name\": \"Rediviva-H700.aarch64-20260101.tar.sha256\",\n"
+        "     \"browser_download_url\": \"https://github.com/QQh0st/Rediviva/releases/download/20260101/old.tar.sha256\",\n"
+        "     \"size\": 80},\n"
+        "    {\"name\": \"Rediviva-H700.aarch64-20261213.tar.sha256\",\n"
+        "     \"browser_download_url\": \"https://github.com/QQh0st/Rediviva/releases/download/20261213/Rediviva-H700.aarch64-20261213.tar.sha256\",\n"
+        "     \"size\": 90},\n"
+        "    {\"name\": \"Rediviva-H700.aarch64-20261213.tar\",\n"
+        "     \"browser_download_url\": \"https://github.com/QQh0st/Rediviva/releases/download/20261213/Rediviva-H700.aarch64-20261213.tar\",\n"
+        "     \"size\": 891289600},\n"
+        "    {\"name\": \"Rediviva-H700.aarch64-20261213.tar.gz\",\n"
+        "     \"browser_download_url\": \"https://github.com/QQh0st/Rediviva/releases/download/20261213/nope.tar.gz\",\n"
+        "     \"size\": 5},\n"
+        "    {\"name\": \"Rediviva-H700.aarch64-20261340.tar\",\n"
+        "     \"browser_download_url\": \"https://github.com/QQh0st/Rediviva/releases/download/bad/nope.tar\",\n"
+        "     \"size\": 5}\n"
+        "  ]\n"
+        "}\n";
+    const char *no_tar =
+        "{\"assets\":[{\"name\":\"readme\",\"browser_download_url\":\"https://example.invalid/a\",\"size\":1}]}";
+    const char *no_sha =
+        "{\"assets\":[{\"name\":\"Rediviva-H700.aarch64-20261213.tar\","
+        "\"browser_download_url\":\"https://example.invalid/a.tar\",\"size\":42}]}";
+    const char *http_only =
+        "{\"assets\":[{\"name\":\"Rediviva-H700.aarch64-20261213.tar\","
+        "\"browser_download_url\":\"http://example.invalid/a.tar\",\"size\":42}]}";
+    const char *hex = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+    const char *line =
+        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA  "
+        "Rediviva-H700.aarch64-20261213.tar\n";
+    const char *other = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab";
+    const long long headroom = 256LL * 1024LL * 1024LL;
+    const long long fallback = (12LL * 1024LL * 1024LL * 1024LL) / 10LL;
+
+    expect_version("20261213", "12-13-2026", "build date 20261213");
+    expect_version("20260101", "01-01-2026", "build date 20260101");
+    expect_version("20241231", "12-31-2024", "build date 20241231");
+    expect_version("20240229", "02-29-2024", "leap day 2024");
+    expect_version("20260229", "Unknown", "2026 is not a leap year");
+    expect_version("20241131", "Unknown", "November has 30 days");
+    expect_version("20261301", "Unknown", "month 13");
+    expect_version("20260001", "Unknown", "month 0");
+    expect_version("20261200", "Unknown", "day 0");
+    expect_version("20261232", "Unknown", "day 32");
+    expect_version("2026121", "Unknown", "seven digits");
+    expect_version("202612130", "Unknown", "nine digits");
+    expect_version("abcdefgh", "Unknown", "letters");
+    expect_version("2026-12-13", "Unknown", "dashes are not YYYYMMDD");
+    expect_version("", "Unknown", "empty version");
+    expect_version(NULL, "Unknown", "missing version");
+
+    expect(upgrade_installed_version(os_quoted, ymd, sizeof(ymd), display, sizeof(display)) == 0, "quoted OS_VERSION");
+    expect(strcmp(ymd, "20261213") == 0 && strcmp(display, "12-13-2026") == 0, "quoted date");
+    expect(upgrade_installed_version(os_plain, ymd, sizeof(ymd), display, sizeof(display)) == 0, "plain OS_VERSION");
+    expect(strcmp(display, "02-29-2024") == 0, "plain leap day");
+    expect(upgrade_installed_version(os_spaced, ymd, sizeof(ymd), display, sizeof(display)) == 0, "spaced OS_VERSION");
+    expect(strcmp(ymd, "20260105") == 0 && strcmp(display, "01-05-2026") == 0, "single quoted date");
+    expect(upgrade_installed_version(os_comment, ymd, sizeof(ymd), display, sizeof(display)) != 0, "comment and empty value");
+    expect(ymd[0] == '\0' && strcmp(display, "Unknown") == 0, "empty OS_VERSION stays unknown");
+    expect(upgrade_installed_version(os_bad, ymd, sizeof(ymd), display, sizeof(display)) != 0, "non-leap OS_VERSION");
+    expect(strcmp(display, "Unknown") == 0, "non-leap display");
+    expect(upgrade_installed_version(os_nov, ymd, sizeof(ymd), display, sizeof(display)) != 0, "short month OS_VERSION");
+    expect(upgrade_installed_version(NULL, ymd, sizeof(ymd), display, sizeof(display)) != 0, "missing os-release");
+    expect(strcmp(display, "Unknown") == 0 && ymd[0] == '\0', "missing os-release display");
+    expect(upgrade_installed_version("NAME=Rediviva\n", ymd, sizeof(ymd), display, sizeof(display)) != 0, "no OS_VERSION key");
+
+    expect(upgrade_parse_latest(latest, &release) == 0, "latest release parses");
+    expect(strcmp(release.name, "Rediviva-H700.aarch64-20261213.tar") == 0, "newest tar name");
+    expect(strcmp(release.url,
+                  "https://github.com/QQh0st/Rediviva/releases/download/20261213/Rediviva-H700.aarch64-20261213.tar") == 0,
+           "newest tar url");
+    expect(release.size == 891289600LL, "tar size");
+    expect(strcmp(release.ymd, "20261213") == 0 && strcmp(release.display, "12-13-2026") == 0, "tar date");
+    expect(release.has_sha == 1, "matching checksum asset");
+    expect(strcmp(release.sha_url,
+                  "https://github.com/QQh0st/Rediviva/releases/download/20261213/Rediviva-H700.aarch64-20261213.tar.sha256") == 0,
+           "checksum url matches the chosen tar");
+    expect(upgrade_parse_latest("{", &release) == -1, "broken JSON");
+    expect(upgrade_parse_latest("{\"tag_name\":\"x\"}", &release) == -1, "JSON without assets");
+    expect(upgrade_parse_latest(no_tar, &release) == -2, "no system image asset");
+    expect(release.name[0] == '\0', "failed parse clears the release");
+    expect(upgrade_parse_latest(no_sha, &release) == 0 && release.has_sha == 0, "tar without a checksum");
+    expect(release.size == 42 && strcmp(release.display, "12-13-2026") == 0, "checksum-less tar still has a date");
+    expect(upgrade_parse_latest(http_only, &release) == -2, "http download url is refused");
+    expect(upgrade_is_image_tar("Rediviva-H700.aarch64-20261213.tar.sha256", ymd, sizeof(ymd)) == 0,
+           "checksum name is not the image");
+    expect(upgrade_is_image_tar("Rediviva-H700.aarch64-20261213.tar", ymd, sizeof(ymd)) == 1, "image name");
+    expect(strcmp(ymd, "20261213") == 0, "image name date");
+
+    expect(upgrade_parse_digest(hex, digest, sizeof(digest)) == 0, "bare digest");
+    expect(strcmp(digest, hex) == 0, "bare digest is lowercase");
+    expect(upgrade_parse_digest(line, digest, sizeof(digest)) == 0, "sha256sum line");
+    expect(upgrade_digests_match(hex, line) == 1, "checksum compare ignores case and the file name");
+    expect(upgrade_digests_match(hex, other) == 0, "one different digit does not match");
+    expect(upgrade_parse_digest("abcd", digest, sizeof(digest)) != 0, "short digest");
+    expect(upgrade_parse_digest(
+               "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+               digest, sizeof(digest)) != 0,
+           "65 hex digits are not a digest");
+    expect(upgrade_digests_match("", hex) == 0, "empty checksum does not match");
+    expect(upgrade_digests_match(NULL, hex) == 0, "missing checksum does not match");
+
+    expect(upgrade_is_newer("20261201", "20261213") == 1, "newer image");
+    expect(upgrade_is_newer("20261213", "20261213") == 0, "same date is not newer");
+    expect(upgrade_is_newer("20261213", "20260101") == 0, "older image is not newer");
+    expect(upgrade_is_newer("", "20261213") == 1, "missing installed date can still update");
+    expect(upgrade_is_newer("20261213", "20260229") == 0, "impossible remote date is not newer");
+    expect(upgrade_bytes_required(0) == fallback, "unknown size needs 1.2 GiB");
+    expect(upgrade_bytes_required(-4) == fallback, "negative size uses the fallback");
+    expect(upgrade_bytes_required(100) == 100 + headroom, "known size keeps a 256 MiB margin");
+}
+
 static void test_shared_chrome(void)
 {
     OnionRect games = onion_title_rect(90, 32, 460);
@@ -2023,6 +2207,7 @@ int main(void)
     test_clock_and_paging();
     test_rediviva_pack();
     test_es_gamelist(root);
+    test_upgrade();
     test_shared_chrome();
     test_bgm_gapless(root);
     if (failures) {

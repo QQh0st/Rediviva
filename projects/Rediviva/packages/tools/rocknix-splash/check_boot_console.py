@@ -225,9 +225,28 @@ def check_palette_and_scroll():
     print(f"console model rows={rows} band={top}..{rows} palette ok")
 
 
+def check_update_band():
+    text = INIT.read_text()
+    start = text.index("check_update() {")
+    end = text.index("\nprepare_sysroot()", start)
+    body = text[start:end]
+    if "clear >/dev/console" in body:
+        fail("check_update still clears the console onto row 1")
+    if "place_status_band" not in body:
+        fail("check_update does not park in the status band")
+    if "\\033[J" not in body:
+        fail("check_update does not erase from the cursor to the end of the screen")
+    if "UPDATE IN PROGRESS" not in body or "Do not turn off the device." not in body:
+        fail("check_update dropped the update banner")
+    banner = body[body.index("place_status_band"):body.index("Found new .tar archive")]
+    if 'echo ""' in banner or "\necho\n" in banner:
+        fail("update banner still prints a blank line inside the status band")
+
+
 def main():
     check_script()
     check_palette_and_scroll()
+    check_update_band()
     print("boot console checks passed")
 
 

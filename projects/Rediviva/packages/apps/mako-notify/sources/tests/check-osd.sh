@@ -186,6 +186,10 @@ expect_colors() {
     need "$(config_value "${file}" "app-name=osd-brightness" progress-color)" "over ${fill}" "brightness fill"
     need "$(config_value "${file}" "app-name=osd-screenshot" text-color)" "${text}" "screenshot text"
     need "$(config_value "${file}" "app-name=osd-screenshot" background-color)" "${track}" "screenshot track"
+    need "$(config_value "${file}" "app-name=rediviva-upgrade" text-color)" "${text}" "upgrade text"
+    need "$(config_value "${file}" "app-name=rediviva-upgrade" background-color)" "${track}" "upgrade track"
+    need "$(config_value "${file}" "app-name=rediviva-upgrade" border-color)" "${border}" "upgrade border"
+    need "$(config_value "${file}" "app-name=rediviva-upgrade" border-size)" "0" "upgrade border size"
     if have_key "${file}" "app-name=osd-screenshot" progress-color; then
         fail "screenshot criteria set a progress color"
     fi
@@ -215,6 +219,33 @@ need "$(config_value "${cfg}" "app-name=osd-screenshot" width)" "400" "screensho
 need "$(config_value "${cfg}" "app-name=osd-screenshot" margin)" "10" "screenshot margin"
 need "$(config_value "${cfg}" "app-name=osd-screenshot" format)" "%s" "screenshot format"
 need "$(config_value "${cfg}" "app-name=osd-screenshot" default-timeout)" "1500" "screenshot timeout"
+need "$(config_value "${cfg}" GLOBAL font)" "monospace 30" "global font unchanged"
+if have_key "${cfg}" GLOBAL padding; then
+    fail "global criteria set padding"
+fi
+if have_key "${cfg}" GLOBAL height; then
+    fail "global criteria set a height"
+fi
+if have_key "${cfg}" "app-name=osd-brightness" height; then
+    fail "brightness criteria set a height"
+fi
+if have_key "${cfg}" "app-name=osd-volume" font; then
+    fail "volume criteria set a font"
+fi
+if have_key "${cfg}" "app-name=osd-screenshot" height; then
+    fail "screenshot criteria set a height"
+fi
+need "$(config_value "${cfg}" "app-name=rediviva-upgrade" anchor)" "top-center" "upgrade anchor"
+need "$(config_value "${cfg}" "app-name=rediviva-upgrade" width)" "580" "upgrade width"
+need "$(config_value "${cfg}" "app-name=rediviva-upgrade" height)" "180" "upgrade height"
+need "$(config_value "${cfg}" "app-name=rediviva-upgrade" font)" "sans-serif 15" "upgrade font"
+need "$(config_value "${cfg}" "app-name=rediviva-upgrade" padding)" "12" "upgrade padding"
+need "$(config_value "${cfg}" "app-name=rediviva-upgrade" margin)" "10" "upgrade margin"
+need "$(config_value "${cfg}" "app-name=rediviva-upgrade" outer-margin)" "0" "upgrade outer margin"
+need "$(config_value "${cfg}" "app-name=rediviva-upgrade" default-timeout)" "10000" "upgrade timeout"
+need "$(config_value "${cfg}" "app-name=rediviva-upgrade" format)" "%s" "upgrade format"
+need "$(config_value "${cfg}" "app-name=rediviva-upgrade" icons)" "0" "upgrade icons"
+need "$(config_value "${cfg}" "app-name=rediviva-upgrade" text-alignment)" "center" "upgrade alignment"
 expect_colors "${cfg}" "#F4EBDDD9" "#2B2A28D9" "#D8BC7ED9" "#E8A0CCD9"
 grep -q '^# osd-icon=#D8BC7E$' "${cfg}" || fail "default glyph color"
 grep -q '^# osd-opacity=85$' "${cfg}" || fail "default opacity comment"

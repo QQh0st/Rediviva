@@ -22,6 +22,7 @@ SVG sources in `svg/icon-{slug}.svg`.
 | icon-sleeptimer-n/f.png | Sleep timer | Crescent + Zz | from naming zip |
 | icon-clock-n/f.png | Clock | Face, hour hand up, minute hand toward four | original, make_clock_icon.py |
 | icon-stickleds-n/f.png | Stick LEDs | Stick with three LED dots | original, make_stickleds_icon.py |
+| icon-upgrade-n/f.png | System Upgrade | Down arrow into an open tray | original, make_upgrade_icon.py |
 | icon-themes-n/f.png | Themes | Overlapping cards | from naming zip |
 | icon-bluetooth-n/f.png | Bluetooth | Bluetooth rune | from naming zip |
 | icon-services-n/f.png | Services | Two gears | from naming zip |
@@ -44,10 +45,11 @@ SVG sources in `svg/icon-{slug}.svg`.
 
 ## Layout
 ```
-settingsicons/     46 PNGs (23 n + 23 f)
-svg/               23 SVG sources
+settingsicons/     48 PNGs (24 n + 24 f)
+svg/               24 SVG sources
 make_clock_icon.py renders svg/icon-clock.svg into both pairs
 make_stickleds_icon.py renders svg/icon-stickleds.svg into both pairs
+make_upgrade_icon.py draws svg/icon-upgrade.svg into both pairs
 README.md
 preview_settings_v2.png
 ```
