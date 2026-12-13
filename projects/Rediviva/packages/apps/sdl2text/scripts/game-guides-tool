@@ -4,7 +4,10 @@
 
 # Copyright (C) 2025-present ROCKNIX (https://github.com/ROCKNIX)
 
-. /etc/profile
+# No profile. The script only checks for a guide file and starts
+# sdl2text. Sourcing /etc/profile here repeated the full profile read
+# that runemu.sh had just done. runemu.sh calls this only when the
+# guide file exists.
 
 SDL2TEXT_DIR="/storage/.config/sdl2text"
 GUIDE_PATH_FILE="${SDL2TEXT_DIR}/game_guide.path"
