@@ -3792,11 +3792,13 @@ static void write_kill_file(void)
     FILE *file = fopen("/tmp/.process-kill-data", "w");
     if (!file)
         return;
-    /* Menu+Start runs `killall` on this line. The Start scripts overwrite it
-       with a name that often does not match the binary (PortMaster, scummvm).
-       Refreshing it while the game runs keeps the hotkey aimed at the
-       programs that actually stay open. */
-    fputs("retroarch retroarch32 ppsspp scummvm PortMaster pugwash gptokeyb pico8\n", file);
+    /* L+Select+Start runs killall on this line. Lid close freezes the same
+       names. The Start scripts overwrite the file with a name that often
+       does not match the binary (PortMaster, scummvm). Refreshing it while
+       the game runs keeps both aimed at the programs that stay open.
+       arq_n64 is the standalone N64 binary. Menu+Start is that app's own
+       quit, not this kill. */
+    fputs("retroarch retroarch32 ppsspp scummvm PortMaster pugwash gptokeyb pico8 arq_n64\n", file);
     fclose(file);
 }
 
