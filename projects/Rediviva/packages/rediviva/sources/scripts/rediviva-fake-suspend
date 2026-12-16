@@ -161,7 +161,17 @@ restore_governors() {
 
   # Grab the old governors
   local PRE_SUSPEND_CPU_GOVERNOR=$(get_setting "sleep.cpugovernor")
-  [[ -z "${PRE_SUSPEND_CPU_GOVERNOR}" ]] && PRE_SUSPEND_CPU_GOVERNOR="ondemand"
+  # No saved governor. Use the stored system governor, then the same
+  # empty-setting choice 008 records (schedutil, else ondemand).
+  if [ -z "${PRE_SUSPEND_CPU_GOVERNOR}" ]; then
+    PRE_SUSPEND_CPU_GOVERNOR=$(get_setting system.cpugovernor || true)
+  fi
+  if [ -z "${PRE_SUSPEND_CPU_GOVERNOR}" ] && [ -x /usr/bin/cpu-clock.sh ]; then
+    PRE_SUSPEND_CPU_GOVERNOR="$(/usr/bin/cpu-clock.sh default-governor 2>/dev/null || true)"
+  fi
+  if [ -z "${PRE_SUSPEND_CPU_GOVERNOR}" ]; then
+    PRE_SUSPEND_CPU_GOVERNOR="schedutil"
+  fi
 
   local PRE_SUSPEND_GPU_GOVERNOR=$(get_setting "sleep.gpugovernor")
   [[ -z "${PRE_SUSPEND_GPU_GOVERNOR}" ]] && PRE_SUSPEND_GPU_GOVERNOR="simple_ondemand"

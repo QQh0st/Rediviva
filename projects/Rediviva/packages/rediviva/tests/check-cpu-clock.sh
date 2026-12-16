@@ -11,6 +11,8 @@ LAUNCH_ENV="${ROOT}/sources/scripts/launch-env.sh"
 FREQ="${ROOT}/profile.d/099-freqfunctions"
 FUNCTIONS="${ROOT}/profile.d/001-functions"
 PERFMODE="${ROOT}/autostart/008-perfmode"
+POST="${ROOT}/sources/post-update"
+SUSPEND="${ROOT}/sources/scripts/rediviva-fake-suspend"
 TEMPLATE="${ROOT}/config/system/configs/system.cfg"
 RACFG="${REPO}/projects/Rediviva/packages/emulators/libretro/retroarch/sources/H700/retroarch.cfg"
 WORK="$(mktemp -d)"
@@ -44,6 +46,8 @@ bash -n "${LAUNCH_ENV}"
 bash -n "${FREQ}"
 bash -n "${FUNCTIONS}"
 bash -n "${PERFMODE}"
+bash -n "${POST}"
+bash -n "${SUSPEND}"
 
 if grep -E '^performance$' "${RUNEMU}"; then
   fail "runemu still forces the performance governor"
@@ -55,15 +59,24 @@ if grep -n '1512000' "${CPU}"; then
   fail "boost clock is a hardcoded frequency"
 fi
 grep -q '/usr/bin/cpu-clock.sh restore' "${PERFMODE}" || fail "boot does not restore a leftover snapshot"
-grep -q 'set_setting system.cpugovernor ondemand' "${PERFMODE}" || fail "ondemand default was removed"
-if grep -q 'set_setting system.cpugovernor schedutil' "${PERFMODE}"; then
-  fail "system default was changed to schedutil"
+grep -q 'cpu-clock.sh default-governor' "${PERFMODE}" || fail "fresh default does not ask for the governor"
+grep -q 'set_setting system.cpugovernor "${NEWGOV}"' "${PERFMODE}" || fail "fresh default does not store the chosen governor"
+grep -q 'set_setting system.cpugovernor performance' "${PERFMODE}" || fail "performance fallback was removed"
+if grep -q "awk '/ondemand/" "${PERFMODE}"; then
+  fail "fresh default still keys off ondemand only"
 fi
+grep -q 'rediviva_cpu_migrate_governor' "${POST}" || fail "post-update does not migrate the governor"
+grep -q '/storage/.config/.schedutil_migration_done' "${CPU}" || fail "migration marker path changed"
 grep -q 'rediviva_cpu_restore' "${FUNCTIONS}" || fail "exit trap does not restore the cpu policy"
+if grep -q 'PRE_SUSPEND_CPU_GOVERNOR="ondemand"' "${SUSPEND}"; then
+  fail "resume still falls back to ondemand"
+fi
 grep -q 'n64.maxcpuclock=0' "${TEMPLATE}" || fail "system.cfg is missing the off example"
 grep -q 'psx.maxcpuclock=1' "${TEMPLATE}" || fail "system.cfg is missing the on example"
 grep -q 'gb\["Tetris (World).gb"\].maxcpuclock=1' "${TEMPLATE}" || fail "system.cfg is missing the per-game example"
 grep -q 'n64\["Cruis'"'"'n USA (USA).z64"\].cpugovernor=ondemand' "${TEMPLATE}" || fail "system.cfg is missing the governor example"
+grep -q 'schedutil when the kernel lists it' "${TEMPLATE}" || fail "system.cfg does not name schedutil as the default"
+grep -q 'nes.cpugovernor=ondemand' "${TEMPLATE}" || fail "system.cfg is missing the explicit ondemand example"
 
 # Highest boost step is the largest number, not the last token and not a fixed clock.
 # shellcheck disable=SC1090
@@ -131,7 +144,7 @@ EOF
 chmod +x "${STUB}"
 
 cp "${TEMPLATE}" "${WORK}/base.cfg"
-printf '%s\n' 'system.cpugovernor=ondemand' >> "${WORK}/base.cfg"
+printf '%s\n' 'system.cpugovernor=schedutil' >> "${WORK}/base.cfg"
 cp "${WORK}/base.cfg" "${WORK}/game.cfg"
 printf '%s\n' 'n64["Cruis'"'"'n USA (USA).z64"].cpugovernor=ondemand' >> "${WORK}/game.cfg"
 cp "${WORK}/base.cfg" "${WORK}/off.cfg"
@@ -139,7 +152,7 @@ printf '%s\n' 'n64.maxcpuclock=0' >> "${WORK}/off.cfg"
 cp "${WORK}/base.cfg" "${WORK}/lighton.cfg"
 printf '%s\n' 'nes.maxcpuclock=1' >> "${WORK}/lighton.cfg"
 cp "${WORK}/base.cfg" "${WORK}/sysgov.cfg"
-printf '%s\n' 'nes.cpugovernor=schedutil' >> "${WORK}/sysgov.cfg"
+printf '%s\n' 'nes.cpugovernor=ondemand' >> "${WORK}/sysgov.cfg"
 
 N64_ROM="${WORK}/roms/Cruis'n USA (USA).z64"
 NES_ROM="${WORK}/roms/Light (USA).nes"
@@ -234,8 +247,8 @@ SYS="${WORK}/sys-light"
 STATE="${WORK}/state-light"
 seed_sys "${SYS}"
 light="$(run_emu nes "${NES_ROM}" "${WORK}/base.cfg" "${SYS}" "${STATE}" light)"
-assert_eq "$(during "${light}" gov0)" "ondemand" "light policy0 governor"
-assert_eq "$(during "${light}" gov1)" "ondemand" "light policy1 governor"
+assert_eq "$(during "${light}" gov0)" "schedutil" "light policy0 governor"
+assert_eq "$(during "${light}" gov1)" "schedutil" "light policy1 governor"
 assert_eq "$(during "${light}" max0)" "1416000" "light policy0 max unchanged"
 assert_eq "$(during "${light}" max1)" "1000000" "light policy1 max unchanged"
 assert_eq "$(during "${light}" boost)" "0" "light boost stays off"
@@ -246,7 +259,7 @@ SYS="${WORK}/sys-nesgov"
 STATE="${WORK}/state-nesgov"
 seed_sys "${SYS}"
 nesgov="$(run_emu nes "${NES_ROM}" "${WORK}/sysgov.cfg" "${SYS}" "${STATE}" nesgov)"
-assert_eq "$(during "${nesgov}" gov0)" "schedutil" "per-system governor wins"
+assert_eq "$(during "${nesgov}" gov0)" "ondemand" "per-system governor wins"
 assert_eq "$(during "${nesgov}" max0)" "1416000" "per-system governor does not raise the max clock"
 assert_eq "$(during "${nesgov}" boost)" "0" "per-system governor does not enable boost"
 expect_restored "${SYS}" "${STATE}" "per-system governor"
@@ -266,7 +279,7 @@ SYS="${WORK}/sys-off"
 STATE="${WORK}/state-off"
 seed_sys "${SYS}"
 off="$(run_emu n64 "${N64_ROM}" "${WORK}/off.cfg" "${SYS}" "${STATE}" off)"
-assert_eq "$(during "${off}" gov0)" "ondemand" "maxcpuclock=0 uses the system governor"
+assert_eq "$(during "${off}" gov0)" "schedutil" "maxcpuclock=0 uses the system governor"
 assert_eq "$(during "${off}" max0)" "1416000" "maxcpuclock=0 leaves the max clock"
 assert_eq "$(during "${off}" boost)" "0" "maxcpuclock=0 leaves boost off"
 expect_restored "${SYS}" "${STATE}" "maxcpuclock off"
@@ -313,7 +326,7 @@ next="$(run_emu nes "${NES_ROM}" "${WORK}/base.cfg" "${SYS}" "${STATE}" next)"
 assert_eq "$(during "${next}" max0)" "1416000" "next launch clears the stuck max clock"
 assert_eq "$(during "${next}" max1)" "1000000" "next launch restores policy1 max before the game"
 assert_eq "$(during "${next}" boost)" "0" "next launch clears the stuck boost"
-assert_eq "$(during "${next}" gov0)" "ondemand" "next launch then uses the system governor"
+assert_eq "$(during "${next}" gov0)" "schedutil" "next launch then uses the system governor"
 expect_restored "${SYS}" "${STATE}" "next launch"
 
 # Boot uses the same restore. It does not apply a game policy.
@@ -348,5 +361,126 @@ bash -c '
 ' >"${WORK}/trap.out" 2>"${WORK}/trap.err" || true
 unset REDIVIVA_CPUFREQ_ROOT REDIVIVA_CPU_STATE_FILE
 expect_restored "${SYS}" "${STATE}" "exit trap"
+
+# Fresh default. The governors file is one line of names. A name has to
+# be its own word, and a missing file uses the performance branch.
+default_gov() {
+  local avail="$1"
+  local label="$2"
+  local sys="${WORK}/default-${label}"
+  mkdir -p "${sys}/policy0"
+  if [ "${avail}" != "missing" ]; then
+    printf '%s\n' "${avail}" > "${sys}/policy0/scaling_available_governors"
+  fi
+  REDIVIVA_CPUFREQ_ROOT="${sys}" bash "${CPU}" default-governor
+}
+
+assert_eq "$(default_gov 'conservative ondemand userspace powersave performance schedutil' listed)" "schedutil" "fresh default is schedutil"
+assert_eq "$(default_gov 'ondemand performance powersave' nosched)" "ondemand" "missing schedutil falls back to ondemand"
+assert_eq "$(default_gov 'myschedutil ondemand' substring)" "ondemand" "schedutil must be its own word"
+assert_eq "$(default_gov 'performance powersave' neither)" "performance" "neither schedutil nor ondemand uses performance"
+assert_eq "$(default_gov missing nofile)" "performance" "missing governors file uses performance"
+
+# One-time migration. The marker is what makes a later ondemand stay.
+migrate_once() {
+  local label="$1"
+  local start="$2"
+  local avail="$3"
+  local mark="${WORK}/mark-${label}"
+  local cfg="${WORK}/gov-${label}"
+  local sys="${WORK}/govsys-${label}"
+  rm -f "${mark}"
+  mkdir -p "${sys}/policy0"
+  if [ -n "${avail}" ]; then
+    printf '%s\n' "${avail}" > "${sys}/policy0/scaling_available_governors"
+  fi
+  printf '%s' "${start}" > "${cfg}"
+  (
+    set -euo pipefail
+    get_setting() {
+      cat "${cfg}"
+    }
+    set_setting() {
+      printf '%s' "$2" > "${cfg}"
+    }
+    REDIVIVA_CPUFREQ_ROOT="${sys}" \
+      REDIVIVA_CPU_MIGRATE_MARK="${mark}" \
+      rediviva_cpu_migrate_governor
+  )
+  printf '%s' "${mark}"
+}
+
+mark="$(migrate_once ondemand-once ondemand 'ondemand performance schedutil')"
+assert_eq "$(cat "${WORK}/gov-ondemand-once")" "schedutil" "ondemand migrates to schedutil"
+[ -f "${mark}" ] || fail "ondemand migration did not set the marker"
+printf '%s' ondemand > "${WORK}/gov-ondemand-once"
+(
+  set -euo pipefail
+  get_setting() { cat "${WORK}/gov-ondemand-once"; }
+  set_setting() { printf '%s' "$2" > "${WORK}/gov-ondemand-once"; }
+  REDIVIVA_CPUFREQ_ROOT="${WORK}/govsys-ondemand-once" \
+    REDIVIVA_CPU_MIGRATE_MARK="${mark}" \
+    rediviva_cpu_migrate_governor
+)
+assert_eq "$(cat "${WORK}/gov-ondemand-once")" "ondemand" "a later ondemand stays"
+
+mark="$(migrate_once powersave powersave 'ondemand performance schedutil')"
+assert_eq "$(cat "${WORK}/gov-powersave")" "powersave" "powersave is untouched"
+[ -f "${mark}" ] || fail "powersave migration did not set the marker"
+
+mark="$(migrate_once no-sched ondemand 'ondemand performance powersave')"
+assert_eq "$(cat "${WORK}/gov-no-sched")" "ondemand" "migration does not write schedutil when it is missing"
+[ -f "${mark}" ] || fail "fallback migration did not set the marker"
+
+mark="$(migrate_once empty '' 'ondemand performance schedutil')"
+assert_eq "$(cat "${WORK}/gov-empty")" "" "an empty governor is not filled by the migration"
+[ -f "${mark}" ] || fail "empty migration did not set the marker"
+
+# Four CPU directories plus the global online file. The old find counted 5.
+CPUSYS="${WORK}/cpusys"
+mkdir -p "${CPUSYS}/cpu0" "${CPUSYS}/cpu1" "${CPUSYS}/cpu2" "${CPUSYS}/cpu3" "${CPUSYS}/cpufreq"
+printf '0-3\n' > "${CPUSYS}/online"
+printf '0-3\n' > "${CPUSYS}/possible"
+for n in 0 1 2 3; do
+  printf '9\n' > "${CPUSYS}/cpu${n}/online"
+done
+online_names="$(find "${CPUSYS}" -name online | wc -l | tr -d '[:space:]')"
+assert_eq "${online_names}" "5" "fake tree includes the global online file"
+(
+  set -euo pipefail
+  # shellcheck disable=SC1090
+  . "${FREQ}"
+  export REDIVIVA_CPU_SYS_ROOT="${CPUSYS}"
+  assert_eq() {
+    local got="$1" want="$2" label="$3"
+    if [ "${got}" != "${want}" ]; then
+      echo "FAIL: ${label}: got [${got}] want [${want}]" >&2
+      exit 1
+    fi
+  }
+  assert_eq "$(cpu_core_count)" "4" "core count ignores the global online file"
+  assert_eq "$(get_threads)" "$(printf '%s\n' 1 2 3 4 all default)" "thread list is four cores"
+  set_online_threads 4 0
+  [ ! -e "${CPUSYS}/cpu4" ] || { echo "FAIL: requesting 4 cores wrote cpu4" >&2; exit 1; }
+  for n in 0 1 2 3; do
+    assert_eq "$(tr -d '[:space:]' < "${CPUSYS}/cpu${n}/online")" "1" "four cores online cpu${n}"
+  done
+  set_online_threads 2 0
+  assert_eq "$(tr -d '[:space:]' < "${CPUSYS}/cpu0/online")" "1" "two cores keeps cpu0"
+  assert_eq "$(tr -d '[:space:]' < "${CPUSYS}/cpu1/online")" "1" "two cores keeps cpu1"
+  assert_eq "$(tr -d '[:space:]' < "${CPUSYS}/cpu2/online")" "0" "two cores offlines cpu2"
+  assert_eq "$(tr -d '[:space:]' < "${CPUSYS}/cpu3/online")" "0" "two cores offlines cpu3"
+  set_online_threads 0 0
+  assert_eq "$(tr -d '[:space:]' < "${CPUSYS}/cpu0/online")" "1" "zero keeps cpu0"
+  assert_eq "$(tr -d '[:space:]' < "${CPUSYS}/cpu1/online")" "0" "zero offlines cpu1"
+  set_online_threads all 1
+  for n in 0 1 2 3; do
+    assert_eq "$(tr -d '[:space:]' < "${CPUSYS}/cpu${n}/online")" "1" "all onlines cpu${n}"
+  done
+  [ ! -e "${CPUSYS}/cpu4" ] || { echo "FAIL: all wrote cpu4" >&2; exit 1; }
+  printf '7\n' > "${CPUSYS}/cpu3/online"
+  set_online_threads default 0
+  assert_eq "$(tr -d '[:space:]' < "${CPUSYS}/cpu3/online")" "7" "default does not write"
+)
 
 echo "cpu clock checks passed"
