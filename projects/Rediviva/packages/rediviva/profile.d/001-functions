@@ -83,6 +83,21 @@ function get_setting() {
   return
 }
 
+# Lock release, and the CPU-clock restore when this shell defined it.
+# runemu.sh sources cpu-clock.sh. SIGTERM and EXIT then put the clocks
+# back. SIGKILL cannot be caught; the snapshot file is the backup.
+# Other scripts do not define rediviva_cpu_restore, so this is a no-op.
+function rediviva_exit_trap() {
+  local rc=$?
+  if [ "$(cat "${J_CONF_LOCK}" 2>/dev/null)" = "$$" ]; then
+    rm -f "${J_CONF_LOCK}"
+  fi
+  if command -v rediviva_cpu_restore >/dev/null 2>&1; then
+    rediviva_cpu_restore || true
+  fi
+  exit "${rc}"
+}
+
 function wait_lock() {
   local attempts=0
   local owner=""
@@ -93,12 +108,13 @@ function wait_lock() {
   do
     if (set -o noclobber; echo "$$" > "${J_CONF_LOCK}") 2>/dev/null
     then
-      # Save the exit status before anything else runs: 'exit $?' after rm
-      # re-exited with rm's 0, so every script that ever took this lock (runemu.sh
-      # among them) exited 0 however it ended. Release only a lock this shell still
-      # holds -- callers rm it themselves, the trap outlives them, and another
-      # process may own the file by the time this one exits.
-      trap 'rc=$?; [ "$(cat "${J_CONF_LOCK}" 2>/dev/null)" = "$$" ] && rm -f "${J_CONF_LOCK}"; exit "${rc}"' INT TERM EXIT
+      # rediviva_exit_trap records the status before it removes the lock.
+      # 'exit $?' after rm re-exited with rm's 0, so every script that ever
+      # took this lock (runemu.sh among them) exited 0 however it ended.
+      # Release only a lock this shell still holds -- callers rm it
+      # themselves, the trap outlives them, and another process may own
+      # the file by the time this one exits.
+      trap rediviva_exit_trap INT TERM EXIT
       break
     fi
 

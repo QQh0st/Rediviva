@@ -8,47 +8,102 @@
 GOVERNORS="/storage/.config/profile.d/010-governors"
 [[ -f ${GOVERNORS} ]] && source ${GOVERNORS}
 
+# CPU directories under the sysfs cpu root. The global "online" file
+# sits next to cpu0, cpu1, and the rest, so counting files named online
+# reports one extra core. On the H700 that is 5 instead of 4.
+# REDIVIVA_CPU_SYS_ROOT is for the host check. The device leaves it unset.
+cpu_core_count() {
+  local root="${REDIVIVA_CPU_SYS_ROOT:-/sys/devices/system/cpu}"
+  local n=0 path base rest
+  if [ -d "${root}" ]; then
+    for path in "${root}"/cpu[0-9]*; do
+      [ -d "${path}" ] || continue
+      base="${path##*/}"
+      rest="${base#cpu}"
+      case "${rest}" in
+        ''|*[!0-9]*) continue ;;
+        *) n=$((n + 1)) ;;
+      esac
+    done
+  fi
+  printf '%s\n' "${n}"
+}
+
 get_threads() {
-  for THREAD in $(seq 1 1 $(find /sys/devices/system/cpu -name online | wc -l)) all default; do
-    echo ${THREAD}
-  done
+  local count thread
+  count="$(cpu_core_count)"
+  if [ "${count}" -ge 1 ]; then
+    for thread in $(seq 1 1 "${count}"); do
+      echo ${thread}
+    done
+  fi
+  echo all
+  echo default
 }
 
 set_online_threads() {
-  AVAILABLE_THREADS=$(($(find /sys/devices/system/cpu -name online | wc -l) - 1))
-  MODE=${2}
-  if [ -z "${MODE}" ]; then
-    MODE=0
+  local root count last want mode thread
+  root="${REDIVIVA_CPU_SYS_ROOT:-/sys/devices/system/cpu}"
+  count="$(cpu_core_count)"
+  if [ "${count}" -lt 1 ]; then
+    return 0
+  fi
+  # Last real index. Four cores are cpu0 through cpu3.
+  last=$((count - 1))
+  mode="${2:-}"
+  if [ -z "${mode}" ]; then
+    mode=0
   fi
   case ${1} in
     default)
       return
       ;;
     all)
-      THREADS=0
-      MODE="1"
+      want=${count}
+      mode=1
       ;;
     0)
-      THREADS=1
+      # Keep cpu0 online. The numeric path below treats this as one core.
+      want=1
       ;;
     *)
-      THREADS=${1}
+      want=${1}
       ;;
   esac
-
-  for thread in $(seq 0 1 ${THREADS}); do
-    echo 1  | tee /sys/devices/system/cpu/cpu${thread}/online >/dev/null 2>&1
-  done
-
-  for thread in $(seq ${THREADS} 1 ${AVAILABLE_THREADS}); do
-    echo ${MODE} | tee /sys/devices/system/cpu/cpu${thread}/online >/dev/null 2>&1
-  done
+  case "${want}" in
+    ''|*[!0-9]*) return ;;
+  esac
+  # A request for every core stops at the last real CPU. It does not
+  # address cpu${count}, which does not exist.
+  if [ "${want}" -gt "${count}" ]; then
+    want=${count}
+  fi
+  if [ "${want}" -ge 1 ]; then
+    for thread in $(seq 0 1 $((want - 1))); do
+      echo 1 | tee "${root}/cpu${thread}/online" >/dev/null 2>&1
+    done
+  fi
+  if [ "${want}" -le "${last}" ]; then
+    for thread in $(seq "${want}" 1 "${last}"); do
+      echo ${mode} | tee "${root}/cpu${thread}/online" >/dev/null 2>&1
+    done
+  fi
 }
 
 set_cpu_gov() {
-  for POLICY in $(ls /sys/devices/system/cpu/cpufreq 2>/dev/null | grep policy[0-9]); do
-    if [ -e "/sys/devices/system/cpu/cpufreq/${POLICY}/scaling_governor" ]; then
-      echo $1 >/sys/devices/system/cpu/cpufreq/${POLICY}/scaling_governor 2>/dev/null
+  # The host check points this at a fake sysfs tree. The device leaves it unset.
+  local root="${REDIVIVA_CPUFREQ_ROOT:-/sys/devices/system/cpu/cpufreq}"
+  local policy
+  [ -d "${root}" ] || return 0
+  for policy in "${root}"/policy*; do
+    [ -d "${policy}" ] || continue
+    case "${policy##*/}" in
+      policy*[!0-9]*) continue ;;
+      policy[0-9]*) ;;
+      *) continue ;;
+    esac
+    if [ -e "${policy}/scaling_governor" ]; then
+      echo "$1" >"${policy}/scaling_governor" 2>/dev/null || true
     fi
   done
 }

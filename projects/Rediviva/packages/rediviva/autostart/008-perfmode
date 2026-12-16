@@ -7,6 +7,16 @@
 . /etc/profile.d/001-functions
 . /etc/profile.d/099-freqfunctions
 
+# A SIGKILL of runemu.sh cannot restore the CPU policy. The snapshot is
+# the governor, boost, and scaling_max_freq from before that game.
+# Put that saved policy back here. After the common scripts, autostart
+# applies system.cpugovernor, which is the governor a fresh boot comes
+# up on. That was measured as ondemand while ondemand was the stored
+# default.
+if [ -f /usr/bin/cpu-clock.sh ]; then
+  /usr/bin/cpu-clock.sh restore
+fi
+
 tocon "Setting performance mode..."
 
 ### Enable the desired number of threads.
@@ -18,16 +28,22 @@ else
   onlinethreads all 1
 fi
 
-### If we don't have a default governor set, set it
-### to ondemand if the device supports it, otherwise
-### set to performance, but don't enable it.
+### No stored governor yet. schedutil when the kernel lists it,
+### ondemand when it does not, and performance when neither name
+### is listed. This records the choice. autostart applies it later.
 if [ -z "$(get_setting system.cpugovernor)" ]; then
-  GOVTEST="$(awk '/ondemand/ {print $1}' /sys/devices/system/cpu/cpufreq/policy0/scaling_available_governors)"
-  if [ -n "${GOVTEST}" ]; then
-    set_setting system.cpugovernor ondemand
-  else
-    set_setting system.cpugovernor performance
+  NEWGOV=""
+  if [ -x /usr/bin/cpu-clock.sh ]; then
+    NEWGOV="$(/usr/bin/cpu-clock.sh default-governor 2>/dev/null || true)"
   fi
+  case "${NEWGOV}" in
+    schedutil|ondemand)
+      set_setting system.cpugovernor "${NEWGOV}"
+      ;;
+    *)
+      set_setting system.cpugovernor performance
+      ;;
+  esac
 fi
 
 ### Set the default GPU performance mode

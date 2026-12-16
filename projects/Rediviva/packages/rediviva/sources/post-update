@@ -165,3 +165,13 @@ sed -i "/system.suspend.dpms/d" /storage/.config/system/configs/system.cfg
 # MelonDS has added some new hotkey variables to the ini. Eventually swithing to toml and dropping ini.
 rm -rf /storage/.config/melonDS
 cp -r /usr/config/melondDS /storage/.config/
+
+# Existing cards store system.cpugovernor=ondemand. Move that exact value
+# to schedutil once. Same shape as the S922X post-update step: a marker
+# under /storage/.config so the next upgrade does not run it again, and
+# a later choice of ondemand stays. If the kernel does not list
+# schedutil, the stored ondemand is left in place.
+if [ -f /usr/bin/cpu-clock.sh ]; then
+  . /usr/bin/cpu-clock.sh
+  rediviva_cpu_migrate_governor
+fi
