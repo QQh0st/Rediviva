@@ -26,7 +26,7 @@ need() {
 
 need "${FRONT}" "video_driver" "2"
 need "${FRONT}" "fullscreen" "true"
-need "${FRONT}" "integer_scale" "true"
+need "${FRONT}" "integer_scale" "false"
 need "${FRONT}" "stretch" "false"
 need "${FRONT}" "vsync" "true"
 need "${FRONT}" "filter" "0"
@@ -37,7 +37,7 @@ need "${FRONT}" "hotkeypad" "-2"
 need "${FRONT}" "hotkeypad_12" "6"
 need "${FRONT}" "swap_face_buttons" "false"
 
-need "${CORE}" "arq_n64_accuracy" '"hle"'
+need "${CORE}" "arq_n64_accuracy" '"fle"'
 need "${CORE}" "arq_n64_frameskip" '"auto"'
 need "${CORE}" "arq_n64_expansion" '"auto"'
 need "${CORE}" "arq_n64_renderer" '"gl"'
