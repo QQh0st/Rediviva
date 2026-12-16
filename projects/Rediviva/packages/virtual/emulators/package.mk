@@ -22,7 +22,7 @@ LIBRETRO_CORES="81-lr arduous-lr atari800-lr b2-lr beetle-ngp-lr beetle-pcfx-lr 
                 fake08-lr fbneo-lr flycast-lr freechaf-lr freeintv-lr freej2me-lr fuse-lr           \
                 gambatte-lr gearcoleco-lr geargrafx-lr gearlynx-lr genesis-plus-gx-lr gw-lr         \
                 hatari-lr idtech-lr jaxe-lr mame-lr mame2003-plus-lr mgba-lr minivmac-lr            \
-                mojozork-lr mu-lr mupen64plus-nx-lr neocd_lr nestopia-lr np2kai-lr o2em-lr opera-lr \
+                mojozork-lr mu-lr neocd_lr nestopia-lr np2kai-lr o2em-lr opera-lr \
                 pcsx_rearmed-lr picodrive-lr pokemini-lr potator-lr prboom-lr prosystem-lr puae-lr  \
                 px68k-lr quasi88-lr race-lr same_cdi-lr sameduck-lr scummvm-lr snes9x-lr stella-lr  \
                 theodore-lr tic80-lr uzem-lr vecx-lr vice-lr vircon32-lr virtualjaguar-lr wasm4-lr  \
@@ -31,7 +31,9 @@ LIBRETRO_CORES="81-lr arduous-lr atari800-lr b2-lr beetle-ngp-lr beetle-pcfx-lr 
 ### aarch64 packages. The 32-bit userland build (ARCH=arm) does not add these.
 if [ "${ARCH}" = "aarch64" ]; then
   LIBRETRO_CORES+=" ppsspp-lr"
-  PKG_EMUS+=" box64 portmaster"
+  # arqn64-sa is the standalone N64 app. Its JIT is aarch64, and the
+  # disk image is the aarch64 pass.
+  PKG_EMUS+=" box64 portmaster arqn64-sa"
 fi
 
 # box86 is the 32-bit userspace helper. gpsp and desmume are not built:
@@ -344,11 +346,14 @@ makeinstall_target() {
   add_es_system ngpc
 
   ### Nintendo 64
-  add_emu_core n64 retroarch mupen64plus_next true
+  # Standalone arqN64, not RetroArch. mupen64plus-nx-lr stays in the tree
+  # and is not in this image. The core name has no hyphen, so runemu
+  # starts /usr/bin/start_arq_n64.sh.
+  add_emu_core n64 arqn64-sa arq_n64 true
   add_es_system n64
 
   ### Nintendo 64 Disk Drive
-  add_emu_core n64dd retroarch mupen64plus_next true
+  add_emu_core n64dd arqn64-sa arq_n64 true
   add_es_system n64dd
 
   ### Nintendo DS
