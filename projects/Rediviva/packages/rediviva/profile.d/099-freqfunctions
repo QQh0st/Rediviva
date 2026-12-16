@@ -46,9 +46,19 @@ set_online_threads() {
 }
 
 set_cpu_gov() {
-  for POLICY in $(ls /sys/devices/system/cpu/cpufreq 2>/dev/null | grep policy[0-9]); do
-    if [ -e "/sys/devices/system/cpu/cpufreq/${POLICY}/scaling_governor" ]; then
-      echo $1 >/sys/devices/system/cpu/cpufreq/${POLICY}/scaling_governor 2>/dev/null
+  # The host check points this at a fake sysfs tree. The device leaves it unset.
+  local root="${REDIVIVA_CPUFREQ_ROOT:-/sys/devices/system/cpu/cpufreq}"
+  local policy
+  [ -d "${root}" ] || return 0
+  for policy in "${root}"/policy*; do
+    [ -d "${policy}" ] || continue
+    case "${policy##*/}" in
+      policy*[!0-9]*) continue ;;
+      policy[0-9]*) ;;
+      *) continue ;;
+    esac
+    if [ -e "${policy}/scaling_governor" ]; then
+      echo "$1" >"${policy}/scaling_governor" 2>/dev/null || true
     fi
   done
 }

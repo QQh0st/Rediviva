@@ -19,8 +19,17 @@ else
 fi
 unset _REDIVIVA_LAUNCH_ENV
 
-### Switch to performance mode early to speed up configuration and reduce time it takes to get into games.
-performance
+# Clock changes happen immediately before the emulator, not here.
+# Setup is reading and writing config. It does not need the performance
+# governor, and a switch made this early used to stay on for the whole
+# game. Light systems run on the system governor. The heavy systems
+# (n64, dreamcast, psp, saturn, nds) take the boost clock. See cpu-clock.sh.
+_REDIVIVA_CPU_CLOCK="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/cpu-clock.sh"
+if [ -f "${_REDIVIVA_CPU_CLOCK}" ]; then
+  # shellcheck disable=SC1090
+  . "${_REDIVIVA_CPU_CLOCK}"
+fi
+unset _REDIVIVA_CPU_CLOCK
 
 # Command line schema
 # $1 = Game/Port
@@ -116,8 +125,18 @@ function quit() {
         bluetooth enable
         set_kill set "onion-launcher"
         clear_screen
-        DEVICE_CPU_GOVERNOR=$(get_setting system.cpugovernor)
-        ${DEVICE_CPU_GOVERNOR}
+        # Governor, boost, and scaling_max_freq from before this game.
+        # The exit hotkey killalls the emulator and this script continues,
+        # so it reaches here. SIGKILL of this script does not. cpu-clock.sh
+        # leaves the snapshot for the next launch and for boot.
+        if declare -F rediviva_cpu_restore >/dev/null 2>&1; then
+                rediviva_cpu_restore || true
+        else
+                DEVICE_CPU_GOVERNOR=$(get_setting system.cpugovernor)
+                if [ -n "${DEVICE_CPU_GOVERNOR}" ]; then
+                        ${DEVICE_CPU_GOVERNOR}
+                fi
+        fi
         exit $1
 }
 
@@ -409,10 +428,10 @@ then
   onlinethreads ${NUMTHREADS} 0
 fi
 
-### Set the governor mode for emulation
-CPU_GOVERNOR=$(get_setting "cpugovernor" "${PLATFORM}" "${ROMNAME##*/}")
-${VERBOSE} && log $0 "Set emulation performance mode to (${CPU_GOVERNOR})"
-${CPU_GOVERNOR}
+### Governor and boost clock, immediately before the emulator starts.
+if declare -F rediviva_cpu_launch >/dev/null 2>&1; then
+  rediviva_cpu_launch "${PLATFORM}" "${ROMNAME##*/}"
+fi
 
 ### Check whether MangoHud is supported and enabled
 if [ "${DEVICE_MANGOHUD_SUPPORT}" == "true" ]; then
@@ -436,8 +455,8 @@ else
         ret_error=$?
 fi
 
-### Switch back to performance mode to clean up
-performance
+### Cleanup stays on the game's governor. quit() puts the saved
+### governor, boost, and scaling_max_freq back.
 
 clear_screen
 

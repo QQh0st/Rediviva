@@ -7,6 +7,14 @@
 . /etc/profile.d/001-functions
 . /etc/profile.d/099-freqfunctions
 
+# A SIGKILL of runemu.sh cannot restore the CPU policy. The snapshot is
+# the governor, boost, and scaling_max_freq from before that game.
+# Autostart has already selected performance. This puts the saved policy
+# back before the launcher starts. The stored governor below is unchanged.
+if [ -f /usr/bin/cpu-clock.sh ]; then
+  /usr/bin/cpu-clock.sh restore
+fi
+
 tocon "Setting performance mode..."
 
 ### Enable the desired number of threads.
@@ -21,6 +29,7 @@ fi
 ### If we don't have a default governor set, set it
 ### to ondemand if the device supports it, otherwise
 ### set to performance, but don't enable it.
+### schedutil is built in. It is not the stored default.
 if [ -z "$(get_setting system.cpugovernor)" ]; then
   GOVTEST="$(awk '/ondemand/ {print $1}' /sys/devices/system/cpu/cpufreq/policy0/scaling_available_governors)"
   if [ -n "${GOVTEST}" ]; then
