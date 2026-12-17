@@ -15,10 +15,11 @@ PKG_STAMP="${KERNEL_TARGET} ${KERNEL_MAKE_EXTRACMD}"
 
 PKG_PATCH_DIRS="${LINUX} mainline ${DEVICE} default"
 
-# Anbernic H700. The 7.2 patch directory is added automatically because it
-# matches this version. Keep that directory on the list if the version moves on.
-PKG_VERSION="7.2"
-PKG_SHA256="f9fef3d14c0df53819026f4be74459835c2a0b0dcbf5b5bbd9ea19f0829402b3"
+# Anbernic H700. Version-agnostic fixes live in patches/mainline (the initramfs
+# unpack warning and the perf rust triple, among the driver patches) and apply
+# on every bump. There is no patches/7.3.9 directory.
+PKG_VERSION="7.3.9"
+PKG_SHA256="0b4e36affa68dcfe85fee4575e1760060fbf5d47b1794d63f9509c1a5dcc34ae"
 PKG_URL="https://www.kernel.org/pub/linux/kernel/v${PKG_VERSION/.*/}.x/${PKG_NAME}-${PKG_VERSION}.tar.xz"
 
 PKG_KERNEL_CFG_FILE=$(kernel_config_path) || die
