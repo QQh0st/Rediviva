@@ -90,6 +90,8 @@ typedef enum View {
     VIEW_SYSTEMS,
     VIEW_WIFI,
     VIEW_BLUETOOTH,
+    VIEW_BTINFO,
+    VIEW_BTAUDIO,
     VIEW_SERVICES,
     VIEW_KEYPAD,
     VIEW_NETINFO,
@@ -2836,7 +2838,7 @@ static SDL_Color badge_ink_for(const App *app, const Item *item, SDL_Color surfa
     SDL_Color on_light;
     if (item && item->badge[0] &&
         (strcmp(item->badge, "Connected") == 0 || strcmp(item->badge, "Saved") == 0 ||
-         strcmp(item->badge, "Enabled") == 0)) {
+         strcmp(item->badge, "Enabled") == 0 || strcmp(item->badge, "Active") == 0)) {
         on_dark = sdl_rgb(139, 195, 74);
         on_light = sdl_rgb(0x0A, 0x4F, 0x22);
     } else {
@@ -3012,7 +3014,8 @@ static void draw_onion_text_list(App *app)
                 draw_glyph(app, item->icon_stem, item->label, dest, icon_ink(app));
             text_x = dest.x + dest.w + 12;
         }
-        if (app->view == VIEW_WIFI && strcmp(item->icon_stem, "ssid") == 0)
+        if ((app->view == VIEW_WIFI && strcmp(item->icon_stem, "ssid") == 0) ||
+            (app->view == VIEW_BLUETOOTH && strcmp(item->icon_stem, "btdev") == 0))
             text_x += 24;
         /* Full width. Art may cover the tail. 28 + 596 + 16 = 640. */
         label_w = SCREEN_W - text_x - 16;
@@ -3067,7 +3070,8 @@ static void draw_onion_text_list(App *app)
 static int list_dividers(const App *app)
 {
     return app->view == VIEW_WIFI || app->view == VIEW_THEMES ||
-           app->view == VIEW_BLUETOOTH || app->view == VIEW_SERVICES || app->view == VIEW_NETINFO ||
+           app->view == VIEW_BLUETOOTH || app->view == VIEW_BTINFO || app->view == VIEW_BTAUDIO ||
+           app->view == VIEW_SERVICES || app->view == VIEW_NETINFO ||
            app->view == VIEW_CLOCK || app->view == VIEW_TZ || app->view == VIEW_UPGRADE;
 }
 
@@ -3088,8 +3092,22 @@ static const char *list_hints(const App *app)
         return "A Select  |  B Back  |  Y Favorite  |  X Info";
     if (app->view == VIEW_GAMES)
         return "A Select  |  B Back  |  Y Favorite";
-    if (app->view == VIEW_NETINFO)
+    if (app->view == VIEW_NETINFO || app->view == VIEW_BTINFO)
         return "B Back";
+    if (app->view == VIEW_BTAUDIO) {
+        if (app->selected >= 0 && app->selected < app->item_count &&
+            strcmp(app->items[app->selected].icon_stem, "bt-sink") == 0)
+            return "A Switch  |  B Back";
+        return "B Back";
+    }
+    if (app->view == VIEW_BLUETOOTH && app->selected >= 0 && app->selected < app->item_count &&
+        strcmp(app->items[app->selected].icon_stem, "btdev") == 0) {
+        if (strcmp(app->items[app->selected].badge, "Connected") == 0)
+            return "A Details  |  B Back  |  X Disconnect  |  Y Forget";
+        if (strcmp(app->items[app->selected].badge, "Saved") == 0)
+            return "A Connect  |  B Back  |  Y Forget";
+        return "A Pair  |  B Back";
+    }
     if (app->view == VIEW_WIFI && wifi_row_forgettable(app))
         return "A Select  |  B Back  |  Y Forget";
     /* Settings, the clock screen, and the other submenus share this.
@@ -3675,7 +3693,8 @@ static void draw_list(App *app)
                     SDL_RenderCopy(app->renderer, texture, NULL, &dest);
                     text_x = dest.x + dest.w + 12;
                 }
-                if (app->view == VIEW_WIFI && strcmp(item->icon_stem, "ssid") == 0)
+                if ((app->view == VIEW_WIFI && strcmp(item->icon_stem, "ssid") == 0) ||
+                    (app->view == VIEW_BLUETOOTH && strcmp(item->icon_stem, "btdev") == 0))
                     text_x += 24;
             }
             {
@@ -4339,6 +4358,26 @@ static void select_stem(App *app, const char *stem)
     }
 }
 
+/* image is "MAC type". Match the address and ignore the type word. */
+static void select_btdev(App *app, const char *mac)
+{
+    int i;
+    size_t n;
+    if (!mac || !mac[0])
+        return;
+    n = strlen(mac);
+    for (i = 0; i < app->item_count; i++) {
+        const char *id = app->items[i].image;
+        if (strcmp(app->items[i].icon_stem, "btdev") != 0)
+            continue;
+        if (strncmp(id, mac, n) == 0 && (id[n] == '\0' || id[n] == ' ')) {
+            app->selected = i;
+            ensure_visible(app);
+            return;
+        }
+    }
+}
+
 /* True if an "ssid" row with this name is already in the list. */
 static int has_ssid(const App *app, const char *ssid)
 {
@@ -4428,11 +4467,252 @@ static void open_wifi(App *app)
     reset_selection(app);
 }
 
+/* Last scan, kept until Bluetooth is opened from Settings. list only
+   returns paired devices, so a scan result has to live here. */
+static char bt_seen[8192];
+/* Empty when Bluetooth Details was opened from the menu row.
+   A device address when Device Details was opened from a row. */
+static char bt_keep_mac[32];
+
+static void add_info(App *app, const char *label, const char *value);
+
+/* Four words. The last one keeps its spaces. The line is overwritten. */
+static int split_bt_fields(char *line, char **a, char **b, char **c, char **d)
+{
+    char *p = line;
+    char **out[4];
+    int i;
+    out[0] = a;
+    out[1] = b;
+    out[2] = c;
+    out[3] = d;
+    for (i = 0; i < 4; i++) {
+        while (*p == ' ' || *p == '\t')
+            p++;
+        if (!*p)
+            return -1;
+        *out[i] = p;
+        if (i == 3)
+            return 0;
+        while (*p && *p != ' ' && *p != '\t')
+            p++;
+        if (!*p)
+            return -1;
+        *p++ = '\0';
+    }
+    return -1;
+}
+
+static const char *bt_type_word(const char *type)
+{
+    if (type && strcmp(type, "gamepad") == 0)
+        return "Controller";
+    if (type && strcmp(type, "audio") == 0)
+        return "Audio";
+    return "Device";
+}
+
+static void bt_split_id(const char *id, char *mac, size_t mac_n, char *type, size_t type_n)
+{
+    const char *sp;
+    size_t n;
+    if (mac && mac_n)
+        mac[0] = '\0';
+    if (type && type_n)
+        str_copy(type, type_n, "other");
+    if (!id || !mac || !type)
+        return;
+    sp = strchr(id, ' ');
+    if (!sp) {
+        str_copy(mac, mac_n, id);
+        return;
+    }
+    n = (size_t)(sp - id);
+    if (n >= mac_n)
+        n = mac_n - 1;
+    memcpy(mac, id, n);
+    mac[n] = '\0';
+    str_copy(type, type_n, sp + 1);
+}
+
+static int bt_has_mac(const App *app, const char *mac)
+{
+    int i;
+    char have[32];
+    char type[16];
+    for (i = 0; i < app->item_count; i++) {
+        if (strcmp(app->items[i].icon_stem, "btdev") != 0)
+            continue;
+        bt_split_id(app->items[i].image, have, sizeof(have), type, sizeof(type));
+        if (strcmp(have, mac) == 0)
+            return 1;
+    }
+    return 0;
+}
+
+static int bt_device_rows(const App *app)
+{
+    int i;
+    int n = 0;
+    for (i = 0; i < app->item_count; i++)
+        if (strcmp(app->items[i].icon_stem, "btdev") == 0)
+            n++;
+    return n;
+}
+
+static void bt_add_device(App *app, const char *state, const char *type, const char *mac, const char *name)
+{
+    char label[192];
+    char id[80];
+    if (!mac || !mac[0] || !strchr(mac, ':'))
+        return;
+    if (bt_has_mac(app, mac))
+        return;
+    if (app->item_count >= UI_MAX_ITEMS)
+        return;
+    snprintf(label, sizeof(label), "%s  %s", (name && name[0]) ? name : mac, bt_type_word(type));
+    snprintf(id, sizeof(id), "%s %s", mac, (type && type[0]) ? type : "other");
+    add_net(app, label, "btdev", id);
+    if (app->item_count <= 0)
+        return;
+    if (state && strcmp(state, "connected") == 0)
+        str_copy(app->items[app->item_count - 1].badge, sizeof(app->items[0].badge), "Connected");
+    else if (state && strcmp(state, "saved") == 0)
+        str_copy(app->items[app->item_count - 1].badge, sizeof(app->items[0].badge), "Saved");
+}
+
+static void bt_apply_text(App *app, const char *text)
+{
+    char buf[8192];
+    char *cursor;
+    if (!text || !text[0])
+        return;
+    str_copy(buf, sizeof(buf), text);
+    for (cursor = buf; cursor && *cursor && app->item_count < UI_MAX_ITEMS;) {
+        char *nl = strchr(cursor, '\n');
+        char *state;
+        char *type;
+        char *mac;
+        char *name;
+        if (nl)
+            *nl = '\0';
+        if (split_bt_fields(cursor, &state, &type, &mac, &name) == 0)
+            bt_add_device(app, state, type, mac, name);
+        if (!nl)
+            break;
+        cursor = nl + 1;
+    }
+}
+
+static void bt_apply_sinks(App *app, const char *text)
+{
+    char buf[8192];
+    char *cursor;
+    if (!text || !text[0])
+        return;
+    str_copy(buf, sizeof(buf), text);
+    for (cursor = buf; cursor && *cursor && app->item_count < UI_MAX_ITEMS;) {
+        char *nl = strchr(cursor, '\n');
+        char *state;
+        char *kind;
+        char *name;
+        char *friendly;
+        if (nl)
+            *nl = '\0';
+        if (split_bt_fields(cursor, &state, &kind, &name, &friendly) == 0 && name && name[0]) {
+            add_net(app, (friendly && friendly[0]) ? friendly : name, "bt-sink", name);
+            if (app->item_count > 0 && state && strcmp(state, "active") == 0)
+                str_copy(app->items[app->item_count - 1].badge, sizeof(app->items[0].badge), "Active");
+        }
+        if (!nl)
+            break;
+        cursor = nl + 1;
+    }
+}
+
+static int bt_sink_rows(const App *app)
+{
+    int i;
+    int n = 0;
+    for (i = 0; i < app->item_count; i++)
+        if (strcmp(app->items[i].icon_stem, "bt-sink") == 0)
+            n++;
+    return n;
+}
+
+static void bt_title_state(char *state, size_t n)
+{
+    if (!state || !n)
+        return;
+    if (strcmp(state, "no-adapter") == 0)
+        str_copy(state, n, "No Bluetooth Adapter");
+    else if (strcmp(state, "enabled") == 0)
+        str_copy(state, n, "Enabled");
+    else if (strcmp(state, "disabled") == 0)
+        str_copy(state, n, "Disabled");
+    else if (!state[0])
+        str_copy(state, n, "Unknown");
+    else
+        state[0] = (char)toupper((unsigned char)state[0]);
+}
+
+static void bt_title_word(char *word, size_t n)
+{
+    if (!word || !n)
+        return;
+    if (!word[0])
+        str_copy(word, n, "None");
+    else
+        word[0] = (char)toupper((unsigned char)word[0]);
+}
+
+/* Drop one address from the remembered scan so a device that just
+   paired does not also show up as a new row. */
+static void bt_seen_drop(const char *mac)
+{
+    char copy[8192];
+    char out[8192];
+    char *cursor;
+    size_t used = 0;
+    if (!mac || !mac[0] || !bt_seen[0])
+        return;
+    str_copy(copy, sizeof(copy), bt_seen);
+    out[0] = '\0';
+    for (cursor = copy; cursor && *cursor;) {
+        char *nl = strchr(cursor, '\n');
+        char line[256];
+        char *state;
+        char *type;
+        char *rowmac;
+        char *name;
+        int keep = 1;
+        size_t len;
+        if (nl)
+            *nl = '\0';
+        str_copy(line, sizeof(line), cursor);
+        if (split_bt_fields(line, &state, &type, &rowmac, &name) == 0 && rowmac && strcmp(rowmac, mac) == 0)
+            keep = 0;
+        if (keep && cursor[0]) {
+            len = strlen(cursor);
+            if (used + len + 2 < sizeof(out)) {
+                memcpy(out + used, cursor, len);
+                used += len;
+                out[used++] = '\n';
+                out[used] = '\0';
+            }
+        }
+        if (!nl)
+            break;
+        cursor = nl + 1;
+    }
+    str_copy(bt_seen, sizeof(bt_seen), out);
+}
+
 static void open_bluetooth(App *app)
 {
-    char buf[4096];
+    char buf[8192];
     char *argv[] = {"rediviva-bluetooth", "list", NULL};
-    char *cursor;
+    int rc;
     app->view = VIEW_BLUETOOTH;
     app->back_view = VIEW_SETTINGS;
     app->item_count = 0;
@@ -4440,42 +4720,144 @@ static void open_bluetooth(App *app)
     str_copy(app->title, sizeof(app->title), "Bluetooth");
     add_net(app, "Enable Bluetooth", "bt-on", "");
     add_net(app, "Disable Bluetooth", "bt-off", "");
-    add_net(app, "Scan for devices", "bt-scan", "");
-    if (run_capture(argv, buf, sizeof(buf)) == 0) {
-        for (cursor = buf; cursor && *cursor; ) {
-            char *nl = strchr(cursor, '\n');
-            char *id;
-            char *name;
-            char *end;
-            if (nl)
-                *nl = '\0';
-            id = strstr(cursor, "id=\"");
-            name = strstr(cursor, "name=\"");
-            if (id && name) {
-                char mac[32];
-                char label[160];
-                id += 4;
-                end = strchr(id, '"');
-                if (end && (size_t)(end - id) < sizeof(mac)) {
-                    memcpy(mac, id, (size_t)(end - id));
-                    mac[end - id] = '\0';
-                    name += 6;
-                    end = strchr(name, '"');
-                    if (end) {
-                        *end = '\0';
-                        snprintf(label, sizeof(label), "%s", name[0] ? name : mac);
-                        add_net(app, label, "btdev", mac);
-                    }
-                }
-            }
-            if (!nl)
-                break;
-            cursor = nl + 1;
+    add_net(app, "Bluetooth Details", "bt-info", "");
+    add_net(app, "Audio Output", "bt-audio", "");
+    add_net(app, "Scan for Devices", "bt-scan", "");
+    rc = run_capture_rc(argv, buf, sizeof(buf));
+    if (rc != 2)
+        bt_apply_text(app, buf);
+    if (rc != 2)
+        bt_apply_text(app, bt_seen);
+    if (rc == 2)
+        add_item(app, KIND_INFO, "No Bluetooth Adapter.", -1, NULL);
+    else if (bt_device_rows(app) == 0)
+        add_item(app, KIND_INFO, "No devices yet. Use Scan for Devices.", -1, NULL);
+    reset_selection(app);
+}
+
+static void open_btinfo(App *app)
+{
+    char buf[1024];
+    char state[64];
+    char adapter[64];
+    char address[64];
+    char agent[32];
+    char service[32];
+    char powered[32];
+    char *argv[] = {"rediviva-bluetooth", "status", NULL};
+    bt_keep_mac[0] = '\0';
+    state[0] = adapter[0] = address[0] = agent[0] = service[0] = powered[0] = '\0';
+    run_capture_rc(argv, buf, sizeof(buf));
+    status_field(buf, "state", state, sizeof(state));
+    status_field(buf, "adapter", adapter, sizeof(adapter));
+    status_field(buf, "address", address, sizeof(address));
+    status_field(buf, "agent", agent, sizeof(agent));
+    status_field(buf, "service", service, sizeof(service));
+    status_field(buf, "powered", powered, sizeof(powered));
+    bt_title_state(state, sizeof(state));
+    bt_title_word(agent, sizeof(agent));
+    bt_title_word(service, sizeof(service));
+    bt_title_word(powered, sizeof(powered));
+    app->view = VIEW_BTINFO;
+    app->back_view = VIEW_BLUETOOTH;
+    app->item_count = 0;
+    app->open_system = NULL;
+    str_copy(app->title, sizeof(app->title), "Bluetooth Details");
+    add_info(app, "State", state);
+    add_info(app, "Adapter", adapter);
+    add_info(app, "Address", address);
+    add_info(app, "Agent", agent);
+    add_info(app, "Service", service);
+    add_info(app, "Powered", powered);
+    reset_selection(app);
+}
+
+static void bt_name_from_label(const char *label, const char *type, char *dst, size_t n)
+{
+    char suffix[32];
+    size_t llen;
+    size_t slen;
+    str_copy(dst, n, label ? label : "");
+    snprintf(suffix, sizeof(suffix), "  %s", bt_type_word(type));
+    llen = strlen(dst);
+    slen = strlen(suffix);
+    if (llen > slen && strcmp(dst + llen - slen, suffix) == 0)
+        dst[llen - slen] = '\0';
+}
+
+static void open_btdevice(App *app, const char *mac, const char *type, const char *label, const char *badge)
+{
+    char name[192];
+    char state[32];
+    bt_name_from_label(label, type, name, sizeof(name));
+    str_copy(bt_keep_mac, sizeof(bt_keep_mac), mac ? mac : "");
+    if (badge && strcmp(badge, "Connected") == 0)
+        str_copy(state, sizeof(state), "Connected");
+    else if (badge && strcmp(badge, "Saved") == 0)
+        str_copy(state, sizeof(state), "Saved");
+    else
+        str_copy(state, sizeof(state), "Available");
+    app->view = VIEW_BTINFO;
+    app->back_view = VIEW_BLUETOOTH;
+    app->item_count = 0;
+    app->open_system = NULL;
+    str_copy(app->title, sizeof(app->title), "Device Details");
+    add_info(app, "Name", name);
+    add_info(app, "Type", bt_type_word(type));
+    add_info(app, "Address", mac);
+    add_info(app, "State", state);
+    reset_selection(app);
+}
+
+static void open_btaudio(App *app)
+{
+    char buf[8192];
+    char *argv[] = {"rediviva-bluetooth", "audio-output", "list", NULL};
+    app->view = VIEW_BTAUDIO;
+    app->back_view = VIEW_BLUETOOTH;
+    app->item_count = 0;
+    app->open_system = NULL;
+    str_copy(app->title, sizeof(app->title), "Audio Output");
+    if (run_capture_rc(argv, buf, sizeof(buf)) == 0)
+        bt_apply_sinks(app, buf);
+    if (bt_sink_rows(app) == 0)
+        add_item(app, KIND_INFO, "No audio outputs.", -1, NULL);
+    reset_selection(app);
+}
+
+static void select_bt_sink(App *app, const char *sink)
+{
+    int i;
+    if (!sink || !sink[0])
+        return;
+    for (i = 0; i < app->item_count; i++) {
+        if (strcmp(app->items[i].icon_stem, "bt-sink") == 0 && strcmp(app->items[i].image, sink) == 0) {
+            app->selected = i;
+            ensure_visible(app);
+            return;
         }
     }
-    if (app->item_count == 3)
-        add_item(app, KIND_INFO, "No Paired Devices.", -1, NULL);
-    reset_selection(app);
+}
+
+static void select_seen_device(App *app)
+{
+    int i;
+    int fallback = -1;
+    for (i = 0; i < app->item_count; i++) {
+        if (strcmp(app->items[i].icon_stem, "btdev") != 0)
+            continue;
+        if (fallback < 0)
+            fallback = i;
+        if (!app->items[i].badge[0]) {
+            app->selected = i;
+            ensure_visible(app);
+            return;
+        }
+    }
+    if (fallback >= 0) {
+        app->selected = fallback;
+        ensure_visible(app);
+    }
 }
 
 static void open_keypad(App *app, const char *ssid)
@@ -4835,43 +5217,332 @@ static void wifi_connect_now(App *app)
     wifi_notice(app, rc, "Connected", "The network is connected.", "The network did not connect.");
 }
 
+static void bt_finish(App *app, int rc, const char *ok_title, const char *ok_body, const char *fail_title,
+                      const char *fail_body)
+{
+    const char *title = fail_title ? fail_title : "Failed";
+    const char *body = fail_body ? fail_body : "";
+    int ok = 0;
+    if (rc == 0) {
+        title = ok_title ? ok_title : "Done";
+        body = ok_body ? ok_body : "";
+        ok = 1;
+    } else if (rc == 2) {
+        title = "No Bluetooth Adapter";
+        body = "This handheld has no Bluetooth adapter.";
+    } else if (rc == 3 || rc < 0) {
+        title = "Timed Out";
+        body = "Bluetooth did not finish in time.";
+    } else if (rc == 4) {
+        title = "Bluetooth Could Not Start";
+        body = "The Bluetooth service is not running.";
+    } else if (rc == 5) {
+        title = "Paired, but audio did not start";
+        body = "The device is connected, but no audio output appeared.";
+    }
+    wait_dismiss(app, title, body, ok);
+    open_bluetooth(app);
+}
+
+static void bt_ok_text(const char *type, int connecting, char *title, size_t title_n, char *body, size_t body_n)
+{
+    if (type && strcmp(type, "audio") == 0) {
+        str_copy(title, title_n, connecting ? "Headphones Connected" : "Headphones Paired");
+        str_copy(body, body_n, connecting ? "The headphones are connected." : "The headphones are paired.");
+        return;
+    }
+    if (type && strcmp(type, "gamepad") == 0) {
+        str_copy(title, title_n, connecting ? "Controller Connected" : "Controller Paired");
+        str_copy(body, body_n, connecting ? "The controller is connected." : "The controller is paired.");
+        return;
+    }
+    str_copy(title, title_n, connecting ? "Device Connected" : "Device Paired");
+    str_copy(body, body_n, connecting ? "The device is connected." : "The device is paired.");
+}
+
+static void bt_fail_text(const char *type, int pairing, char *title, size_t title_n, char *body, size_t body_n)
+{
+    str_copy(title, title_n, pairing ? "Pairing Failed" : "Connection Failed");
+    if (type && strcmp(type, "audio") == 0) {
+        str_copy(body, body_n, pairing ? "Put the headphones in pairing mode and try again."
+                                       : "Turn the headphones on and try again.");
+        return;
+    }
+    if (type && strcmp(type, "gamepad") == 0) {
+        str_copy(body, body_n, pairing ? "Put the controller in pairing mode and try again."
+                                       : "Turn the controller on and try again.");
+        return;
+    }
+    str_copy(body, body_n, pairing ? "Put the device in pairing mode and try again." : "Turn the device on and try again.");
+}
+
+static void bt_enable(App *app)
+{
+    char buf[64];
+    char *argv[] = {"rediviva-bluetooth", "enable", NULL};
+    int rc = run_progress(app, argv, NULL, buf, sizeof(buf), 8000, "Enabling Bluetooth");
+    bt_finish(app, rc, "Bluetooth On", "Bluetooth is on.", "Bluetooth Could Not Start", "Bluetooth did not turn on.");
+    select_stem(app, "bt-on");
+}
+
+static void bt_disable(App *app)
+{
+    char buf[64];
+    char *argv[] = {"rediviva-bluetooth", "disable", NULL};
+    int rc = run_progress(app, argv, NULL, buf, sizeof(buf), 8000, "Disabling Bluetooth");
+    if (rc == 0)
+        bt_seen[0] = '\0';
+    bt_finish(app, rc, "Bluetooth Off", "Bluetooth is off.", "Bluetooth Could Not Stop", "Bluetooth did not turn off.");
+    select_stem(app, "bt-off");
+}
+
+static int bt_nonempty_lines(const char *text)
+{
+    const char *cursor = text ? text : "";
+    int lines = 0;
+    while (*cursor) {
+        const char *nl = strchr(cursor, '\n');
+        if (cursor[0] && cursor[0] != '\n')
+            lines++;
+        if (!nl)
+            break;
+        cursor = nl + 1;
+    }
+    return lines;
+}
+
 static void bluetooth_scan(App *app)
 {
+    char status_buf[512];
     char buf[8192];
-    char *enable[] = {"rediviva-bluetooth", "enable", NULL};
-    char *scan[] = {"bluetoothctl", "--timeout", "6", "scan", "on", NULL};
-    char *devices[] = {"bluetoothctl", "devices", NULL};
-    char *cursor;
-    show_status(app, "Scanning");
-    run_wait(enable);
-    run_wait(scan);
-    app->view = VIEW_BLUETOOTH;
-    app->item_count = 0;
-    str_copy(app->title, sizeof(app->title), "Bluetooth");
-    add_net(app, "Enable Bluetooth", "bt-on", "");
-    add_net(app, "Disable Bluetooth", "bt-off", "");
-    add_net(app, "Scan For Devices", "bt-scan", "");
-    if (run_capture(devices, buf, sizeof(buf)) == 0) {
-        for (cursor = buf; cursor && *cursor && app->item_count < 40; ) {
-            char *nl = strchr(cursor, '\n');
-            if (nl)
-                *nl = '\0';
-            if (strncmp(cursor, "Device ", 7) == 0) {
-                char *mac = cursor + 7;
-                char *name = strchr(mac, ' ');
-                if (name) {
-                    *name++ = '\0';
-                    add_net(app, name[0] ? name : mac, "btdev", mac);
-                }
-            }
-            if (!nl)
-                break;
-            cursor = nl + 1;
-        }
+    char state[32];
+    char *status[] = {"rediviva-bluetooth", "status", NULL};
+    char *scan[] = {"rediviva-bluetooth", "scan", "12", NULL};
+    int rc;
+    state[0] = '\0';
+    rc = run_capture_rc(status, status_buf, sizeof(status_buf));
+    status_field(status_buf, "state", state, sizeof(state));
+    if (strcmp(state, "disabled") == 0) {
+        wait_dismiss(app, "Bluetooth Is Off", "Enable Bluetooth, then scan again.", 0);
+        open_bluetooth(app);
+        select_stem(app, "bt-on");
+        return;
     }
-    if (app->item_count == 3)
-        add_item(app, KIND_INFO, "No Devices Found.", -1, NULL);
-    reset_selection(app);
+    if (rc == 2 || strcmp(state, "no-adapter") == 0) {
+        bt_finish(app, 2, "", "", "", "");
+        select_stem(app, "bt-scan");
+        return;
+    }
+    rc = run_progress(app, scan, NULL, buf, sizeof(buf), 15000, "Scanning");
+    if (rc != 0) {
+        bt_finish(app, rc, "", "", "Scan Failed", "The scan did not finish.");
+        select_stem(app, "bt-scan");
+        return;
+    }
+    if (bt_nonempty_lines(buf) == 0) {
+        bt_seen[0] = '\0';
+        wait_dismiss(app, "No Devices Found", "Put a device in pairing mode and scan again.", 0);
+        open_bluetooth(app);
+        select_stem(app, "bt-scan");
+        return;
+    }
+    str_copy(bt_seen, sizeof(bt_seen), buf);
+    bt_finish(app, 0, "Devices Found", "New devices are at the bottom of the list.", "", "");
+    select_seen_device(app);
+}
+
+static void bt_pair_or_connect(App *app, const Item *item)
+{
+    char mac[32];
+    char type[16];
+    char id[384];
+    char title[80];
+    char body[160];
+    char fail_title[80];
+    char fail_body[160];
+    char buf[256];
+    char *argv[4];
+    int connecting;
+    int rc;
+    if (!item)
+        return;
+    str_copy(id, sizeof(id), item->image);
+    bt_split_id(id, mac, sizeof(mac), type, sizeof(type));
+    if (!mac[0])
+        return;
+    if (strcmp(item->badge, "Connected") == 0) {
+        open_btdevice(app, mac, type, item->label, item->badge);
+        return;
+    }
+    connecting = strcmp(item->badge, "Saved") == 0;
+    argv[0] = "rediviva-bluetooth";
+    argv[1] = connecting ? "connect" : "pair";
+    argv[2] = mac;
+    argv[3] = NULL;
+    bt_ok_text(type, connecting, title, sizeof(title), body, sizeof(body));
+    bt_fail_text(type, !connecting, fail_title, sizeof(fail_title), fail_body, sizeof(fail_body));
+    rc = run_progress(app, argv, NULL, buf, sizeof(buf), 45000, connecting ? "Connecting" : "Pairing");
+    if (rc == 0 || rc == 5)
+        bt_seen_drop(mac);
+    bt_finish(app, rc, title, body, fail_title, fail_body);
+    select_btdev(app, mac);
+}
+
+static void bt_disconnect_copy(const char *type, char *title, size_t title_n, char *body, size_t body_n)
+{
+    if (type && strcmp(type, "audio") == 0) {
+        str_copy(title, title_n, "Headphones Disconnected");
+        str_copy(body, body_n, "The headphones are disconnected.");
+        return;
+    }
+    if (type && strcmp(type, "gamepad") == 0) {
+        str_copy(title, title_n, "Controller Disconnected");
+        str_copy(body, body_n, "The controller is disconnected.");
+        return;
+    }
+    str_copy(title, title_n, "Device Disconnected");
+    str_copy(body, body_n, "The device is disconnected.");
+}
+
+/* After a headset leaves, ask which output is playing now. */
+static void bt_audio_fallback(char *title, size_t title_n)
+{
+    char buf[512];
+    char line[256];
+    char *argv[] = {"rediviva-bluetooth", "audio-output", "get", NULL};
+    char *state;
+    char *kind;
+    char *name;
+    char *friendly;
+    char *nl;
+    buf[0] = '\0';
+    if (run_capture_rc(argv, buf, sizeof(buf)) != 0)
+        return;
+    str_copy(line, sizeof(line), buf);
+    nl = strchr(line, '\n');
+    if (nl)
+        *nl = '\0';
+    if (split_bt_fields(line, &state, &kind, &name, &friendly) != 0 || !kind)
+        return;
+    if (strcmp(kind, "speaker") == 0)
+        str_copy(title, title_n, "Audio returned to speaker");
+    else if (strcmp(kind, "headphones") == 0)
+        str_copy(title, title_n, "Audio returned to headphones");
+}
+
+static void bt_disconnect_selected(App *app)
+{
+    const Item *item;
+    char mac[32];
+    char type[16];
+    char id[384];
+    char title[80];
+    char body[160];
+    char buf[64];
+    char *argv[4];
+    int rc;
+    if (!app || app->view != VIEW_BLUETOOTH || app->selected < 0 || app->selected >= app->item_count)
+        return;
+    item = &app->items[app->selected];
+    if (strcmp(item->icon_stem, "btdev") != 0 || strcmp(item->badge, "Connected") != 0)
+        return;
+    str_copy(id, sizeof(id), item->image);
+    bt_split_id(id, mac, sizeof(mac), type, sizeof(type));
+    if (!mac[0])
+        return;
+    argv[0] = "rediviva-bluetooth";
+    argv[1] = "disconnect";
+    argv[2] = mac;
+    argv[3] = NULL;
+    rc = run_progress(app, argv, NULL, buf, sizeof(buf), 10000, "Disconnecting");
+    bt_disconnect_copy(type, title, sizeof(title), body, sizeof(body));
+    if (rc == 0 && strcmp(type, "audio") == 0)
+        bt_audio_fallback(title, sizeof(title));
+    bt_finish(app, rc, title, body, "Disconnect Failed", "The device is still connected.");
+    select_btdev(app, mac);
+}
+
+static void bt_forget_copy(const char *type, char *title, size_t title_n, char *body, size_t body_n)
+{
+    if (type && strcmp(type, "audio") == 0) {
+        str_copy(title, title_n, "Headphones Forgotten");
+        str_copy(body, body_n, "The headphones were removed.");
+        return;
+    }
+    if (type && strcmp(type, "gamepad") == 0) {
+        str_copy(title, title_n, "Controller Forgotten");
+        str_copy(body, body_n, "The controller was removed.");
+        return;
+    }
+    str_copy(title, title_n, "Device Forgotten");
+    str_copy(body, body_n, "The device was removed.");
+}
+
+static void bt_forget_selected(App *app)
+{
+    const Item *item;
+    char mac[32];
+    char type[16];
+    char id[384];
+    char title[80];
+    char body[160];
+    char buf[64];
+    char *argv[4];
+    int rc;
+    if (!app || app->view != VIEW_BLUETOOTH || app->selected < 0 || app->selected >= app->item_count)
+        return;
+    item = &app->items[app->selected];
+    if (strcmp(item->icon_stem, "btdev") != 0)
+        return;
+    if (strcmp(item->badge, "Connected") != 0 && strcmp(item->badge, "Saved") != 0)
+        return;
+    str_copy(id, sizeof(id), item->image);
+    bt_split_id(id, mac, sizeof(mac), type, sizeof(type));
+    if (!mac[0])
+        return;
+    argv[0] = "rediviva-bluetooth";
+    argv[1] = "forget";
+    argv[2] = mac;
+    argv[3] = NULL;
+    rc = run_progress(app, argv, NULL, buf, sizeof(buf), 10000, "Forgetting");
+    if (rc == 0)
+        bt_seen_drop(mac);
+    bt_forget_copy(type, title, sizeof(title), body, sizeof(body));
+    bt_finish(app, rc, title, body, "Could Not Forget", "The device is still saved.");
+    select_btdev(app, mac);
+    if (app->selected < 0 || app->selected >= app->item_count ||
+        strcmp(app->items[app->selected].icon_stem, "btdev") != 0)
+        select_stem(app, "bt-scan");
+}
+
+static void bt_switch_output(App *app)
+{
+    const Item *item;
+    char sink[384];
+    char friendly[192];
+    char sink_arg[384];
+    char body[220];
+    char buf[128];
+    char *argv[] = {"rediviva-bluetooth", "audio-output", "set", sink_arg, NULL};
+    int rc;
+    if (!app || app->view != VIEW_BTAUDIO || app->selected < 0 || app->selected >= app->item_count)
+        return;
+    item = &app->items[app->selected];
+    if (strcmp(item->icon_stem, "bt-sink") != 0 || !item->image[0])
+        return;
+    str_copy(sink, sizeof(sink), item->image);
+    str_copy(friendly, sizeof(friendly), item->label);
+    str_copy(sink_arg, sizeof(sink_arg), sink);
+    snprintf(body, sizeof(body), "Playing through %s.", friendly[0] ? friendly : "the selected output");
+    rc = run_progress(app, argv, NULL, buf, sizeof(buf), 10000, "Switching Audio");
+    if (rc == 0)
+        wait_dismiss(app, "Audio Output", body, 1);
+    else if (rc == 3 || rc < 0)
+        wait_dismiss(app, "Timed Out", "Bluetooth did not finish in time.", 0);
+    else
+        wait_dismiss(app, "Audio Did Not Switch", "The output is unchanged.", 0);
+    open_btaudio(app);
+    select_bt_sink(app, sink);
 }
 
 static void netplay_client_id(char *dst, size_t dst_len)
@@ -4967,18 +5638,13 @@ static void activate_net(App *app, const Item *item)
         wifi_notice(app, rc, "Netplay Stopped", "The netplay link is stopped.", "Netplay did not stop.");
     }
     else if (strcmp(stem, "bt-on") == 0)
-    {
-        char *argv[] = {"rediviva-bluetooth", "enable", NULL};
-        show_status(app, "Enabling Bluetooth");
-        run_wait(argv);
-        open_bluetooth(app);
-    }
+        bt_enable(app);
     else if (strcmp(stem, "bt-off") == 0)
-    {
-        char *argv[] = {"rediviva-bluetooth", "disable", NULL};
-        run_wait(argv);
-        open_bluetooth(app);
-    }
+        bt_disable(app);
+    else if (strcmp(stem, "bt-info") == 0)
+        open_btinfo(app);
+    else if (strcmp(stem, "bt-audio") == 0)
+        open_btaudio(app);
     else if (strcmp(stem, "rootpass-new") == 0)
     {
         char *argv[] = {"setrootpass", NULL};
@@ -4988,18 +5654,11 @@ static void activate_net(App *app, const Item *item)
         select_stem(app, "rootpass-new");
     }
     else if (strcmp(stem, "bt-scan") == 0)
-    {
         bluetooth_scan(app);
-    }
     else if (strcmp(stem, "btdev") == 0 && id[0])
-    {
-        char *trust[] = {"rediviva-bluetooth", "trust", id, NULL};
-        char *connect[] = {"rediviva-bluetooth", "connect", id, NULL};
-        show_status(app, "Pairing");
-        run_wait(trust);
-        run_wait(connect);
-        open_bluetooth(app);
-    }
+        bt_pair_or_connect(app, item);
+    else if (strcmp(stem, "bt-sink") == 0 && id[0])
+        bt_switch_output(app);
 }
 
 static void keypad_press(App *app)
@@ -6041,6 +6700,13 @@ static void on_x(App *app)
 {
     if (!app || app->view == VIEW_INFO)
         return;
+    /* X on a game list opens Info. On Bluetooth it disconnects, and
+       only a connected device row. Details and Audio Output ignore it. */
+    if (app->view == VIEW_BLUETOOTH || app->view == VIEW_BTAUDIO || app->view == VIEW_BTINFO) {
+        if (app->view == VIEW_BLUETOOTH)
+            bt_disconnect_selected(app);
+        return;
+    }
     open_info(app);
 }
 
@@ -6095,6 +6761,7 @@ static void activate(App *app)
         return;
     }
     if (item->kind == KIND_BLUETOOTH) {
+        bt_seen[0] = '\0';
         open_bluetooth(app);
         return;
     }
@@ -6220,6 +6887,21 @@ static void go_back(App *app)
         select_stem(app, "wifi-status");
         return;
     }
+    if (app->view == VIEW_BTAUDIO) {
+        open_bluetooth(app);
+        select_stem(app, "bt-audio");
+        return;
+    }
+    if (app->view == VIEW_BTINFO) {
+        char mac[32];
+        str_copy(mac, sizeof(mac), bt_keep_mac);
+        open_bluetooth(app);
+        if (mac[0])
+            select_btdev(app, mac);
+        else
+            select_stem(app, "bt-info");
+        return;
+    }
     if (app->view == VIEW_WIFI) {
         open_settings(app);
         select_kind(app, KIND_WIFI);
@@ -6299,6 +6981,11 @@ static void on_y(App *app)
 {
     if (app->view == VIEW_INFO)
         return;
+    if (app->view == VIEW_BLUETOOTH || app->view == VIEW_BTAUDIO || app->view == VIEW_BTINFO) {
+        if (app->view == VIEW_BLUETOOTH)
+            bt_forget_selected(app);
+        return;
+    }
     if (app->view == VIEW_WIFI && app->selected >= 0 && app->selected < app->item_count) {
         const Item *item = &app->items[app->selected];
         if (wifi_row_forgettable(app))
@@ -6456,6 +7143,9 @@ static void open_menu_audio(App *app)
     fprintf(stderr, "onion-launcher: menu sound retrying with alsa\n");
     SDL_QuitSubSystem(SDL_INIT_AUDIO);
     setenv("SDL_AUDIODRIVER", "alsa", 1);
+    /* PipeWire's ALSA plugin follows the default sink. The name
+       "default" would open the hardware card and skip a headset. */
+    setenv("AUDIODEV", "pipewire", 1);
     if (!open_audio_once(app) && saved)
         setenv("SDL_AUDIODRIVER", saved, 1);
 }

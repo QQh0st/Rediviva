@@ -39,5 +39,6 @@ then
   VOLUME=50
 fi
 
+# @DEFAULT_SINK@ follows the headset while it is the default output.
 pactl -- set-sink-volume @DEFAULT_SINK@ ${VOLUME}%
 set_setting "audio.volume" ${VOLUME}

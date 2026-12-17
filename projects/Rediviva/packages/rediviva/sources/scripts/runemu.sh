@@ -49,7 +49,6 @@ BASEROMNAME=${ROMNAME##*/}
 GAMEFOLDER="${ROMNAME//${BASEROMNAME}}"
 
 ### Define the variables used throughout the script
-BLUETOOTH_STATE=$(get_setting controllers.bluetooth.enabled)
 VERBOSE=false
 # Default is /var/log. A host dry-run can point this at a scratch directory.
 LOG_DIRECTORY="${REDIVIVA_LOG_DIR:-/var/log}"
@@ -122,7 +121,6 @@ EOF
 
 function quit() {
         ${VERBOSE} && log $0 "Cleaning up and exiting"
-        bluetooth enable
         set_kill set "onion-launcher"
         clear_screen
         # Governor, boost, and scaling_max_freq from before this game.
@@ -145,27 +143,6 @@ function clear_screen() {
         clear
 }
 
-function bluetooth() {
-        if [ "$1" == "disable" ]
-        then
-                ${VERBOSE} && log $0 "Disabling BT"
-                if [[ "${BLUETOOTH_STATE}" == "1" ]]
-                then
-                        NPID=$(pgrep -f rediviva-bluetooth-agent)
-                        if [[ ! -z "$NPID" ]]; then
-                                kill "$NPID"
-                        fi
-                fi
-        elif [ "$1" == "enable" ]
-        then
-                ${VERBOSE} && log $0 "Enabling BT"
-                if [[ "${BLUETOOTH_STATE}" == "1" ]]
-                then
-                        systemd-run rediviva-bluetooth-agent
-                fi
-        fi
-}
-
 ### Enable logging
 case $(get_setting system.loglevel) in
   off|none)
@@ -183,7 +160,9 @@ esac
 ### Prepare to load our emulator and game.
 loginit "$1" "$2" "$3" "$4"
 clear_screen
-bluetooth disable
+# The pairing agent stays running across a game. It only answers BlueZ
+# pairing requests. Killing it by pid left bluetooth-agent.service
+# inactive, and a later systemd-run did not put that service back.
 set_kill stop
 
 ### Determine which emulator we're launching and make appropriate adjustments before launching.

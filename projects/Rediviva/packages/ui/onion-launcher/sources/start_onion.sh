@@ -25,6 +25,9 @@ mark_boot() {
 mark_boot "onion-start"
 
 export SDL_AUDIODRIVER=pulseaudio
+# Pulse is the menu path. If that open fails, the launcher retries ALSA
+# and this name is the PipeWire plugin, not a hardware card.
+export AUDIODEV=pipewire
 
 TZ=$(get_setting system.timezone)
 if [ -n "${TZ}" ]; then

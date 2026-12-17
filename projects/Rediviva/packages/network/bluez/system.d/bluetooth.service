@@ -1,6 +1,11 @@
 [Unit]
 Description=Bluetooth service
 After=syslog.target
+# PartOf stopped the agent on every bluetoothd restart and did not
+# start it again. Upholds starts the agent whenever bluetoothd is up,
+# including after sleep, a crash, or systemctl restart.
+Wants=bluetooth-agent.service
+Upholds=bluetooth-agent.service
 
 [Service]
 Type=dbus
