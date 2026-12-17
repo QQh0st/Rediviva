@@ -17,7 +17,7 @@ Assisted-by: Claude:claude-opus-5
 ---
 --- a/drivers/clk/sunxi-ng/ccu-sun8i-de2.c
 +++ b/drivers/clk/sunxi-ng/ccu-sun8i-de2.c
-@@ -286,14 +286,64 @@
+@@ -286,13 +286,63 @@
  	.writeable_reg	= sun8i_de2_ccu_regmap_accessible_reg,
  };
  
@@ -74,27 +74,26 @@ Assisted-by: Claude:claude-opus-5
  	void __iomem *reg;
  	const struct sunxi_ccu_desc *ccu_desc;
  	int ret;
- 
++
 +	state = devm_kzalloc(&pdev->dev, sizeof(*state), GFP_KERNEL);
 +	if (!state)
 +		return -ENOMEM;
-+
+ 
  	ccu_desc = of_device_get_match_data(&pdev->dev);
  	if (!ccu_desc)
- 		return -EINVAL;
-@@ -358,6 +408,12 @@
+@@ -357,6 +407,12 @@
+ 		if (ret)
  			goto err_assert_reset;
  	}
- 
++
 +	state->bus = bus_clk;
 +	state->mod = mod_clk;
 +	state->system_pm = of_device_is_compatible(pdev->dev.of_node,
 +						 "allwinner,sun50i-h616-de33-clk");
 +	platform_set_drvdata(pdev, state);
-+
+ 
  	ret = devm_sunxi_ccu_probe(&pdev->dev, reg, ccu_desc);
  	if (ret)
- 		goto err_assert_reset;
 @@ -414,6 +470,7 @@
  	.probe	= sunxi_de2_clk_probe,
  	.driver	= {
@@ -121,7 +120,7 @@ Assisted-by: Claude:claude-opus-5
  	INIT_LIST_HEAD(&drv->tcon_list);
  
  	ret = of_reserved_mem_device_init(dev);
-@@ -344,16 +346,64 @@
+@@ -346,16 +348,64 @@
  }
  
  #ifdef CONFIG_PM_SLEEP
@@ -148,12 +147,13 @@ Assisted-by: Claude:claude-opus-5
  static int sun4i_drv_drm_sys_suspend(struct device *dev)
  {
  	struct drm_device *drm = dev_get_drvdata(dev);
+-
+-	return drm_mode_config_helper_suspend(drm);
 +	struct sun4i_drv *drv = drm->dev_private;
 +	struct sunxi_engine_pm *pm;
 +	struct sun4i_tcon *tcon;
 +	int ret, restore_ret;
- 
--	return drm_mode_config_helper_suspend(drm);
++
 +	ret = drm_mode_config_helper_suspend(drm);
 +	if (ret)
 +		return ret;
@@ -199,10 +199,11 @@ Assisted-by: Claude:claude-opus-5
  };
 --- a/drivers/gpu/drm/sun4i/sun4i_tcon.c
 +++ b/drivers/gpu/drm/sun4i/sun4i_tcon.c
-@@ -40,6 +40,20 @@
+@@ -39,6 +39,20 @@
+ #include "sun4i_tcon_dclk.h"
  #include "sun8i_tcon_top.h"
  #include "sunxi_engine.h"
- 
++
 +/* PM state, kept out of the exported struct sun4i_tcon. */
 +struct sun4i_tcon_pm {
 +	struct sun4i_tcon tcon;
@@ -216,11 +217,10 @@ Assisted-by: Claude:claude-opus-5
 +{
 +	return container_of(tcon, struct sun4i_tcon_pm, tcon);
 +}
-+
+ 
  static struct drm_connector *sun4i_tcon_get_connector(const struct drm_encoder *encoder)
  {
- 	struct drm_connector *connector;
-@@ -781,17 +795,74 @@
+@@ -783,17 +797,74 @@
  	return IRQ_HANDLED;
  }
  
@@ -297,7 +297,7 @@ Assisted-by: Claude:claude-opus-5
  		if (IS_ERR(tcon->sclk0)) {
  			dev_err(dev, "Couldn't get the TCON channel 0 clock\n");
  			return PTR_ERR(tcon->sclk0);
-@@ -806,7 +877,11 @@
+@@ -808,7 +879,11 @@
  		}
  	}
  
@@ -310,7 +310,7 @@ Assisted-by: Claude:claude-opus-5
  }
  
  static int sun4i_tcon_init_irq(struct device *dev,
-@@ -826,6 +901,7 @@
+@@ -828,6 +903,7 @@
  		return ret;
  	}
  
@@ -318,7 +318,7 @@ Assisted-by: Claude:claude-opus-5
  	return 0;
  }
  
-@@ -1114,6 +1190,7 @@
+@@ -1117,6 +1193,7 @@
  	struct sunxi_engine *engine;
  	struct device_node *remote;
  	struct sun4i_tcon *tcon;
@@ -326,7 +326,7 @@ Assisted-by: Claude:claude-opus-5
  	struct reset_control *edp_rstc;
  	bool has_lvds_rst, has_lvds_alt, can_lvds;
  	int ret;
-@@ -1124,9 +1201,12 @@
+@@ -1127,9 +1204,12 @@
  		return -EPROBE_DEFER;
  	}
  
@@ -363,10 +363,12 @@ Assisted-by: Claude:claude-opus-5
  #include <linux/dma-mapping.h>
  #include <linux/module.h>
  #include <linux/of.h>
-@@ -413,6 +414,77 @@
- 			 interlaced ? "on" : "off");
- }
+@@ -411,6 +412,77 @@
  
+ 	DRM_DEBUG_DRIVER("Switching display mixer interlaced mode %s\n",
+ 			 interlaced ? "on" : "off");
++}
++
 +/* H616/DE33 only. The DRM master has disabled planes and TCON IRQs. */
 +static int sun50i_mixer_suspend(struct sunxi_engine *engine)
 +{
@@ -436,11 +438,9 @@ Assisted-by: Claude:claude-opus-5
 +err_bus:
 +	clk_disable_unprepare(mixer->bus_clk);
 +	return ret;
-+}
-+
+ }
+ 
  static const struct sunxi_engine_ops sun8i_engine_ops = {
- 	.commit		= sun8i_mixer_commit,
- 	.layers_init	= sun8i_layers_init,
 @@ -608,7 +680,9 @@
  		ret = PTR_ERR(mixer->bus_clk);
  		goto err_assert_reset;
@@ -489,11 +489,12 @@ Assisted-by: Claude:claude-opus-5
  	struct sun8i_mixer *mixer = dev_get_drvdata(dev);
  
  	list_del(&mixer->engine.list);
-+	if (mixer->cfg->de_type == SUN8I_MIXER_DE33)
-+		list_del(&mixer->pm.list);
- 
+-
 -	clk_disable_unprepare(mixer->mod_clk);
 -	clk_disable_unprepare(mixer->bus_clk);
++	if (mixer->cfg->de_type == SUN8I_MIXER_DE33)
++		list_del(&mixer->pm.list);
++
 +	if (!mixer->clocks_suspended) {
 +		clk_disable_unprepare(mixer->mod_clk);
 +		clk_disable_unprepare(mixer->bus_clk);
@@ -523,7 +524,7 @@ Assisted-by: Claude:claude-opus-5
  enum {
 --- a/drivers/gpu/drm/sun4i/sun8i_tcon_top.c
 +++ b/drivers/gpu/drm/sun4i/sun8i_tcon_top.c
-@@ -219,6 +219,8 @@
+@@ -266,6 +266,8 @@
  	if (ret)
  		goto err_unregister_gates;
  
@@ -532,7 +533,7 @@ Assisted-by: Claude:claude-opus-5
  	dev_set_drvdata(dev, tcon_top);
  
  	return 0;
-@@ -246,8 +248,10 @@
+@@ -293,8 +295,10 @@
  		if (clk_data->hws[i])
  			clk_hw_unregister_gate(clk_data->hws[i]);
  
@@ -544,7 +545,7 @@ Assisted-by: Claude:claude-opus-5
  }
  
  static const struct component_ops sun8i_tcon_top_ops = {
-@@ -297,11 +301,43 @@
+@@ -344,11 +348,43 @@
  MODULE_DEVICE_TABLE(of, sun8i_tcon_top_of_table);
  EXPORT_SYMBOL(sun8i_tcon_top_of_table);
  
@@ -590,15 +591,15 @@ Assisted-by: Claude:claude-opus-5
  };
 --- a/drivers/gpu/drm/sun4i/sun8i_tcon_top.h
 +++ b/drivers/gpu/drm/sun4i/sun8i_tcon_top.h
-@@ -28,6 +28,8 @@
+@@ -32,6 +32,8 @@
  	struct clk_hw_onecell_data	*clk_data;
  	void __iomem			*regs;
  	struct reset_control		*rst;
 +	bool				system_pm;
 +	bool				suspended;
  
- 	/*
- 	 * spinlock is used to synchronize access to same
+ 	unsigned int			tcon_map;
+ 
 --- a/drivers/gpu/drm/sun4i/sunxi_engine.h
 +++ b/drivers/gpu/drm/sun4i/sunxi_engine.h
 @@ -144,6 +144,18 @@

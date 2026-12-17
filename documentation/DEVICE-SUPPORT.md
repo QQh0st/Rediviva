@@ -8,14 +8,14 @@ DDR3 and DDR4 boards stay. Both RAM types shipped on these same models. Memory t
 
 | Model | Device tree | Where the tree lives |
 | --- | --- | --- |
-| RG35XX Plus | `sun50i-h700-anbernic-rg35xx-plus` | Linux 7.2 tree, plus `projects/Rediviva/devices/H700/patches/linux/` |
+| RG35XX Plus | `sun50i-h700-anbernic-rg35xx-plus` | Linux 7.3.9 tree, plus `projects/Rediviva/devices/H700/patches/linux/` |
 | RG35XX Plus, rev6 panel | `sun50i-h700-anbernic-rg35xx-plus-rev6-panel` | `projects/Rediviva/devices/H700/linux/dts/allwinner/` |
 | RG35XX Pro | `sun50i-h700-anbernic-rg35xx-pro` | same dts directory. Model string `Anbernic RG35XX Pro` |
-| RG35XX H | `sun50i-h700-anbernic-rg35xx-h` | Linux 7.2 tree, plus the H700 patch series |
+| RG35XX H | `sun50i-h700-anbernic-rg35xx-h` | Linux 7.3.9 tree, plus the H700 patch series |
 | RG35XX H, rev6 panel | `sun50i-h700-anbernic-rg35xx-h-rev6-panel` | dts directory |
-| RG35XX SP | `sun50i-h700-anbernic-rg35xx-sp` | Linux 7.2 tree, plus the H700 patch series |
+| RG35XX SP | `sun50i-h700-anbernic-rg35xx-sp` | Linux 7.3.9 tree, plus the H700 patch series |
 | RG35XX SP, v2 panel | `sun50i-h700-anbernic-rg35xx-sp-v2-panel` | dts directory |
-| RG35XX (2024) | `sun50i-h700-anbernic-rg35xx-2024` | Linux 7.2 tree, plus the H700 patch series |
+| RG35XX (2024) | `sun50i-h700-anbernic-rg35xx-2024` | Linux 7.3.9 tree, plus the H700 patch series |
 | RG35XX (2024), rev6 panel | `sun50i-h700-anbernic-rg35xx-2024-rev6-panel` | dts directory |
 | RG40XX H | `sun50i-h700-anbernic-rg40xx-h` | dts directory. Model string `Anbernic RG40XX H` |
 | RG40XX H, v2 panel | `sun50i-h700-anbernic-rg40xx-h-v2-panel` | dts directory. Panel compatible `anbernic,rg40xx-v2-panel` (4.0 inch, 640×480) |
@@ -51,7 +51,7 @@ The dts files for those five boards were deleted from `projects/Rediviva/devices
 - `get_kernel_make_extracmd` turns each `<file>` into a kernel make target (`allwinner/<name>.dtb`). That string is `KERNEL_MAKE_EXTRACMD` in `projects/Rediviva/devices/H700/options`.
 - `projects/Rediviva/packages/linux/package.mk` copies out-of-tree dts into the kernel tree, builds those targets, then installs a dtb only when its name is in `config.xml`.
 
-Base trees that are not in `devices/H700/linux/dts/` still build, because they ship inside the Linux 7.2 tarball (`projects/Rediviva/packages/linux/package.mk`, `PKG_VERSION="7.2"`) and the H700 patch series edits them. Those four are `rg35xx-2024`, `rg35xx-h`, `rg35xx-plus`, and `rg35xx-sp`.
+Base trees that are not in `devices/H700/linux/dts/` still build, because they ship inside the Linux 7.3.9 tarball (`projects/Rediviva/packages/linux/package.mk`, `PKG_VERSION="7.3.9"`) and the H700 patch series edits them. Those four are `rg35xx-2024`, `rg35xx-h`, `rg35xx-plus`, and `rg35xx-sp`.
 
 ## Build entry points
 
