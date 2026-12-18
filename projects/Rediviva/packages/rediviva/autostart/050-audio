@@ -13,7 +13,12 @@ then
   systemctl start pipewire-pulse
 fi
 
-### Auto switch between internal and bluetooth devices
+### A new Bluetooth sink becomes the default. module-switch-on-connect
+### is built into pipewire-pulse 1.2.6. It switches toward a sink that
+### just appeared and does not switch back when that sink leaves.
+### WirePlumber's default-node rescan does: the headset node is no
+### longer available, so the onboard speaker or headphone jack is
+### chosen, and the stored headset name is chosen again when it returns.
 pactl load-module module-switch-on-connect blocklist="Dirtywave_M8|DirtyWave_M8|hdmi" 2>/dev/null
 
 ### Set up audio routing (Internal or HDMI)

@@ -1,371 +1,942 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-2.0
+# Copyright (C) 2024-present ROCKNIX (https://github.com/ROCKNIX)
 
-# Source system-wide profile
-. /etc/profile
+# Bluetooth control for the launcher and the boot scripts.
+# One command, one result. stdout is the contract below. Diagnostics
+# stay on stderr. A MAC may be either case; commands use uppercase.
+#
+# Exit codes:
+#   0  success
+#   1  failure
+#   2  no adapter
+#   3  timed out
+#   4  bluetoothd or the pairing agent is not running
+#   5  device is connected, but no PipeWire bluez_output sink appeared
+#
+# status prints "key value" lines. A missing value is "-":
+#   state    enabled, disabled, or no-adapter
+#   adapter  hci name
+#   address  adapter MAC
+#   agent    running or stopped (running means the agent registered)
+#   service  running or stopped
+#   powered  yes or no
+# disabled is exit 0. no-adapter is exit 2.
+#
+# list prints paired or trusted devices, one per line, connected first:
+#   <connected|saved> <gamepad|audio|other> <mac> <name>
+# The name is the rest of the line and may contain spaces.
+# scan prints the same shape with state "seen", and only devices that
+# answered during that scan. It does not turn the radio on when the
+# user has Bluetooth disabled, and it does not reprint stale cache rows.
+#
+# pair, connect, disconnect, and forget take one MAC. pair and connect
+# start bluetoothd and the agent. pair scans for a few seconds first,
+# because BlueZ drops an unpaired device once discovery stops, then
+# pairs that MAC, trusts it, and connects it. Paired and Connected are
+# checked afterwards. A half-finished pair is removed. An audio device
+# then waits up to 10 seconds for its PipeWire sink.
+#
+# bluetoothctl 5.83 paints its lines even when stdout is a pipe. Scan,
+# info, show, and device lists are stripped of those escapes before
+# they are matched.
+#
+# audio-output list prints one sink per line:
+#   <active|available> <speaker|headphones|bluetooth> <sink-name> <friendly name>
+# audio-output get prints the active line. audio-output set makes that
+# sink the default, moves streams that are already playing, and checks
+# the result.
+#
+# save and restore pack /storage/.cache/bluetooth for bluetooth.service.
+# forget refreshes that archive after bluetoothctl remove, so the next
+# start cannot bring a forgotten device back. This script never deletes
+# the cache directory itself.
+#
+# Every bluetoothctl and pactl call sits behind timeout.
 
-# Global variables
-STORAGE_PATH="/storage"
-CACHE_PATH="${STORAGE_PATH}/.cache"
-BACKUP_DIR="${STORAGE_PATH}/roms/backups"
+# shellcheck disable=SC1091
+[ -r /etc/profile ] && . /etc/profile
+
+SYS_BT="${BTCTL_SYS_BT:-/sys/class/bluetooth}"
+RFKILL_ROOT="${BTCTL_RFKILL:-/sys/class/rfkill}"
+CACHE_PATH="${BTCTL_CACHE:-/storage/.cache}"
+BACKUP_DIR="${BTCTL_BACKUP_DIR:-/storage/roms/backups}"
 BACKUP_FILE="${BACKUP_DIR}/bluetooth.tar"
-BT_DEVICE_FILE="/run/bt_device"
-BT_LISTING_FILE="/run/bt_listing"
-BT_LISTING_PID_FILE="/run/bt_listing.pid"
-BT_CONTROL_FILE="/run/bt_discovery_control"
-BT_AGENT_STATUS_FILE="/run/bt_agent_status"
-BT_STATUS_FILE="/run/bt_status"
+AGENT_STATUS="${BTCTL_AGENT_STATUS:-/run/bt_agent_status}"
 
-# Action from command line
-ACTION=$1
+CMD="${1:-}"
 
-# Logging functions
-log_error() {
-    echo "ERROR: $1" >&2
+# Print a status field. An empty value is written as "-".
+field() {
+  _key=$1
+  _value=${2-}
+  if [ -z "${_value}" ]; then
+    _value="-"
+  fi
+  printf '%s %s\n' "${_key}" "${_value}"
 }
 
-log_info() {
-    echo "INFO: $1"
+# One physical line. Tabs and newlines would break the list format.
+one_line() {
+  printf '%s' "${1-}" | tr '\n\r\t' '   ' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//; s/[[:space:]][[:space:]]*/ /g'
 }
 
-# Helper function to check MAC address format
-validate_mac_address() {
-    echo "$1" | grep -qE "^([0-9A-F]{2}:){5}[0-9A-F]{2}$"
-    return $?
+# bluetoothctl wraps [NEW] and [CHG] in color and readline markers
+# (ESC [ ... letter, SOH, STX) and ends lines with CR. BusyBox sed and
+# tr accept this. The ESC byte is inserted by printf so the script
+# stays plain POSIX sh.
+strip_ctl() {
+  _esc=$(printf '\033')
+  tr -d '\r\001\002' | sed "s/${_esc}\\[[0-9;?]*[[:alpha:]]//g"
 }
 
-# Display help information
-do_help() {
-    cat >&2 <<EOF
-Usage: ${1} <command> [options]
-
-Commands:
-    list                        - List trusted bluetooth devices
-    trust <device address>      - Trust a specific device
-    trust input                 - Enter trust input mode
-    remove <device address>     - Remove a device
-    save                        - Backup bluetooth configuration
-    restore                     - Restore bluetooth configuration
-    start_live_devices          - Start monitoring devices
-    stop_live_devices           - Stop monitoring devices
-    enable                      - Enable bluetooth
-    disable                     - Disable bluetooth
-    connect <device address>    - Connect to a device
-    disconnect <device address> - Disconnect from a device
-EOF
+# Uppercase a MAC and accept it only as six hex bytes.
+norm_mac() {
+  _mac=$(printf '%s' "${1-}" | tr 'a-f' 'A-F' | tr -d '[:space:]')
+  printf '%s' "${_mac}" | grep -qE '^[0-9A-F]{2}(:[0-9A-F]{2}){5}$' || return 1
+  printf '%s' "${_mac}"
 }
 
-# Check if bluetooth agent is running
-check_agent_status() {
-    if [ ! -f "${BT_AGENT_STATUS_FILE}" ]; then
-        return 1
-    fi
+# Hard stop for bluetoothctl and pactl. 124 means the timer fired.
+run_to() {
+  _secs=$1
+  shift
+  timeout -k 2 "${_secs}" "$@"
+}
 
-    local pid
-    pid=$(cat "${BT_AGENT_STATUS_FILE}")
-    if ! kill -0 "${pid}" 2>/dev/null; then
-        return 1
-    fi
+setting_get() {
+  if command -v get_setting >/dev/null 2>&1; then
+    get_setting controllers.bluetooth.enabled 2>/dev/null || true
+  fi
+}
 
+setting_set() {
+  if command -v set_setting >/dev/null 2>&1; then
+    set_setting controllers.bluetooth.enabled "$1" >/dev/null 2>&1 || true
+  fi
+}
+
+# First hci device in sysfs. Empty when the radio is not present.
+adapter_name() {
+  _dir=""
+  for _dir in "${SYS_BT}"/hci[0-9]*; do
+    [ -d "${_dir}" ] || continue
+    basename "${_dir}"
     return 0
+  done
+  return 1
 }
 
-# Backup bluetooth configuration
-do_save() {
-    mkdir -p "${BACKUP_DIR}"
-    if (cd "${CACHE_PATH}" && tar cf "${BACKUP_FILE}" bluetooth); then
-        log_info "Bluetooth configuration backed up to ${BACKUP_FILE}"
-        return 0
+# Sysfs address when the node exists. The H700 radio has no address
+# file, so callers fall back to bluetoothctl show.
+adapter_address() {
+  _name=$1
+  _path="${SYS_BT}/${_name}/address"
+  [ -r "${_path}" ] || return 0
+  tr 'a-f' 'A-F' < "${_path}" | tr -d '[:space:]'
+}
+
+# "Controller AA:BB:CC:DD:EE:FF" from bluetoothctl show. Empty when the
+# line is missing or the word is not a MAC.
+controller_mac() {
+  _word=""
+  _word=$(printf '%s\n' "$1" | awk '$1 == "Controller" { print $2; exit }')
+  norm_mac "${_word}" || true
+}
+
+# Soft or hard block on a bluetooth rfkill node.
+rfkill_blocked() {
+  _node=""
+  for _node in "${RFKILL_ROOT}"/rfkill*; do
+    [ -r "${_node}/type" ] || continue
+    [ "$(cat "${_node}/type" 2>/dev/null)" = "bluetooth" ] || continue
+    if [ "$(cat "${_node}/soft" 2>/dev/null)" = "1" ] || [ "$(cat "${_node}/hard" 2>/dev/null)" = "1" ]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+# The user turned Bluetooth on in Settings. Anything else is off.
+user_enabled() {
+  [ "$(setting_get)" = "1" ]
+}
+
+# The agent writes this file only after it has registered and seen an
+# adapter. systemctl alone would report success too early.
+agent_ready() {
+  _pid=""
+  [ -f "${AGENT_STATUS}" ] || return 1
+  _pid=$(tr -d '[:space:]' < "${AGENT_STATUS}")
+  [ -n "${_pid}" ] || return 1
+  kill -0 "${_pid}" 2>/dev/null
+}
+
+service_up() {
+  command -v systemctl >/dev/null 2>&1 || return 1
+  systemctl is-active --quiet bluetooth 2>/dev/null
+}
+
+info_text() {
+  _mac=$1
+  run_to 8 bluetoothctl -- info "${_mac}" 2>/dev/null | strip_ctl || true
+}
+
+info_field() {
+  _key=$1
+  _text=$2
+  printf '%s\n' "${_text}" | sed -n "s/^[[:space:]]*${_key}:[[:space:]]*//p" | head -n 1
+}
+
+# 0 when the text is not a hex integer. Dash accepts 0x in arithmetic.
+hex_num() {
+  _v=${1-}
+  case "${_v}" in
+    0x*|0X*) ;;
+    "") printf '0'; return ;;
+    *) _v="0x${_v}" ;;
+  esac
+  _h=${_v#0x}
+  _h=${_h#0X}
+  case "${_h}" in
+    ""|*[!0-9A-Fa-f]*) printf '0'; return ;;
+  esac
+  # shellcheck disable=SC2059
+  printf '%s' "$((_v))"
+}
+
+# gamepad, audio, or other. Keyboards and mice stay other.
+# Icon wins, then the BLE appearance value, then the classic class,
+# then an audio UUID. BLE gamepads often have no class at all.
+device_type() {
+  _icon=$1
+  _appear=$2
+  _class=$3
+  _uuids=$(printf '%s' "$4" | tr 'A-F' 'a-f')
+  _n=0
+  _major=0
+  _minor=0
+  _sub=0
+  _cat=0
+
+  case "${_icon}" in
+    input-gaming) printf 'gamepad'; return ;;
+    input-keyboard|input-mouse|input-tablet) printf 'other'; return ;;
+    audio-*) printf 'audio'; return ;;
+  esac
+
+  _n=$(hex_num "${_appear}")
+  if [ "${_n}" -ne 0 ]; then
+    _cat=$(( (_n >> 6) & 1023 ))
+    _sub=$(( _n & 63 ))
+    if [ "${_cat}" -eq 15 ]; then
+      case "${_sub}" in
+        3|4) printf 'gamepad'; return ;;
+        1|2) printf 'other'; return ;;
+      esac
+    fi
+  fi
+
+  _n=$(hex_num "${_class}")
+  if [ "${_n}" -ne 0 ]; then
+    _major=$(( (_n >> 8) & 31 ))
+    _minor=$(( (_n >> 2) & 63 ))
+    _sub=$(( _minor & 15 ))
+    if [ "${_major}" -eq 4 ]; then
+      printf 'audio'
+      return
+    fi
+    if [ "${_major}" -eq 5 ]; then
+      case "${_sub}" in
+        1|2) printf 'gamepad'; return ;;
+      esac
+      if [ $(( _minor & 48 )) -ne 0 ]; then
+        printf 'other'
+        return
+      fi
+    fi
+  fi
+
+  case "${_uuids}" in
+    *0000110a*|*0000110b*|*0000110d*|*0000110e*|*00001108*|*0000111e*|*0000111f*)
+      printf 'audio'
+      return
+      ;;
+  esac
+  printf 'other'
+}
+
+type_of_mac() {
+  _text=$(info_text "$1")
+  _icon=$(info_field Icon "${_text}")
+  _appear=$(info_field Appearance "${_text}")
+  _class=$(info_field Class "${_text}")
+  _uuids=$(printf '%s\n' "${_text}" | sed -n 's/^[[:space:]]*UUID:[[:space:]]*//p' | tr '\n' ' ')
+  device_type "${_icon}" "${_appear}" "${_class}" "${_uuids}"
+}
+
+name_of_info() {
+  _text=$1
+  _fallback=$2
+  _name=$(info_field Alias "${_text}")
+  if [ -z "${_name}" ]; then
+    _name=$(info_field Name "${_text}")
+  fi
+  if [ -z "${_name}" ]; then
+    _name=${_fallback}
+  fi
+  one_line "${_name}"
+}
+
+# Start bluetoothd, wait until the agent has registered, and power the
+# adapter. Used by enable, pair, and connect. Scan does not call this
+# when the user has Bluetooth turned off.
+stack_up() {
+  _name=""
+  _n=0
+  _rc=0
+  _name=$(adapter_name) || exit 2
+  setting_set 1
+  if command -v rfkill >/dev/null 2>&1; then
+    rfkill unblock bluetooth >/dev/null 2>&1 || true
+  fi
+  if ! command -v systemctl >/dev/null 2>&1; then
+    exit 4
+  fi
+  systemctl start bluetooth >/dev/null 2>&1 || true
+  _n=0
+  while [ "${_n}" -lt 10 ]; do
+    if service_up; then
+      break
+    fi
+    sleep 0.5
+    _n=$((_n + 1))
+  done
+  service_up || exit 4
+  systemctl start bluetooth-agent >/dev/null 2>&1 || true
+  _n=0
+  while [ "${_n}" -lt 10 ]; do
+    if agent_ready; then
+      break
+    fi
+    sleep 0.5
+    _n=$((_n + 1))
+  done
+  agent_ready || exit 4
+  run_to 4 bluetoothctl -- power on >/dev/null 2>&1
+  _rc=$?
+  if [ "${_rc}" -eq 124 ]; then
+    exit 3
+  fi
+  if [ "${_rc}" -ne 0 ]; then
+    exit 4
+  fi
+}
+
+cmd_status() {
+  _name=""
+  _state=""
+  _addr=""
+  _agent="stopped"
+  _service="stopped"
+  _powered=""
+  _show=""
+  _rc=0
+  _name=$(adapter_name || true)
+  if rfkill_blocked || ! user_enabled; then
+    if [ -z "${_name}" ]; then
+      _state="disabled"
     else
-        log_error "Failed to backup bluetooth configuration"
-        return 1
+      _state="disabled"
     fi
-}
-
-# Restore bluetooth configuration
-do_restore() {
-    if [ ! -f "${BACKUP_FILE}" ]; then
-        log_error "Backup file ${BACKUP_FILE} not found"
-        return 1
-    fi
-
-    if (cd "${CACHE_PATH}" && tar xf "${BACKUP_FILE}"); then
-        log_info "Bluetooth configuration restored from ${BACKUP_FILE}"
-        return 0
+  elif [ -z "${_name}" ]; then
+    field state no-adapter
+    field adapter "-"
+    field address "-"
+    field agent stopped
+    field service stopped
+    field powered "-"
+    exit 2
+  else
+    _state="enabled"
+  fi
+  if [ -n "${_name}" ]; then
+    _addr=$(adapter_address "${_name}")
+  fi
+  if agent_ready; then
+    _agent="running"
+  fi
+  if service_up; then
+    _service="running"
+  fi
+  if [ "${_service}" = "running" ] && [ -n "${_name}" ]; then
+    _show=$(run_to 8 bluetoothctl -- show 2>/dev/null) || _rc=$?
+    _show=$(printf '%s\n' "${_show}" | strip_ctl)
+    if [ "${_rc}" -eq 124 ]; then
+      _powered=""
     else
-        log_error "Failed to restore bluetooth configuration"
-        return 1
+      _powered=$(info_field Powered "${_show}")
     fi
+    # No /sys/class/bluetooth/hci0/address on this radio.
+    if [ -z "${_addr}" ]; then
+      _addr=$(controller_mac "${_show}")
+    fi
+  fi
+  field state "${_state}"
+  field adapter "${_name}"
+  field address "${_addr}"
+  field agent "${_agent}"
+  field service "${_service}"
+  field powered "${_powered}"
+  if [ "${_state}" = "no-adapter" ]; then
+    exit 2
+  fi
+  exit 0
 }
 
-# List paired devices
-do_list() {
-    find "${CACHE_PATH}/bluetooth" -type f -name info | while read -r FILE; do
-        if grep -qE '^Trusted=true$' "${FILE}"; then
-            DEVNAME=$(grep -E '^Name=' "${FILE}" | sed -e s+"^Name="++)
-            DEVCLASS=$(grep -E '^Class=' "${FILE}" | sed -e s+"^Class="++)
-            DEVADDR=$(basename "$(dirname "${FILE}")")
+# Paired and trusted devices. Connected rows sort first, then by name.
+cmd_list() {
+  _name=""
+  _mac=""
+  _line=""
+  _text=""
+  _devname=""
+  _type=""
+  _state=""
+  _key=""
+  _rows=""
+  _sort=""
+  adapter_name >/dev/null || exit 2
+  if ! service_up; then
+    exit 0
+  fi
+  _rows=$(mktemp)
+  _sort=$(mktemp)
+  {
+    run_to 8 bluetoothctl -- devices Connected 2>/dev/null || true
+    run_to 8 bluetoothctl -- devices Paired 2>/dev/null || true
+    run_to 8 bluetoothctl -- devices Trusted 2>/dev/null || true
+  } | strip_ctl | while IFS= read -r _line; do
+    case "${_line}" in
+      "Device "*) ;;
+      *) continue ;;
+    esac
+    _mac=$(printf '%s' "${_line}" | awk '{print $2}')
+    _mac=$(norm_mac "${_mac}") || continue
+    printf '%s\n' "${_mac}"
+  done | awk '!seen[$0]++' > "${_rows}"
 
-            DEVTYPE=""
-            case "${DEVCLASS}" in
-                "0x002508"|"0x000508") DEVTYPE="joystick" ;;
-            esac
-
-            # Check connection status
-            if bluetoothctl -- info "${DEVADDR}" | grep -q "Connected: yes"; then
-                CONNECTED="yes"
-            else
-                CONNECTED="no"
-            fi
-
-            echo "<device id=\"${DEVADDR}\" name=\"${DEVNAME}\" type=\"${DEVTYPE}\" connected=\"${CONNECTED}\" />"
-        fi
-    done
-}
-
-# Clean up device listing resources
-cleanup_devlist() {
-    local tail_pid
-
-    # Stop the tail process if running
-    if [ -f "${BT_LISTING_PID_FILE}" ]; then
-        tail_pid=$(cat "${BT_LISTING_PID_FILE}")
-        if [ -n "${tail_pid}" ]; then
-            kill -15 "${tail_pid}" 2>/dev/null
-        fi
-        rm -f "${BT_LISTING_PID_FILE}"
-    fi
-
-    # Signal stop via control file
-    echo "stop" > "${BT_CONTROL_FILE}"
-
-    # Clean up files
-    rm -f "${BT_LISTING_FILE}" "${BT_DEVICE_FILE}"
-}
-
-# Start device listing
-do_devlist() {
-    # Check if agent is running
-    if ! check_agent_status; then
-        log_error "Bluetooth agent is not running"
-        return 1
-    fi
-
-    # Initialize files
-    if ! > "${BT_DEVICE_FILE}"; then
-        log_error "Cannot create device file"
-        return 1
-    fi
-
-    if ! > "${BT_LISTING_FILE}"; then
-        log_error "Cannot create listing file"
-        return 1
-    fi
-
-    # Signal start via control file
-    echo "start" > "${BT_CONTROL_FILE}"
-
-    # Start monitoring in background
-    tail -f "${BT_LISTING_FILE}" &
-    echo $! > "${BT_LISTING_PID_FILE}"
-
-    # Set up cleanup on script exit
-    trap cleanup_devlist EXIT INT TERM
-
-    # Wait for the tail process
-    wait $(cat "${BT_LISTING_PID_FILE}")
-}
-
-# Stop device listing
-do_stopdevlist() {
-    cleanup_devlist
-}
-
-# Remove a device
-do_remove() {
-    local DEV="$1"
-
-    if ! validate_mac_address "${DEV}"; then
-        log_error "Invalid device address format"
-        return 1
-    fi
-
-    # Remove device using bluetoothctl
-    (echo "untrust ${DEV}"; echo "remove ${DEV}") | bluetoothctl >/dev/null 2>&1
-
-    # Remove device files
-    find "${CACHE_PATH}/bluetooth" -name "${DEV}" -exec rm -rf {} +
-
-    # Backup new configuration
-    do_save
-    log_info "Device ${DEV} removed successfully"
-}
-
-# Trust a device
-do_trust() {
-    local TRUSTDEV="$1"
-
-    # Check if agent is running
-    if ! check_agent_status; then
-        log_error "Bluetooth agent is not running"
-        return 1
-    fi    # This was the problem - had } instead of fi
-
-    # Validate input for device address
-    if [ "${TRUSTDEV}" != "input" ]; then
-        if ! validate_mac_address "${TRUSTDEV}"; then
-            log_error "Invalid device address format"
-            return 1
-        fi
-    fi
-
-    # Write device to control file
-    echo "${TRUSTDEV}" > "${BT_DEVICE_FILE}" || return 1
-
-    local LAST_MSG=""
-    local NEW_MSG=""
-    local N=60
-
-    while [ $N -gt 0 ]; do
-        if [ -f "${BT_STATUS_FILE}" ]; then
-            NEW_MSG=$(cat "${BT_STATUS_FILE}")
-            if [ "${LAST_MSG}" != "${NEW_MSG}" ]; then
-                LAST_MSG="${NEW_MSG}"
-                echo "${NEW_MSG}"
-            fi
-        fi
-
-        if [ "${TRUSTDEV}" != "input" ]; then
-            if do_list | grep -q "id=\"${TRUSTDEV}\""; then
-                break
-            fi
-        fi
-
-        sleep 1
-        N=$((N-1))
-    done
-
-    do_save
-}
-
-# Enable bluetooth
-do_enable() {
-    set_setting controllers.bluetooth.enabled 1
-    systemctl start bluetooth
-    systemctl start bluetooth-agent
-
-    # Wait for agent to start (up to 5 seconds)
-    local n=0
-    while [ $n -lt 10 ]; do
-        if check_agent_status; then
-            log_info "Bluetooth agent started successfully"
-            return 0
-        fi
-        sleep 0.5
-        n=$((n + 1))
-    done
-
-    log_error "Failed to start bluetooth agent"
-    return 1
-}
-
-# Disable bluetooth
-do_disable() {
-    set_setting controllers.bluetooth.enabled 0
-    systemctl stop bluetooth-agent
-    systemctl stop bluetooth
-    log_info "Bluetooth disabled"
-}
-
-# Connect to a device
-do_connect() {
-    local DEV="$1"
-
-    if ! validate_mac_address "${DEV}"; then
-        log_error "Invalid device address format"
-        return 1
-    fi
-
-    if bluetoothctl -- info "${DEV}" | grep -q "Connected: yes"; then
-        log_info "Device ${DEV} is already connected"
-        return 0
-    fi
-
-    log_info "Attempting to connect to device ${DEV}..."
-    if bluetoothctl -- connect "${DEV}"; then
-        log_info "Successfully connected to device ${DEV}"
-        return 0
+  while IFS= read -r _mac; do
+    [ -n "${_mac}" ] || continue
+    _text=$(info_text "${_mac}")
+    _devname=$(name_of_info "${_text}" "${_mac}")
+    _type=$(device_type \
+      "$(info_field Icon "${_text}")" \
+      "$(info_field Appearance "${_text}")" \
+      "$(info_field Class "${_text}")" \
+      "$(printf '%s\n' "${_text}" | sed -n 's/^[[:space:]]*UUID:[[:space:]]*//p' | tr '\n' ' ')")
+    if [ "$(info_field Connected "${_text}")" = "yes" ]; then
+      _key="0"
+      _state="connected"
+    elif [ "$(info_field Paired "${_text}")" = "yes" ] || [ "$(info_field Trusted "${_text}")" = "yes" ]; then
+      _key="1"
+      _state="saved"
     else
-        log_error "Failed to connect to device ${DEV}"
-        return 1
+      continue
     fi
+    printf '%s\t%s\t%s\t%s\t%s\n' "${_key}" "${_devname}" "${_state}" "${_type}" "${_mac}"
+  done < "${_rows}" | sort -t "$(printf '\t')" -k1,1 -k2,2 > "${_sort}"
+
+  while IFS="$(printf '\t')" read -r _key _devname _state _type _mac; do
+    [ -n "${_mac}" ] || continue
+    printf '%s %s %s %s\n' "${_state}" "${_type}" "${_mac}" "${_devname}"
+  done < "${_sort}"
+  rm -f "${_rows}" "${_sort}"
+  exit 0
 }
 
-# Disconnect from a device
-do_disconnect() {
-    local DEV="$1"
-
-    if ! validate_mac_address "${DEV}"; then
-        log_error "Invalid device address format"
-        return 1
-    fi
-
-    if ! bluetoothctl -- info "${DEV}" | grep -q "Connected: yes"; then
-        log_error "Device ${DEV} is not connected"
-        return 1
-    fi
-
-    if bluetoothctl -- disconnect "${DEV}"; then
-        log_info "Successfully disconnected device ${DEV}"
-        return 0
-    else
-        log_error "Failed to disconnect device ${DEV}"
-        return 1
-    fi
-}
-
-# Main command processing
-case "${ACTION}" in
-    "list")
-        do_list
-        ;;
-    "trust")
-        [ -z "$2" ] && { do_help "${0}"; exit 1; }
-        do_trust "$2"
-        ;;
-    "remove")
-        [ -z "$2" ] && { do_help "${0}"; exit 1; }
-        do_remove "$2"
-        ;;
-    "save")
-        do_save
-        ;;
-    "restore")
-        do_restore
-        ;;
-    "start_live_devices"|"live_devices")
-        do_devlist
-        ;;
-    "stop_live_devices")
-        do_stopdevlist
-        ;;
-    "enable")
-        do_enable
-        ;;
-    "disable")
-        do_disable
-        ;;
-    "connect")
-        [ -z "$2" ] && { do_help "${0}"; exit 1; }
-        do_connect "$2"
-        ;;
-    "disconnect")
-        [ -z "$2" ] && { do_help "${0}"; exit 1; }
-        do_disconnect "$2"
-        ;;
+# MACs that advertised during this scan. A cache row with no RSSI, name,
+# or [NEW] line was not on the air.
+scan_seen_macs() {
+  _line=$1
+  _rest=""
+  _mac=""
+  _tail=""
+  case "${_line}" in
+    "[NEW] Device "*) ;;
+    "[CHG] Device "*) ;;
+    *) return 1 ;;
+  esac
+  _rest=${_line#*Device }
+  _mac=${_rest%% *}
+  _tail=${_rest#"${_mac}"}
+  _tail=${_tail# }
+  _mac=$(norm_mac "${_mac}") || return 1
+  case "${_line}" in
+    "[NEW] Device "*) ;;
     *)
-        do_help "${0}"
-        exit 1
-        ;;
-esac
+      case "${_tail}" in
+        RSSI:*|TxPower:*|ManufacturerData*|Name:*|Alias:*|Appearance:*|Icon:*|Class:*|UUIDs:*) ;;
+        *) return 1 ;;
+      esac
+      ;;
+  esac
+  printf '%s\n' "${_mac}"
+}
 
-exit 0
+cmd_scan() {
+  _sec=${1:-15}
+  _rc=0
+  _out=""
+  _mac=""
+  _text=""
+  _devname=""
+  _type=""
+  _rows=""
+  _sort=""
+  case "${_sec}" in
+    ""|*[!0-9]*) exit 1 ;;
+  esac
+  if [ "${_sec}" -lt 1 ] || [ "${_sec}" -gt 60 ]; then
+    exit 1
+  fi
+  adapter_name >/dev/null || exit 2
+  # Leave a disabled radio alone. Enable is a separate command.
+  if ! user_enabled || rfkill_blocked; then
+    exit 1
+  fi
+  if ! service_up; then
+    systemctl start bluetooth >/dev/null 2>&1 || true
+    sleep 0.5
+  fi
+  service_up || exit 4
+  run_to 8 bluetoothctl -- power on >/dev/null 2>&1 || _rc=$?
+  if [ "${_rc}" -eq 124 ]; then
+    exit 3
+  fi
+  _out=$(run_to $((_sec + 3)) bluetoothctl --timeout "${_sec}" scan on 2>&1) || _rc=$?
+  _out=$(printf '%s\n' "${_out}" | strip_ctl)
+  if [ "${_rc}" -eq 124 ]; then
+    exit 3
+  fi
+  _rows=$(mktemp)
+  _sort=$(mktemp)
+  printf '%s\n' "${_out}" | while IFS= read -r _line; do
+    scan_seen_macs "${_line}" || true
+  done | awk '!seen[$0]++' > "${_rows}"
+
+  while IFS= read -r _mac; do
+    [ -n "${_mac}" ] || continue
+    _text=$(info_text "${_mac}")
+    if [ "$(info_field Paired "${_text}")" = "yes" ] || [ "$(info_field Trusted "${_text}")" = "yes" ]; then
+      continue
+    fi
+    _devname=$(name_of_info "${_text}" "${_mac}")
+    _type=$(device_type \
+      "$(info_field Icon "${_text}")" \
+      "$(info_field Appearance "${_text}")" \
+      "$(info_field Class "${_text}")" \
+      "$(printf '%s\n' "${_text}" | sed -n 's/^[[:space:]]*UUID:[[:space:]]*//p' | tr '\n' ' ')")
+    printf '%s\t%s\t%s\t%s\n' "${_devname}" "${_type}" "${_mac}" "seen"
+  done < "${_rows}" | sort -t "$(printf '\t')" -k1,1 > "${_sort}"
+
+  while IFS="$(printf '\t')" read -r _devname _type _mac _state; do
+    [ -n "${_mac}" ] || continue
+    printf '%s %s %s %s\n' "${_state}" "${_type}" "${_mac}" "${_devname}"
+  done < "${_sort}"
+  rm -f "${_rows}" "${_sort}"
+  exit 0
+}
+
+# Drop a device we just tried to pair when it did not end up connected.
+# An audio device that connected but has no sink is kept.
+remove_half() {
+  _mac=$1
+  run_to 8 bluetoothctl -- remove "${_mac}" >/dev/null 2>&1 || true
+}
+
+# True when this MAC's bluez_output sink is in the PipeWire graph.
+sink_ready() {
+  _under=$(printf '%s' "$1" | tr ':' '_')
+  run_to 5 pactl list short sinks 2>/dev/null | grep -i -F "bluez_output.${_under}" >/dev/null 2>&1
+}
+
+# Audio devices need a sink. Other devices are done once Connected is yes.
+wait_audio_sink() {
+  _mac=$1
+  _type=$2
+  _n=0
+  if [ "${_type}" != "audio" ]; then
+    return 0
+  fi
+  while [ "${_n}" -lt 20 ]; do
+    if sink_ready "${_mac}"; then
+      return 0
+    fi
+    sleep 0.5
+    _n=$((_n + 1))
+  done
+  return 1
+}
+
+confirm_link() {
+  _mac=$1
+  _text=$(info_text "${_mac}")
+  [ "$(info_field Paired "${_text}")" = "yes" ] && [ "$(info_field Connected "${_text}")" = "yes" ]
+}
+
+cmd_pair() {
+  _mac=""
+  _text=""
+  _paired_before=""
+  _connected_before=""
+  _rc=0
+  _type=""
+  _mac=$(norm_mac "${1-}") || exit 1
+  stack_up
+  _text=$(info_text "${_mac}")
+  _paired_before=$(info_field Paired "${_text}")
+  _connected_before=$(info_field Connected "${_text}")
+  # Discovery has to still be running, or BlueZ answers "not available"
+  # for an address it saw a moment ago. The pair command itself stays
+  # on a 12 second limit.
+  run_to 9 bluetoothctl --timeout 6 scan on >/dev/null 2>&1 || true
+  run_to 12 bluetoothctl -- pair "${_mac}" >/dev/null 2>&1 || _rc=$?
+  if [ "${_rc}" -eq 124 ]; then
+    if [ "${_paired_before}" != "yes" ] || [ "${_connected_before}" != "yes" ]; then
+      remove_half "${_mac}"
+    fi
+    exit 3
+  fi
+  run_to 8 bluetoothctl -- trust "${_mac}" >/dev/null 2>&1 || _rc=$?
+  if [ "${_rc}" -eq 124 ]; then
+    remove_half "${_mac}"
+    exit 3
+  fi
+  _rc=0
+  run_to 12 bluetoothctl -- connect "${_mac}" >/dev/null 2>&1 || _rc=$?
+  if [ "${_rc}" -eq 124 ]; then
+    if [ "${_paired_before}" != "yes" ] || [ "${_connected_before}" != "yes" ]; then
+      remove_half "${_mac}"
+    fi
+    exit 3
+  fi
+  if ! confirm_link "${_mac}"; then
+    if [ "${_paired_before}" != "yes" ] || [ "${_connected_before}" != "yes" ]; then
+      remove_half "${_mac}"
+    fi
+    exit 1
+  fi
+  _type=$(type_of_mac "${_mac}")
+  if ! wait_audio_sink "${_mac}" "${_type}"; then
+    exit 5
+  fi
+  exit 0
+}
+
+cmd_connect() {
+  _mac=""
+  _rc=0
+  _type=""
+  _mac=$(norm_mac "${1-}") || exit 1
+  stack_up
+  run_to 8 bluetoothctl -- trust "${_mac}" >/dev/null 2>&1 || true
+  run_to 12 bluetoothctl -- connect "${_mac}" >/dev/null 2>&1 || _rc=$?
+  if [ "${_rc}" -eq 124 ]; then
+    exit 3
+  fi
+  if ! confirm_link "${_mac}"; then
+    exit 1
+  fi
+  _type=$(type_of_mac "${_mac}")
+  if ! wait_audio_sink "${_mac}" "${_type}"; then
+    exit 5
+  fi
+  exit 0
+}
+
+cmd_disconnect() {
+  _mac=""
+  _rc=0
+  _text=""
+  _mac=$(norm_mac "${1-}") || exit 1
+  adapter_name >/dev/null || exit 2
+  if ! service_up; then
+    exit 4
+  fi
+  _text=$(info_text "${_mac}")
+  if [ "$(info_field Connected "${_text}")" != "yes" ]; then
+    exit 0
+  fi
+  run_to 10 bluetoothctl -- disconnect "${_mac}" >/dev/null 2>&1 || _rc=$?
+  if [ "${_rc}" -eq 124 ]; then
+    exit 3
+  fi
+  _text=$(info_text "${_mac}")
+  if [ "$(info_field Connected "${_text}")" = "yes" ]; then
+    exit 1
+  fi
+  exit 0
+}
+
+cmd_save() {
+  if [ ! -d "${CACHE_PATH}/bluetooth" ]; then
+    echo "Bluetooth cache is missing" >&2
+    exit 1
+  fi
+  mkdir -p "${BACKUP_DIR}"
+  if (cd "${CACHE_PATH}" && tar cf "${BACKUP_FILE}" bluetooth); then
+    exit 0
+  fi
+  echo "Bluetooth backup failed" >&2
+  exit 1
+}
+
+cmd_restore() {
+  if [ ! -f "${BACKUP_FILE}" ]; then
+    echo "Bluetooth backup is missing" >&2
+    exit 1
+  fi
+  mkdir -p "${CACHE_PATH}"
+  if (cd "${CACHE_PATH}" && tar xf "${BACKUP_FILE}"); then
+    exit 0
+  fi
+  echo "Bluetooth restore failed" >&2
+  exit 1
+}
+
+cmd_forget() {
+  _mac=""
+  _rc=0
+  _text=""
+  _mac=$(norm_mac "${1-}") || exit 1
+  adapter_name >/dev/null || exit 2
+  if ! service_up; then
+    systemctl start bluetooth >/dev/null 2>&1 || true
+    sleep 0.5
+  fi
+  service_up || exit 4
+  run_to 6 bluetoothctl -- remove "${_mac}" >/dev/null 2>&1 || _rc=$?
+  if [ "${_rc}" -eq 124 ]; then
+    exit 3
+  fi
+  _text=$(info_text "${_mac}")
+  if [ "$(info_field Paired "${_text}")" = "yes" ] || [ "$(info_field Trusted "${_text}")" = "yes" ]; then
+    exit 1
+  fi
+  # The tar is what bluetoothd unpacks on the next start. Refresh it
+  # now, or a device removed from the live cache comes back after sleep.
+  cmd_save
+}
+
+cmd_enable() {
+  stack_up
+  exit 0
+}
+
+cmd_disable() {
+  _i=0
+  setting_set 0
+  # Stopping bluetoothd stops the agent through BindsTo. Stopping the
+  # agent by itself would just make Upholds start it again.
+  if command -v systemctl >/dev/null 2>&1; then
+    systemctl stop bluetooth >/dev/null 2>&1 || true
+  fi
+  while [ "${_i}" -lt 10 ]; do
+    if ! service_up && ! agent_ready; then
+      exit 0
+    fi
+    sleep 0.2
+    _i=$((_i + 1))
+  done
+  exit 1
+}
+
+# speaker, headphones, or bluetooth. The jack port is part of the
+# onboard card, so a headphone route is not a second Bluetooth sink.
+sink_kind() {
+  _name=$(printf '%s' "$1" | tr '[:upper:]' '[:lower:]')
+  _desc=$(printf '%s' "$2" | tr '[:upper:]' '[:lower:]')
+  _port=$(printf '%s' "$3" | tr '[:upper:]' '[:lower:]')
+  case "${_name}" in
+    *bluez*) printf 'bluetooth'; return ;;
+  esac
+  case "${_name} ${_desc} ${_port}" in
+    *headphone*|*headset*) printf 'headphones'; return ;;
+  esac
+  printf 'speaker'
+}
+
+# Print one sink row. The caller sorts active first, then by the friendly name.
+flush_sink() {
+  _kind=""
+  _friendly=""
+  if [ -z "${_name}" ]; then
+    return 0
+  fi
+  _kind=$(sink_kind "${_name}" "${_desc}" "${_port}")
+  _friendly=$(one_line "${_desc}")
+  if [ -z "${_friendly}" ]; then
+    case "${_kind}" in
+      bluetooth) _friendly="Bluetooth" ;;
+      headphones) _friendly="Headphones" ;;
+      *) _friendly="Speaker" ;;
+    esac
+  fi
+  if [ "${_name}" = "${_default}" ]; then
+    printf '0\tactive\t%s\t%s\t%s\n' "${_kind}" "${_name}" "${_friendly}"
+  else
+    printf '1\tavailable\t%s\t%s\t%s\n' "${_kind}" "${_name}" "${_friendly}"
+  fi
+}
+
+# Walk pactl's long sink list in this shell. A pipe would hide the last sink.
+collect_sinks() {
+  _file=$1
+  _default=$2
+  _name=""
+  _desc=""
+  _port=""
+  _line=""
+  while IFS= read -r _line; do
+    case "${_line}" in
+      "Sink #"*)
+        flush_sink
+        _name=""
+        _desc=""
+        _port=""
+        ;;
+      *"Name: "*)
+        _name=$(printf '%s' "${_line}" | sed 's/^[[:space:]]*Name:[[:space:]]*//')
+        ;;
+      *"Description: "*)
+        _desc=$(printf '%s' "${_line}" | sed 's/^[[:space:]]*Description:[[:space:]]*//')
+        ;;
+      *"Active Port: "*)
+        _port=$(printf '%s' "${_line}" | sed 's/^[[:space:]]*Active Port:[[:space:]]*//')
+        ;;
+    esac
+  done < "${_file}"
+  flush_sink
+}
+
+cmd_audio_list() {
+  _out=""
+  _default=""
+  _rc=0
+  _rows=""
+  _line=""
+  _out=$(run_to 8 pactl list sinks 2>/dev/null) || _rc=$?
+  if [ "${_rc}" -eq 124 ]; then
+    exit 3
+  fi
+  if [ "${_rc}" -ne 0 ]; then
+    exit 1
+  fi
+  _default=$(run_to 8 pactl get-default-sink 2>/dev/null) || _rc=$?
+  if [ "${_rc}" -eq 124 ]; then
+    exit 3
+  fi
+  _default=$(one_line "${_default}")
+  _rows=$(mktemp)
+  _raw=$(mktemp)
+  printf '%s\n' "${_out}" > "${_raw}"
+  collect_sinks "${_raw}" "${_default}" > "${_rows}"
+  sort -t "$(printf '\t')" -k1,1 -k5,5 "${_rows}" | while IFS="$(printf '\t')" read -r _key _flag _kind _name _friendly; do
+    [ -n "${_name}" ] || continue
+    printf '%s %s %s %s\n' "${_flag}" "${_kind}" "${_name}" "${_friendly}"
+  done
+  rm -f "${_rows}" "${_raw}"
+  exit 0
+}
+
+cmd_audio_get() {
+  _line=""
+  _line=$(cmd_audio_list_capture | awk '$1 == "active" { print; exit }')
+  if [ -z "${_line}" ]; then
+    exit 1
+  fi
+  printf '%s\n' "${_line}"
+  exit 0
+}
+
+# list's stdout without exiting, so get and the launcher share one parser.
+cmd_audio_list_capture() {
+  _out=""
+  _default=""
+  _rc=0
+  _rows=""
+  _out=$(run_to 8 pactl list sinks 2>/dev/null) || _rc=$?
+  [ "${_rc}" -eq 0 ] || return 1
+  _default=$(run_to 8 pactl get-default-sink 2>/dev/null) || return 1
+  _default=$(one_line "${_default}")
+  _rows=$(mktemp)
+  _raw=$(mktemp)
+  printf '%s\n' "${_out}" > "${_raw}"
+  collect_sinks "${_raw}" "${_default}" > "${_rows}"
+  sort -t "$(printf '\t')" -k1,1 -k5,5 "${_rows}" | while IFS="$(printf '\t')" read -r _key _flag _kind _name _friendly; do
+    [ -n "${_name}" ] || continue
+    printf '%s %s %s %s\n' "${_flag}" "${_kind}" "${_name}" "${_friendly}"
+  done
+  rm -f "${_rows}" "${_raw}"
+}
+
+cmd_audio_set() {
+  _sink=${1-}
+  _current=""
+  _id=""
+  _rc=0
+  _known=""
+  if [ -z "${_sink}" ]; then
+    exit 1
+  fi
+  _known=$(cmd_audio_list_capture | awk -v sink="${_sink}" '$3 == sink { found = 1 } END { exit !found }') || exit 1
+  run_to 8 pactl set-default-sink "${_sink}" >/dev/null 2>&1 || _rc=$?
+  if [ "${_rc}" -eq 124 ]; then
+    exit 3
+  fi
+  if [ "${_rc}" -ne 0 ]; then
+    exit 1
+  fi
+  run_to 8 pactl list short sink-inputs 2>/dev/null | awk '$1 ~ /^[0-9]+$/ { print $1 }' | while IFS= read -r _id; do
+    [ -n "${_id}" ] || continue
+    run_to 8 pactl move-sink-input "${_id}" "${_sink}" >/dev/null 2>&1 || true
+  done
+  _current=$(run_to 8 pactl get-default-sink 2>/dev/null) || _rc=$?
+  if [ "${_rc}" -eq 124 ]; then
+    exit 3
+  fi
+  _current=$(one_line "${_current}")
+  if [ "${_current}" != "${_sink}" ]; then
+    exit 1
+  fi
+  exit 0
+}
+
+usage() {
+  echo "Usage: $0 {status|list|scan|pair|connect|disconnect|forget|enable|disable|save|restore|audio-output} ..." >&2
+  exit 1
+}
+
+case "${CMD}" in
+  status) cmd_status ;;
+  list) cmd_list ;;
+  scan) cmd_scan "${2:-}" ;;
+  pair) cmd_pair "${2:-}" ;;
+  connect) cmd_connect "${2:-}" ;;
+  disconnect) cmd_disconnect "${2:-}" ;;
+  forget) cmd_forget "${2:-}" ;;
+  enable) cmd_enable ;;
+  disable) cmd_disable ;;
+  save) cmd_save ;;
+  restore) cmd_restore ;;
+  audio-output)
+    case "${2:-}" in
+      list) cmd_audio_list ;;
+      get) cmd_audio_get ;;
+      set) cmd_audio_set "${3:-}" ;;
+      *) usage ;;
+    esac
+    ;;
+  *) usage ;;
+esac

@@ -1,13 +1,17 @@
 [Unit]
-Description=Start bluetooth agent
+Description=Bluetooth pairing agent
+# BindsTo stops this unit when bluetoothd stops, including a crash.
+# bluetooth.service Upholds this unit, so the agent comes back when
+# bluetoothd is running again after sleep or a restart. PartOf only
+# performed the stop half of that.
 After=bluetooth.service
-PartOf=bluetooth.service
+BindsTo=bluetooth.service
 
 [Service]
 Type=simple
 ExecStart=/usr/bin/rediviva-bluetooth-agent
 Restart=on-failure
-RestartSec=5
+RestartSec=2
 
 [Install]
 WantedBy=bluetooth.service

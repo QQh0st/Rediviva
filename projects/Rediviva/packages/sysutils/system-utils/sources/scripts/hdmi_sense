@@ -7,9 +7,21 @@
 
 TMP_STATUS="/run/hdmi-status.last"
 CURRENT_STATE=""
+DEFAULT_SINK=""
 
 # No action on S922X
 [ "${HW_DEVICE}" = "S922X" ] && exit 0
+
+# A connected headset owns the default sink. This runs at boot and on
+# HDMI hotplug, and either one used to point pactl at the onboard
+# speaker or at HDMI while bluez_output was already up. WirePlumber
+# moves the default back to the speaker or the headphone jack when the
+# headset disappears, and back to the headset when it returns.
+if timeout 5 pactl list short sinks 2>/dev/null | grep -q 'bluez_output'; then
+  BT_OWNS_SINK=1
+else
+  BT_OWNS_SINK=0
+fi
 
 for HDMI in /sys/class/drm/card*/card*-HDMI-A-[0-9]/status \
             /sys/class/drm/card*/card*-DP-[0-9]/status
@@ -18,7 +30,9 @@ do
   HDMI_STATE=$(<${HDMI})
   case "${HDMI_STATE}" in
     connected)
-      DEFAULT_SINK=$(pactl list short sinks | awk '/hdmi/ {print $2; exit}')
+      if [ "${BT_OWNS_SINK}" -eq 0 ]; then
+        DEFAULT_SINK=$(timeout 5 pactl list short sinks | awk '/hdmi/ {print $2; exit}')
+      fi
       CURRENT_STATE="${HDMI_STATE}"
       break
       ;;
@@ -28,26 +42,28 @@ do
   esac
 done
 
-if [ -z "${DEFAULT_SINK}" ]
+if [ "${BT_OWNS_SINK}" -eq 0 ] && [ -z "${DEFAULT_SINK}" ]
 then
-  DEFAULT_ID=$(pactl list short cards | awk '! /hdmi/ {print $1; exit}')
-  DEFAULT_SINK=$(pactl list short sinks | awk '! /hdmi/ {print $2; exit}')
+  DEFAULT_ID=$(timeout 5 pactl list short cards | awk '! /hdmi/ {print $1; exit}')
+  DEFAULT_SINK=$(timeout 5 pactl list short sinks | awk '! /hdmi/ && ! /bluez/ {print $2; exit}')
 
   if [ ! -z "${DEFAULT_SINK}" ]
   then
     ### Set the default sink ignoring HDMI
-    pactl set-default-sink ${DEFAULT_SINK}
-    pactl set-default-source ${DEFAULT_SINK}.monitor
+    timeout 5 pactl set-default-sink ${DEFAULT_SINK}
+    timeout 5 pactl set-default-source ${DEFAULT_SINK}.monitor
   fi
 
   if [ ! -z "${DEVICE_PIPEWIRE_PROFILE}" ]
   then
-    pactl set-card-profile ${DEFAULT_ID} ${DEVICE_PIPEWIRE_PROFILE}
+    timeout 5 pactl set-card-profile ${DEFAULT_ID} ${DEVICE_PIPEWIRE_PROFILE}
   fi
 
 fi
 
-pactl set-default-sink ${DEFAULT_SINK}
+if [ "${BT_OWNS_SINK}" -eq 0 ] && [ -n "${DEFAULT_SINK}" ]; then
+  timeout 5 pactl set-default-sink ${DEFAULT_SINK}
+fi
 # Save the HDMI port connection status to avoid duplicate handling.
 # The udev event can be triggered multiple times, so we skip if the status hasn't changed.
 [ -z "${CURRENT_STATE}" ] && exit 0
