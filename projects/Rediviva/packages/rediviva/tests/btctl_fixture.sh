@@ -86,8 +86,9 @@ list_flag() {
 
 case "${cmd}" in
   show)
-    printf 'Controller AA:BB:CC:DD:EE:11\n'
-    printf '\tPowered: %s\n' "$(cat "${BTCTL_STUB_STATE}/powered" 2>/dev/null || echo yes)"
+    # BlueZ colors the controller line. status has to read the MAC anyway.
+    printf '\033[0;94mController AA:BB:CC:DD:EE:11\033[0m\n'
+    printf '\033[0;92m\tPowered: %s\033[0m\n' "$(cat "${BTCTL_STUB_STATE}/powered" 2>/dev/null || echo yes)"
     ;;
   power)
     printf '%s\n' "${2:-}" > "${BTCTL_STUB_STATE}/powered"
@@ -326,6 +327,21 @@ powered yes
 EOF
 cmp -s "${out}" "${work}/expect" || { echo "status mismatch"; cat "${out}"; exit 1; }
 
+# The H700 sysfs node has no address file. show still carries the MAC.
+rm -f "${sys}/hci0/address"
+run_bt status > "${out}" 2> "${err}"
+if ! grep -q '^address AA:BB:CC:DD:EE:11$' "${out}"; then
+  echo "status did not read the controller MAC from show"
+  cat "${out}"
+  exit 1
+fi
+if ! grep -q '^powered yes$' "${out}"; then
+  echo "colored show hid Powered"
+  cat "${out}"
+  exit 1
+fi
+printf '%s\n' 'AA:BB:CC:DD:EE:11' > "${sys}/hci0/address"
+
 expect_rc 2 env PATH="${bin}:${PATH}" BTCTL_STUB_STATE="${state}" \
   BTCTL_SYS_BT="${empty}" BTCTL_AGENT_STATUS="${agent}" BTCTL_LIVE_PID="$$" \
   "${btctl}" status
@@ -373,6 +389,20 @@ if ! grep -q 'scan on' "${state}/log"; then
   exit 1
 fi
 
+# bluetoothctl 5.83 wraps the brackets in color, readline markers, and CR.
+add_dev "AA:BB:CC:DD:EE:07" "Color Pad" no no no "" "" "0x03c4"
+{
+  printf '\001\033[0;94m\002[CHG]\001\033[0m\002 Device AA:BB:CC:DD:EE:05 RSSI: -70\r\n'
+  printf '\033[0;92m[NEW]\033[0m Device AA:BB:CC:DD:EE:07 Color Pad\r\n'
+  printf '\033[0;93m[CHG]\033[0m Device AA:BB:CC:DD:EE:02 Paired: yes\r\n'
+} > "${state}/scan"
+run_bt scan 2 > "${out}" 2> "${err}"
+cat > "${work}/expect" <<'EOF'
+seen gamepad AA:BB:CC:DD:EE:07 Color Pad
+seen gamepad AA:BB:CC:DD:EE:05 Stale Pocket
+EOF
+cmp -s "${out}" "${work}/expect" || { echo "colored scan mismatch"; cat "${out}"; exit 1; }
+
 : > "${state}/log"
 rm -f "${state}/pair_rc"
 add_dev "AA:BB:CC:DD:EE:21" "New Pad" no no no "" "" "0x000508"
@@ -391,6 +421,29 @@ if ! grep -q 'connect AA:BB:CC:DD:EE:21' "${state}/log"; then
 fi
 if grep -q 'remove AA:BB:CC:DD:EE:21' "${state}/log"; then
   echo "successful pair removed the device"
+  exit 1
+fi
+
+# An address with no cache entry is "not available" until discovery runs.
+rm -rf "${state}/dev/AA:BB:CC:DD:EE:30"
+rm -f "${state}/pair_rc"
+: > "${state}/log"
+run_bt pair "AA:BB:CC:DD:EE:30" > "${out}" 2> "${err}"
+scan_at=$(grep -n 'scan on' "${state}/log" | head -n 1 | cut -d: -f1)
+pair_at=$(grep -n ' pair AA:BB:CC:DD:EE:30' "${state}/log" | head -n 1 | cut -d: -f1)
+if [ -z "${scan_at}" ] || [ -z "${pair_at}" ] || [ "${scan_at}" -ge "${pair_at}" ]; then
+  echo "pair did not discover before pairing"
+  cat "${state}/log"
+  exit 1
+fi
+if ! grep -q -- '--timeout 6 scan on' "${state}/log"; then
+  echo "pair discovery was not the 6 second scan"
+  cat "${state}/log"
+  exit 1
+fi
+if [ "$(cat "${state}/dev/AA:BB:CC:DD:EE:30/paired")" != "yes" ] || \
+   [ "$(cat "${state}/dev/AA:BB:CC:DD:EE:30/connected")" != "yes" ]; then
+  echo "uncached pair did not finish paired and connected"
   exit 1
 fi
 

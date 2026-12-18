@@ -31,10 +31,15 @@
 # user has Bluetooth disabled, and it does not reprint stale cache rows.
 #
 # pair, connect, disconnect, and forget take one MAC. pair and connect
-# start bluetoothd and the agent, pair or connect that MAC directly,
-# and check Paired and Connected afterwards. A half-finished pair is
-# removed. An audio device then waits up to 10 seconds for its
-# PipeWire sink.
+# start bluetoothd and the agent. pair scans for a few seconds first,
+# because BlueZ drops an unpaired device once discovery stops, then
+# pairs that MAC, trusts it, and connects it. Paired and Connected are
+# checked afterwards. A half-finished pair is removed. An audio device
+# then waits up to 10 seconds for its PipeWire sink.
+#
+# bluetoothctl 5.83 paints its lines even when stdout is a pipe. Scan,
+# info, show, and device lists are stripped of those escapes before
+# they are matched.
 #
 # audio-output list prints one sink per line:
 #   <active|available> <speaker|headphones|bluetooth> <sink-name> <friendly name>
@@ -76,6 +81,15 @@ one_line() {
   printf '%s' "${1-}" | tr '\n\r\t' '   ' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//; s/[[:space:]][[:space:]]*/ /g'
 }
 
+# bluetoothctl wraps [NEW] and [CHG] in color and readline markers
+# (ESC [ ... letter, SOH, STX) and ends lines with CR. BusyBox sed and
+# tr accept this. The ESC byte is inserted by printf so the script
+# stays plain POSIX sh.
+strip_ctl() {
+  _esc=$(printf '\033')
+  tr -d '\r\001\002' | sed "s/${_esc}\\[[0-9;?]*[[:alpha:]]//g"
+}
+
 # Uppercase a MAC and accept it only as six hex bytes.
 norm_mac() {
   _mac=$(printf '%s' "${1-}" | tr 'a-f' 'A-F' | tr -d '[:space:]')
@@ -113,11 +127,21 @@ adapter_name() {
   return 1
 }
 
+# Sysfs address when the node exists. The H700 radio has no address
+# file, so callers fall back to bluetoothctl show.
 adapter_address() {
   _name=$1
   _path="${SYS_BT}/${_name}/address"
   [ -r "${_path}" ] || return 0
   tr 'a-f' 'A-F' < "${_path}" | tr -d '[:space:]'
+}
+
+# "Controller AA:BB:CC:DD:EE:FF" from bluetoothctl show. Empty when the
+# line is missing or the word is not a MAC.
+controller_mac() {
+  _word=""
+  _word=$(printf '%s\n' "$1" | awk '$1 == "Controller" { print $2; exit }')
+  norm_mac "${_word}" || true
 }
 
 # Soft or hard block on a bluetooth rfkill node.
@@ -155,7 +179,7 @@ service_up() {
 
 info_text() {
   _mac=$1
-  run_to 8 bluetoothctl -- info "${_mac}" 2>/dev/null || true
+  run_to 8 bluetoothctl -- info "${_mac}" 2>/dev/null | strip_ctl || true
 }
 
 info_field() {
@@ -347,10 +371,15 @@ cmd_status() {
   fi
   if [ "${_service}" = "running" ] && [ -n "${_name}" ]; then
     _show=$(run_to 8 bluetoothctl -- show 2>/dev/null) || _rc=$?
+    _show=$(printf '%s\n' "${_show}" | strip_ctl)
     if [ "${_rc}" -eq 124 ]; then
       _powered=""
     else
       _powered=$(info_field Powered "${_show}")
+    fi
+    # No /sys/class/bluetooth/hci0/address on this radio.
+    if [ -z "${_addr}" ]; then
+      _addr=$(controller_mac "${_show}")
     fi
   fi
   field state "${_state}"
@@ -387,7 +416,7 @@ cmd_list() {
     run_to 8 bluetoothctl -- devices Connected 2>/dev/null || true
     run_to 8 bluetoothctl -- devices Paired 2>/dev/null || true
     run_to 8 bluetoothctl -- devices Trusted 2>/dev/null || true
-  } | while IFS= read -r _line; do
+  } | strip_ctl | while IFS= read -r _line; do
     case "${_line}" in
       "Device "*) ;;
       *) continue ;;
@@ -486,6 +515,7 @@ cmd_scan() {
     exit 3
   fi
   _out=$(run_to $((_sec + 3)) bluetoothctl --timeout "${_sec}" scan on 2>&1) || _rc=$?
+  _out=$(printf '%s\n' "${_out}" | strip_ctl)
   if [ "${_rc}" -eq 124 ]; then
     exit 3
   fi
@@ -567,6 +597,10 @@ cmd_pair() {
   _text=$(info_text "${_mac}")
   _paired_before=$(info_field Paired "${_text}")
   _connected_before=$(info_field Connected "${_text}")
+  # Discovery has to still be running, or BlueZ answers "not available"
+  # for an address it saw a moment ago. The pair command itself stays
+  # on a 12 second limit.
+  run_to 9 bluetoothctl --timeout 6 scan on >/dev/null 2>&1 || true
   run_to 12 bluetoothctl -- pair "${_mac}" >/dev/null 2>&1 || _rc=$?
   if [ "${_rc}" -eq 124 ]; then
     if [ "${_paired_before}" != "yes" ] || [ "${_connected_before}" != "yes" ]; then
