@@ -680,6 +680,8 @@ static int theme_has_onion_list(const App *app);
 static int use_onion_text_list(const App *app);
 static void draw_keypad(App *app);
 static void drain_input(void);
+static void poll_controllers(void);
+static void note_controller_hotplug(const SDL_Event *event);
 static void trim_text(char *text);
 static void rediviva_set(const char *key, const char *value);
 static int rediviva_get(const char *key, char *dst, size_t dst_len);
@@ -4959,11 +4961,20 @@ static void draw_wait(App *app, const char *title, int elapsed_ms, int budget_ms
     SDL_RenderPresent(app->renderer);
 }
 
+/* Progress screens and notices take events off the queue themselves.
+   A controller that connects during one of them never reaches the main
+   loop, so open it here before that event is dropped. */
+static void note_controller_hotplug(const SDL_Event *event)
+{
+    if (event->type == SDL_CONTROLLERDEVICEADDED || event->type == SDL_CONTROLLERDEVICEREMOVED)
+        poll_controllers();
+}
+
 static void drain_input(void)
 {
     SDL_Event event;
     while (SDL_PollEvent(&event))
-        ;
+        note_controller_hotplug(&event);
 }
 
 /* Expose, size, and focus are the window events that can leave the
@@ -5092,6 +5103,11 @@ static int run_progress(App *app, char *const argv[], const char *stdin_text, ch
     }
     close(fds[0]);
     trim_text(dst);
+    /* The controller-added event can land after the last drain, once the
+       child has already exited. Take that event, then open any controller
+       SDL already lists before the result notice. */
+    drain_input();
+    poll_controllers();
     return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
 }
 
@@ -5130,11 +5146,13 @@ static void wait_dismiss(App *app, const char *title, const char *body, int ok)
         /* Nothing on this screen is periodic. A timeout leaves it as it was. */
         if (!SDL_WaitEventTimeout(&event, 1000))
             continue;
+        note_controller_hotplug(&event);
         if (dismiss_pressed(&event))
             return;
         if (event.type == SDL_WINDOWEVENT && window_needs_redraw(event.window.event))
             dirty = 1;
         while (SDL_PollEvent(&event)) {
+            note_controller_hotplug(&event);
             if (dismiss_pressed(&event))
                 return;
             if (event.type == SDL_WINDOWEVENT && window_needs_redraw(event.window.event))
@@ -6121,6 +6139,7 @@ static int upgrade_fetch_latest(App *app, char **out)
         draw_upgrade_notice(app, "Checking for System Upgrade",
                             "Asking the update server for the latest image.", "B Cancel");
         while (SDL_PollEvent(&event)) {
+            note_controller_hotplug(&event);
             if (event_is_b(&event))
                 cancelled = 1;
         }
@@ -6259,6 +6278,7 @@ static int upgrade_download_tar(App *app)
         int done;
         draw_upgrade_download(app, upgrade_file_bytes(UPGRADE_PART), app->upgrade_release.size, confirming);
         while (SDL_PollEvent(&event)) {
+            note_controller_hotplug(&event);
             if (event_b_released(&event))
                 await_release = 0;
             if (event_is_a(&event) && confirming) {
@@ -7720,7 +7740,7 @@ static int handle_event(App *app, const SDL_Event *event, int *running, Uint32 *
     if (event->type == SDL_WINDOWEVENT)
         return window_needs_redraw(event->window.event);
     if (event->type == SDL_CONTROLLERDEVICEADDED || event->type == SDL_CONTROLLERDEVICEREMOVED) {
-        poll_controllers();
+        note_controller_hotplug(event);
         return 0;
     }
     if (event->type == SDL_KEYDOWN) {
