@@ -141,13 +141,15 @@ typedef struct Item {
     char image[384];
     char badge[80];
     int disabled;
-    /* Copied from the gamelist at list-open. 0 means draw no rating label. */
+    /* 0 means draw no rating label. A game list copies the scan.
+       Favorites copy the rating stored on the favorite line. */
     int has_rating;
     float rating;
 } Item;
 
 typedef struct TexCache {
     char key[512];
+    FileStamp stamp;
     SDL_Texture *tex;
 } TexCache;
 
@@ -567,6 +569,7 @@ static void clear_cache(App *app)
             SDL_DestroyTexture(app->cache[i].tex);
         app->cache[i].tex = NULL;
         app->cache[i].key[0] = '\0';
+        memset(&app->cache[i].stamp, 0, sizeof(app->cache[i].stamp));
     }
     for (i = 0; i < 5; i++) {
         if (app->rating_tex[i])
@@ -576,35 +579,59 @@ static void clear_cache(App *app)
     app->rating_loaded = 0;
 }
 
+static SDL_Texture *load_cached(App *app, int slot, const char *path, const FileStamp *stamp)
+{
+    SDL_Texture *tex;
+    if (app->cache[slot].tex)
+        SDL_DestroyTexture(app->cache[slot].tex);
+    app->cache[slot].tex = NULL;
+    app->cache[slot].key[0] = '\0';
+    tex = IMG_LoadTexture(app->renderer, path);
+    if (!tex)
+        return NULL;
+    app->cache[slot].tex = tex;
+    app->cache[slot].stamp = *stamp;
+    str_copy(app->cache[slot].key, sizeof(app->cache[slot].key), path);
+    return tex;
+}
+
 static SDL_Texture *cached_texture(App *app, const char *path)
 {
     int i;
     int slot = -1;
+    int found = -1;
+    FileStamp now;
+    int live;
     if (!path || !path[0])
         return NULL;
-    /* A redraw asks for the same icons again. The hit returns before
-       file_exists(), which stats the path. A theme change clears this
-       table, so a replaced file is not kept. */
     for (i = 0; i < 96; i++) {
-        if (app->cache[i].key[0] && strcmp(app->cache[i].key, path) == 0)
-            return app->cache[i].tex;
+        if (app->cache[i].key[0] && strcmp(app->cache[i].key, path) == 0) {
+            found = i;
+            break;
+        }
         if (slot < 0 && !app->cache[i].key[0])
             slot = i;
     }
-    if (!file_exists(path))
-        return NULL;
-    if (slot < 0) {
-        slot = 0;
-        if (app->cache[slot].tex)
-            SDL_DestroyTexture(app->cache[slot].tex);
-        app->cache[slot].tex = NULL;
-        app->cache[slot].key[0] = '\0';
+    /* One stat of this path. An auto save state overwrites the same png,
+       so the path can stay while the picture changes. The other slots
+       stay loaded. A theme change still clears the table. */
+    live = path_stamp(path, &now);
+    if (found >= 0) {
+        if (live && path_stamp_equal(&app->cache[found].stamp, &now))
+            return app->cache[found].tex;
+        if (app->cache[found].tex)
+            SDL_DestroyTexture(app->cache[found].tex);
+        app->cache[found].tex = NULL;
+        app->cache[found].key[0] = '\0';
+        if (!live)
+            return NULL;
+        return load_cached(app, found, path, &now);
     }
-    app->cache[slot].tex = IMG_LoadTexture(app->renderer, path);
-    if (!app->cache[slot].tex)
+    if (!live)
         return NULL;
-    str_copy(app->cache[slot].key, sizeof(app->cache[slot].key), path);
-    return app->cache[slot].tex;
+    if (slot < 0)
+        slot = 0;
+    return load_cached(app, slot, path, &now);
 }
 
 static int system_has_content(const System *system)
@@ -951,7 +978,7 @@ static void recent_state_dir(const App *app, const char *system, char *dst, size
         snprintf(dst, dst_len, "/storage/roms/savestates/%s", system);
 }
 
-static void open_saved_list(App *app, View view, const GameList *list, const char *title)
+static void open_saved_list(App *app, View view, GameList *list, const char *title)
 {
     int i;
     app->view = view;
@@ -959,6 +986,13 @@ static void open_saved_list(App *app, View view, const GameList *list, const cha
     app->open_dir[0] = '\0';
     app->item_count = 0;
     str_copy(app->title, sizeof(app->title), title);
+    if (view == VIEW_FAVORITES) {
+        /* Older lines have no rating field. Look those up once, including
+           no rating, and write them back. A line that already has the
+           field is not read from gamelist.xml again. */
+        if (gamelist_fill_ratings(list) < 0)
+            fprintf(stderr, "onion-launcher: could not store favorite ratings\n");
+    }
     for (i = 0; i < list->count; i++) {
         Item *item;
         if (app->item_count >= (int)(sizeof(app->items) / sizeof(app->items[0])))
@@ -981,7 +1015,10 @@ static void open_saved_list(App *app, View view, const GameList *list, const cha
             str_copy(item->image, sizeof(item->image), list->entries[i].imgpath);
             if (!item->image[0] || !file_exists(item->image))
                 catalog_find_image(list->entries[i].rompath, item->image, sizeof(item->image));
-            item->has_rating = eslist_lookup_rating(list->entries[i].rompath, &item->rating);
+            if (list->entries[i].rating_known && list->entries[i].has_rating) {
+                item->has_rating = 1;
+                item->rating = list->entries[i].rating;
+            }
         }
     }
     /* Recents draws its own empty line. A KIND_INFO row would become a tile. */
@@ -3094,8 +3131,11 @@ static const char *list_hints(const App *app)
         return "A Select";
     if (app->view == VIEW_RECENTS)
         return "A Select  |  B Back  |  Y Favorite  |  Left/Right Page";
-    /* Settings can open a folder through this same view. X stays on game lists. */
-    if (app->view == VIEW_FAVORITES || (app->view == VIEW_GAMES && app->back_view != VIEW_SETTINGS))
+    /* Settings can open a folder through this same view. X stays on game lists.
+       SEL is the physical Select button. The A button is already "Select". */
+    if (app->view == VIEW_FAVORITES)
+        return "A Select  |  B Back  |  Y Favorite  |  X Info  |  SEL Sort";
+    if (app->view == VIEW_GAMES && app->back_view != VIEW_SETTINGS)
         return "A Select  |  B Back  |  Y Favorite  |  X Info";
     if (app->view == VIEW_GAMES)
         return "A Select  |  B Back  |  Y Favorite";
@@ -7202,12 +7242,29 @@ static void go_back(App *app)
     rebuild_home(app);
 }
 
+static void remember_favorite_rating(App *app, const Game *game, ListEntry *entry)
+{
+    float rating = 0;
+    int has;
+    if (!app || !game || !entry)
+        return;
+    /* The game list already parsed this rom. Recents has no rating yet. */
+    if (app->view == VIEW_GAMES) {
+        has = game->has_rating;
+        rating = game->rating;
+    } else
+        has = eslist_lookup_rating(entry->rompath, &rating);
+    list_entry_set_rating(entry, has, rating);
+}
+
 static void toggle_favorite(App *app)
 {
     ListEntry entry;
     Game game;
     if (!current_game(app, &game, &entry) || game.is_dir)
         return;
+    if (!gamelist_contains(&app->favorites, entry.rompath))
+        remember_favorite_rating(app, &game, &entry);
     gamelist_toggle(&app->favorites, &entry);
     gamelist_save(&app->favorites);
     if (app->view == VIEW_FAVORITES) {
@@ -7945,6 +8002,31 @@ static int handle_raw_joystick(App *app, const SDL_Event *event, Uint32 *next_re
     return arm_stick(app, vertical, delta, next_repeat, repeat_delta, repeat_keypad, repeat_adjust, repeat_clock);
 }
 
+/* Select on Favorites. The highlighted rom stays highlighted. */
+static void sort_favorites(App *app)
+{
+    char keep[384];
+    int index;
+    if (!app || app->view != VIEW_FAVORITES || app->favorites.count < 2)
+        return;
+    keep[0] = '\0';
+    if (app->selected >= 0 && app->selected < app->item_count &&
+        app->items[app->selected].kind == KIND_GAME) {
+        int at = app->items[app->selected].game_index;
+        if (at >= 0 && at < app->favorites.count)
+            str_copy(keep, sizeof(keep), app->favorites.entries[at].rompath);
+    }
+    gamelist_sort_by_title(&app->favorites);
+    if (gamelist_save(&app->favorites) != 0)
+        fprintf(stderr, "onion-launcher: could not save sorted favorites\n");
+    open_saved_list(app, VIEW_FAVORITES, &app->favorites, "Favorites");
+    index = gamelist_find_rom(&app->favorites, keep);
+    if (index < 0)
+        return;
+    app->selected = index;
+    ensure_visible(app);
+}
+
 /* 1 when this event changed the picture, including coming back from a
    game: launch_command runs inside the key or button that started it,
    and the present after this returns is the first frame of the menu. */
@@ -8096,7 +8178,13 @@ static int handle_event(App *app, const SDL_Event *event, int *running, Uint32 *
             on_y(app);
         else if (button == SDL_CONTROLLER_BUTTON_X)
             on_x(app);
-        else if (button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER)
+        /* Select is BTN_SELECT on the H700 pad. SDL maps that key to the
+           controller Back button. The H700 gamecontrollerdb line is back:b8. */
+        else if (button == SDL_CONTROLLER_BUTTON_BACK) {
+            if (app->view != VIEW_FAVORITES)
+                return 0;
+            sort_favorites(app);
+        } else if (button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER)
             page_action(app, -1);
         else if (button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER)
             page_action(app, 1);
@@ -8795,6 +8883,25 @@ static int check_recents(App *app, const char *dir, SDL_Surface **frame)
     }
     if (expect_page_mark(*frame, app->font_small, "1/1", hint, 1) != 0)
         rc = -1;
+    /* The auto slot keeps this path and overwrites the png. The first draw
+       cached the red texture. The tile has to show the new picture. */
+    if (write_solid_png(newest, 160, 144, green.r, green.g, green.b) != 0 ||
+        set_mtime(newest, 4000) != 0) {
+        fprintf(stderr, "recents refresh shot was not written\n");
+        return -1;
+    }
+    if (draw_save(app, dir, "recents-refreshed.ppm", frame) != 0)
+        return -1;
+    if (art_pixel(*frame, 100, 160, green, 1) != 0 ||
+        art_pixel(*frame, 100, 160, red, 0) != 0) {
+        fprintf(stderr, "recents tile kept the stale screenshot\n");
+        rc = -1;
+    }
+    if (write_solid_png(newest, 160, 144, red.r, red.g, red.b) != 0 ||
+        set_mtime(newest, 3000) != 0) {
+        fprintf(stderr, "recents shot was not restored\n");
+        return -1;
+    }
     move_selection(app, 1);
     if (app->selected != 0 || app->scroll != 0) {
         fprintf(stderr, "right from the only tile landed on %d scroll %d\n", app->selected, app->scroll);
@@ -9064,6 +9171,10 @@ static int check_shared_chrome(App *app, const char *dir, SDL_Surface **frame)
         if (same_title(*frame, &ref, ivory, "games") != 0 ||
             same_footer(*frame, legend_y, hint, "games", 1) != 0)
             rc = -1;
+        if (frame_shows_text_span(*frame, app->font_small, "SEL Sort", hint, SCREEN_W)) {
+            fprintf(stderr, "game list footer includes SEL Sort\n");
+            rc = -1;
+        }
     } else {
         fprintf(stderr, "shared chrome could not open a game list\n");
         rc = -1;
@@ -9082,6 +9193,11 @@ static int check_shared_chrome(App *app, const char *dir, SDL_Surface **frame)
     if (same_title(*frame, &ref, ivory, "favorites") != 0 ||
         same_footer(*frame, legend_y, hint, "favorites", 1) != 0)
         rc = -1;
+    if (!frame_shows_text_span(*frame, app->font_small, "SEL Sort", hint, SCREEN_W) ||
+        !frame_shows_text_span(*frame, app->font_small, "X Info", hint, SCREEN_W)) {
+        fprintf(stderr, "favorites footer is missing SEL Sort or X Info\n");
+        rc = -1;
+    }
 
     open_settings(app);
     str_copy(app->title, sizeof(app->title), same);

@@ -2,6 +2,16 @@
 #define ONION_UTIL_H
 
 #include <stddef.h>
+#include <sys/types.h>
+#include <time.h>
+
+/* mtime and size of one regular file. A picture cache keeps this so it
+   can reload that file when the bytes change without dropping the rest. */
+typedef struct FileStamp {
+    time_t sec;
+    long nsec;
+    off_t size;
+} FileStamp;
 
 void str_copy(char *dst, size_t dst_len, const char *src);
 void str_tolower_copy(char *dst, size_t dst_len, const char *src);
@@ -42,5 +52,9 @@ void list_page_move(int *selected, int *scroll, int count, int page, int directi
 char *read_file(const char *path, size_t *out_len);
 int file_exists(const char *path);
 int dir_exists(const char *path);
+
+/* 1 when path is a regular file and *out is filled. */
+int path_stamp(const char *path, FileStamp *out);
+int path_stamp_equal(const FileStamp *a, const FileStamp *b);
 
 #endif

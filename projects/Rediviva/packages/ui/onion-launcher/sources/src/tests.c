@@ -2179,6 +2179,315 @@ static void test_upgrade(void)
     expect(upgrade_bytes_required(100) == 100 + headroom, "known size keeps a 256 MiB margin");
 }
 
+static void put_list_entry(ListEntry *entry, const char *label, const char *rom, const char *system)
+{
+    memset(entry, 0, sizeof(*entry));
+    str_copy(entry->label, sizeof(entry->label), label);
+    str_copy(entry->rompath, sizeof(entry->rompath), rom);
+    str_copy(entry->system, sizeof(entry->system), system);
+    str_copy(entry->launch, sizeof(entry->launch), "/usr/bin/runemu.sh");
+    entry->type = 5;
+}
+
+static int near_rating(float value, float want)
+{
+    float delta = value - want;
+    if (delta < 0)
+        delta = -delta;
+    return delta < 0.0001f;
+}
+
+/* The favorite line keeps a rating, including the no-rating value.
+   An older line has no field. recentlist.json uses the same saver and
+   must not grow a rating field. */
+static void test_favorite_ratings(const char *root)
+{
+    char dir[512];
+    char gb[512];
+    char snes[512];
+    char gg[512];
+    char rated_rom[512];
+    char plain_rom[512];
+    char bad_rom[512];
+    char fav[512];
+    char recent[512];
+    char text[4096];
+    GameList list;
+    ListEntry entry;
+    struct stat st;
+    char *raw;
+
+    snprintf(dir, sizeof(dir), "%s/favrate", root);
+    snprintf(gb, sizeof(gb), "%s/gb", dir);
+    snprintf(snes, sizeof(snes), "%s/snes", dir);
+    snprintf(gg, sizeof(gg), "%s/gg", dir);
+    mkdir(dir, 0755);
+    mkdir(gb, 0755);
+    mkdir(snes, 0755);
+    mkdir(gg, 0755);
+    snprintf(rated_rom, sizeof(rated_rom), "%s/Rated.gb", gb);
+    snprintf(plain_rom, sizeof(plain_rom), "%s/Plain.sfc", snes);
+    snprintf(bad_rom, sizeof(bad_rom), "%s/Bad.gg", gg);
+    write_text(rated_rom, "gb");
+    write_text(plain_rom, "sfc");
+    write_text(bad_rom, "gg");
+    snprintf(text, sizeof(text), "%s/gamelist.xml", gb);
+    write_text(text,
+               "<gameList><game><path>./Rated.gb</path><name>Rated</name>"
+               "<rating>0.50</rating></game></gameList>\n");
+    snprintf(text, sizeof(text), "%s/gamelist.xml", snes);
+    write_text(text,
+               "<gameList><game><path>./Plain.sfc</path><name>Plain</name></game></gameList>\n");
+    snprintf(text, sizeof(text), "%s/gamelist.xml", gg);
+    write_text(text,
+               "<gameList><game><path>./Bad.gg</path><name>Bad</name>"
+               "<rating>nope</rating></game></gameList>\n");
+
+    snprintf(recent, sizeof(recent), "%s/recentlist.json", dir);
+    gamelist_init(&list, recent);
+    put_list_entry(&entry, "Rated", rated_rom, "gb");
+    expect(gamelist_push_front(&list, &entry) == 0, "recent push");
+    expect(list.entries[0].rating_known == 0, "a recent has no rating field");
+    expect(gamelist_save(&list) == 0, "save recentlist.json");
+    raw = read_file(recent, NULL);
+    expect(raw && strstr(raw, "rating") == NULL, "recentlist.json has no rating field");
+    free(raw);
+    gamelist_init(&list, recent);
+    expect(gamelist_load(&list) == 1, "recentlist.json still loads");
+    expect(list.entries[0].rating_known == 0, "a loaded recent is not a stored rating");
+
+    snprintf(fav, sizeof(fav), "%s/favourite.json", dir);
+    gamelist_init(&list, fav);
+    put_list_entry(&entry, "Rated", rated_rom, "gb");
+    list_entry_set_rating(&entry, 1, 0.5f);
+    gamelist_push_front(&list, &entry);
+    put_list_entry(&entry, "Zero", rated_rom, "gb");
+    /* A real 0 is a rating. It is not the no-rating value. This is a
+       second rom so the line is not the same path as Rated.gb. */
+    list_entry_set_rating(&entry, 1, 0.0f);
+    entry.rompath[strlen(entry.rompath) - 1] = 'x';
+    write_text(entry.rompath, "x");
+    gamelist_push_front(&list, &entry);
+    put_list_entry(&entry, "None", plain_rom, "snes");
+    list_entry_set_rating(&entry, 0, 0);
+    gamelist_push_front(&list, &entry);
+    put_list_entry(&entry, "High", bad_rom, "gg");
+    list_entry_set_rating(&entry, 1, 1.5f);
+    gamelist_push_front(&list, &entry);
+    expect(gamelist_save(&list) == 0, "save ratings");
+    raw = read_file(fav, NULL);
+    expect(raw && strstr(raw, "\"rating\":0.5000") != NULL, "0.50 is written as a number");
+    expect(raw && strstr(raw, "\"rating\":0.0000") != NULL, "0 is written as a number");
+    expect(raw && strstr(raw, "\"rating\":null") != NULL, "no rating is null");
+    free(raw);
+    gamelist_init(&list, fav);
+    expect(gamelist_load(&list) == 4, "favourite.json with ratings loads");
+    expect(list.entries[3].rating_known && list.entries[3].has_rating &&
+               near_rating(list.entries[3].rating, 0.5f),
+           "stored 0.50 reads back");
+    expect(list.entries[2].rating_known && list.entries[2].has_rating &&
+               near_rating(list.entries[2].rating, 0.0f),
+           "stored 0 reads back as a rating");
+    expect(list.entries[1].rating_known && !list.entries[1].has_rating, "stored null is no rating");
+    expect(list.entries[0].rating_known && !list.entries[0].has_rating, "an out-of-range value is stored as no rating");
+
+    /* Older lines. The first open looks each one up, then later opens do not. */
+    eslist_cache_clear();
+    gamelist_init(&list, fav);
+    {
+        FILE *file = fopen(fav, "w");
+        if (!file) {
+            perror(fav);
+            exit(1);
+        }
+        fprintf(file,
+                "{\"label\":\"Rated\",\"launch\":\"/usr/bin/runemu.sh\",\"type\":5,"
+                "\"imgpath\":\"\",\"rompath\":\"%s\",\"system\":\"gb\",\"command\":\"\"}\n",
+                rated_rom);
+        fprintf(file,
+                "{\"label\":\"Plain\",\"launch\":\"/usr/bin/runemu.sh\",\"type\":5,"
+                "\"imgpath\":\"\",\"rompath\":\"%s\",\"system\":\"snes\",\"command\":\"\"}\n",
+                plain_rom);
+        fprintf(file,
+                "{\"label\":\"Bad\",\"launch\":\"/usr/bin/runemu.sh\",\"type\":5,"
+                "\"imgpath\":\"\",\"rompath\":\"%s\",\"system\":\"gg\",\"command\":\"\"}\n",
+                bad_rom);
+        fprintf(file,
+                "{\"label\":\"Kept\",\"launch\":\"/usr/bin/runemu.sh\",\"type\":5,"
+                "\"imgpath\":\"\",\"rompath\":\"%s\",\"system\":\"gb\",\"command\":\"\","
+                "\"rating\":0.2500}\n",
+                rated_rom);
+        fclose(file);
+    }
+    /* Two lines share Rated.gb. Load keeps both because the file exists. */
+    expect(gamelist_load(&list) == 4, "older favourite.json loads");
+    expect(!list.entries[0].rating_known && !list.entries[1].rating_known && !list.entries[2].rating_known,
+           "older lines have no rating field");
+    expect(list.entries[3].rating_known && list.entries[3].has_rating && near_rating(list.entries[3].rating, 0.25f),
+           "a line that already has a rating is kept");
+    expect(gamelist_fill_ratings(&list) == 3, "three older lines are filled");
+    expect(list.entries[0].has_rating && near_rating(list.entries[0].rating, 0.5f), "gb rating is 0.50");
+    expect(list.entries[1].rating_known && !list.entries[1].has_rating, "a gamelist with no rating stores null");
+    expect(list.entries[2].rating_known && !list.entries[2].has_rating, "an invalid gamelist rating stores null");
+    expect(list.entries[3].has_rating && near_rating(list.entries[3].rating, 0.25f),
+           "the stored 0.25 is not replaced");
+    gamelist_init(&list, fav);
+    expect(gamelist_load(&list) == 4, "filled favourite.json loads");
+    expect(list.entries[0].rating_known && list.entries[1].rating_known && list.entries[2].rating_known,
+           "filled lines have the field");
+    if (stat(fav, &st) != 0) {
+        expect(0, "favourite.json stat");
+        eslist_cache_clear();
+        return;
+    }
+    if (set_mtime(fav, 5000) != 0)
+        expect(0, "favourite.json mtime");
+    snprintf(text, sizeof(text), "%s/gamelist.xml", gb);
+    write_text(text,
+               "<gameList><game><path>./Rated.gb</path><name>Rated</name>"
+               "<rating>0.10</rating></game></gameList>\n");
+    eslist_cache_clear();
+    expect(gamelist_fill_ratings(&list) == 0, "a second open does not look ratings up");
+    expect(list.entries[0].has_rating && near_rating(list.entries[0].rating, 0.5f),
+           "a later gamelist edit does not change the stored rating");
+    expect(stat(fav, &st) == 0 && st.st_mtime == 5000, "the second open does not rewrite favourite.json");
+    eslist_cache_clear();
+}
+
+/* Select sorts the displayed title, ignoring case, and keeps equal titles
+   in their old order. The highlighted rom is found again after the move. */
+static void test_favorite_sort(const char *root)
+{
+    char dir[512];
+    char fav[512];
+    char path[512];
+    GameList list;
+    ListEntry entry;
+    char keep[384];
+    int after;
+    static const char *names[] = {
+        "zeta.gb",
+        "Same.gb",
+        "Alpha (USA).gg",
+        "beta.sfc",
+        "Same.gg",
+        "alpha.gb",
+        "Alpha (Japan).md"
+    };
+    static const char *systems[] = {"gb", "gb", "gg", "snes", "gg", "gb", "md"};
+    static const char *order[] = {
+        "alpha.gb",
+        "Alpha (Japan).md",
+        "Alpha (USA).gg",
+        "beta.sfc",
+        "Same.gb",
+        "Same.gg",
+        "zeta.gb"
+    };
+    int i;
+
+    snprintf(dir, sizeof(dir), "%s/favsort", root);
+    mkdir(dir, 0755);
+    snprintf(fav, sizeof(fav), "%s/favourite.json", dir);
+    gamelist_init(&list, fav);
+    for (i = 0; i < 7; i++) {
+        snprintf(path, sizeof(path), "%s/%s", dir, names[i]);
+        write_text(path, "rom");
+        put_list_entry(&entry, names[i], path, systems[i]);
+        list.entries[list.count++] = entry;
+    }
+    expect(list.count == 7, "seven favorites");
+    str_copy(keep, sizeof(keep), list.entries[0].rompath);
+    expect(strcmp(list.entries[0].label, "zeta.gb") == 0, "zeta starts first");
+    expect(strcmp(list.entries[1].label, "Same.gb") == 0 && strcmp(list.entries[4].label, "Same.gg") == 0,
+           "the two Same titles start in that order");
+    gamelist_sort_by_title(&list);
+    expect(gamelist_save(&list) == 0, "save sorted favourite.json");
+    for (i = 0; i < 7; i++)
+        expect(strcmp(list.entries[i].label, order[i]) == 0, "sorted by displayed title");
+    after = gamelist_find_rom(&list, keep);
+    expect(after == 6, "the highlighted rom moved to its sorted place");
+    expect(after >= 0 && strcmp(list.entries[after].label, "zeta.gb") == 0, "the highlighted rom is still zeta");
+    /* Same.gb was listed before Same.gg. Equal titles stay in that order. */
+    expect(strcmp(list.entries[4].label, "Same.gb") == 0 && strcmp(list.entries[5].label, "Same.gg") == 0,
+           "equal titles keep their order");
+    gamelist_init(&list, fav);
+    expect(gamelist_load(&list) == 7, "sorted favourite.json loads");
+    for (i = 0; i < 7; i++)
+        expect(strcmp(list.entries[i].label, order[i]) == 0, "saved order is the sorted order");
+}
+
+/* The picture cache reloads one path when its mtime or size changes.
+   This is that check without SDL. The nav dump checks the texture.
+   An auto save overwrites one png, so the path stays put. */
+static char *reload_picture(char *key, size_t key_len, FileStamp *stamp, int *have, char **bytes,
+                            const char *path, int *reloaded)
+{
+    FileStamp now;
+    int live = path_stamp(path, &now);
+    if (reloaded)
+        *reloaded = 0;
+    if (*have && key[0] && strcmp(key, path) == 0) {
+        if (live && path_stamp_equal(stamp, &now))
+            return *bytes;
+        free(*bytes);
+        *bytes = NULL;
+        *have = 0;
+        key[0] = '\0';
+        if (!live)
+            return NULL;
+    } else if (!live) {
+        return NULL;
+    }
+    free(*bytes);
+    *bytes = read_file(path, NULL);
+    if (!*bytes)
+        return NULL;
+    str_copy(key, key_len, path);
+    *stamp = now;
+    *have = 1;
+    if (reloaded)
+        *reloaded = 1;
+    return *bytes;
+}
+
+static void test_picture_reload(const char *root)
+{
+    char path[512];
+    char key[512];
+    FileStamp stamp;
+    char *bytes = NULL;
+    int have = 0;
+    int reloaded = 0;
+    const char *got;
+
+    snprintf(path, sizeof(path), "%s/shot.png", root);
+    write_text(path, "red-pixels");
+    expect(set_mtime(path, 1000) == 0, "picture mtime");
+    key[0] = '\0';
+    got = reload_picture(key, sizeof(key), &stamp, &have, &bytes, path, &reloaded);
+    expect(reloaded == 1 && got && strcmp(got, "red-pixels") == 0, "the first load reads the picture");
+    got = reload_picture(key, sizeof(key), &stamp, &have, &bytes, path, &reloaded);
+    expect(reloaded == 0 && got && strcmp(got, "red-pixels") == 0, "an unchanged picture stays cached");
+    write_text(path, "green-pixels");
+    expect(set_mtime(path, 2000) == 0, "newer picture mtime");
+    got = reload_picture(key, sizeof(key), &stamp, &have, &bytes, path, &reloaded);
+    expect(reloaded == 1 && got && strcmp(got, "green-pixels") == 0, "a changed picture is reloaded");
+    write_text(path, "BLUE");
+    expect(set_mtime(path, 3000) == 0, "same-size-class mtime");
+    got = reload_picture(key, sizeof(key), &stamp, &have, &bytes, path, &reloaded);
+    expect(reloaded == 1 && got && strcmp(got, "BLUE") == 0, "a newer file with a new stamp is reloaded");
+    /* Same size and the old stamp: the cache cannot see the write. */
+    write_text(path, "GRAY");
+    expect(set_mtime(path, 3000) == 0, "stamp restored");
+    got = reload_picture(key, sizeof(key), &stamp, &have, &bytes, path, &reloaded);
+    expect(reloaded == 0 && got && strcmp(got, "BLUE") == 0, "a matching stamp keeps the cached picture");
+    unlink(path);
+    got = reload_picture(key, sizeof(key), &stamp, &have, &bytes, path, &reloaded);
+    expect(got == NULL && reloaded == 0, "a removed picture drops out of the cache");
+    free(bytes);
+}
+
 static void test_shared_chrome(void)
 {
     OnionRect games = onion_title_rect(90, 32, 460);
@@ -2217,6 +2526,9 @@ int main(void)
     test_clock_and_paging();
     test_rediviva_pack();
     test_es_gamelist(root);
+    test_favorite_ratings(root);
+    test_favorite_sort(root);
+    test_picture_reload(root);
     test_upgrade();
     test_shared_chrome();
     test_bgm_gapless(root);
