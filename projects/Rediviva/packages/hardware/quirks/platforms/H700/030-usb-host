@@ -2,8 +2,14 @@
 # SPDX-License-Identifier: GPL-2.0
 # Copyright (C) 2024-present ROCKNIX (https://github.com/ROCKNIX)
 
-# USB-C stays in host role. dr_mode remains otg. The ID pin is pulled up,
-# so a dongle does not select host by itself. This does not wait.
+# USB-C comes up in host mode. dr_mode stays otg. The ID pin is pulled
+# up, so a dongle does not select host by itself. MTP is not saved;
+# the helper leaves a transfer that is still active in this boot alone.
+
+if [ -x /usr/sbin/rediviva-usb-mtp ]; then
+  /usr/sbin/rediviva-usb-mtp host
+  exit 0
+fi
 
 for node in /sys/class/usb_role/*/role; do
   [ -w "${node}" ] || continue

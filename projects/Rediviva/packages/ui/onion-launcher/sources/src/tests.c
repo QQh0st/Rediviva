@@ -515,6 +515,16 @@ static void test_services(void)
     expect(strcmp(plan.units[0], "simple-http-server") == 0, "web unit");
     expect(strcmp(service_badge(1), "Enabled") == 0 && strcmp(service_badge(0), "Disabled") == 0, "service badges");
     expect(service_plan_toggle(NULL, 1, &plan) != 0, "plan rejects null");
+    expect(service_menu_count() == 5, "four toggles plus USB transfer");
+    expect(service_menu_is_toggle(3) == 1, "web server stays a toggle");
+    expect(strcmp(service_menu_id(3), "web") == 0, "web id");
+    expect(strcmp(service_menu_label(3), "Web Server") == 0, "web label");
+    expect(service_menu_is_toggle(4) == 0, "USB transfer is not a toggle");
+    expect(strcmp(service_menu_id(4), "usb-mtp") == 0, "USB transfer id");
+    expect(strcmp(service_menu_label(4), "Transfer Your Games Over USB (MTP)") == 0, "USB transfer label");
+    expect(service_by_id("usb-mtp") == NULL, "USB transfer is not a saved service");
+    expect(service_menu_id(5) == NULL && service_menu_label(5) == NULL, "menu ends after USB transfer");
+    expect(service_menu_is_toggle(5) == 0 && service_menu_is_toggle(-1) == 0, "out of range is not a toggle");
 }
 
 static void test_font_resolution(const char *root)

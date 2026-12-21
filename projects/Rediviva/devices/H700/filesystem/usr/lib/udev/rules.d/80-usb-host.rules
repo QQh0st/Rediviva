@@ -1,1 +1,2 @@
-ACTION=="add", SUBSYSTEM=="usb_role", ATTR{role}="host"
+# Host is the boot role. The helper does nothing while a game transfer is active.
+ACTION=="add", SUBSYSTEM=="usb_role", RUN+="/usr/sbin/rediviva-usb-mtp host"
