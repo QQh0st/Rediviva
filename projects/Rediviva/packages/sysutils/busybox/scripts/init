@@ -28,6 +28,88 @@
 # /run options have to match what systemd uses by default
 /usr/bin/busybox mount -t tmpfs -o mode=755,size=20%,nr_inodes=800k,nosuid,nodev,strictatime tmpfs /run
 
+# pwm-backlight on H700 has no brightness-levels in the device tree.
+# Linux 7.3.9 then builds a CIE table and starts at half of max_brightness.
+# Saved brightness is not applied until autostart's 006-display, several
+# seconds later. Drop the panel as soon as sysfs is up. The saved percent
+# is applied after storage mounts.
+apply_backlight_percent() {
+  local percent="$1"
+  local bright max raw
+
+  for bright in /sys/class/backlight/*/brightness; do
+    [ -f "${bright}" ] || continue
+    max="$(cat "${bright%brightness}max_brightness" 2>/dev/null)"
+    [ -n "${max}" ] && [ "${max}" -gt 0 ] 2>/dev/null || continue
+    raw=$(( percent * max / 100 ))
+    [ "${raw}" -lt 1 ] && raw=1
+    [ "${raw}" -gt "${max}" ] && raw="${max}"
+    echo "${raw}" > "${bright}" 2>/dev/null || true
+  done
+}
+
+read_saved_brightness() {
+  local cfg key value
+
+  for cfg in \
+    /storage/.config/system/configs/system.cfg \
+    /sysroot/storage/.config/system/configs/system.cfg
+  do
+    [ -f "${cfg}" ] || continue
+    for key in display.brightness global.display.brightness system.display.brightness; do
+      value="$(awk -F= -v k="${key}" '$1==k { print $2; exit }' "${cfg}" 2>/dev/null)"
+      if [ -n "${value}" ]; then
+        echo "${value}"
+        return 0
+      fi
+    done
+  done
+  return 1
+}
+
+apply_saved_backlight() {
+  local brightness
+
+  brightness="$(read_saved_brightness)" || brightness=""
+  # Same floor and fallback as projects/Rediviva/packages/rediviva/autostart/006-display.
+  if [ -z "${brightness}" ] || [ "${brightness}" -lt 5 ] 2>/dev/null; then
+    brightness=10
+  fi
+  if [ "${brightness}" -gt 100 ] 2>/dev/null; then
+    brightness=100
+  fi
+  apply_backlight_percent "${brightness}"
+}
+
+load_joypad() {
+  local kver moddir module
+
+  # kernel-overlays-setup runs after switch_root. The joypad .ko is already
+  # inside the mounted system image, and the PWM controller plus the ADC
+  # are built into the kernel. Load the module here so H700 Gamepad exists
+  # before the bloom starts. Initramfs busybox has no find, so match the
+  # file by glob under the running kernel version. A missing file or a
+  # failed insmod is ignored: boot continues, the splash still runs, and
+  # the driver can load later.
+  kver="$(uname -r)"
+  moddir="/sysroot/usr/lib/kernel-overlays/base/lib/modules/${kver}"
+  [ -d "${moddir}" ] || return 0
+  [ -d /sys/module/rocknix_singleadc_joypad ] && return 0
+
+  for module in \
+    "${moddir}"/*/*joypad*.ko \
+    "${moddir}"/*joypad*.ko \
+    "${moddir}"/*/*singleadc*.ko \
+    "${moddir}"/*singleadc*.ko
+  do
+    [ -f "${module}" ] || continue
+    insmod "${module}" >/dev/null 2>&1 && return 0
+  done
+  return 0
+}
+
+apply_backlight_percent 10
+
 # set needed variables
 MODULE_DIR=/usr/lib/modules
 
@@ -446,11 +528,14 @@ update_bootloader() {
 load_modules() {
   progress "Loading kernel modules"
 
-  [ ! -f "/etc/modules" ] && return
-  for module in $(cat /etc/modules); do
-    progress "Loading kernel module $module"
-    insmod "${MODULE_DIR}/$module.ko" || progress "... Failed to load kernel module $module, skipping"
-  done
+  if [ -f "/etc/modules" ]; then
+    for module in $(cat /etc/modules); do
+      progress "Loading kernel module $module"
+      insmod "${MODULE_DIR}/$module.ko" || progress "... Failed to load kernel module $module, skipping"
+    done
+  fi
+  # Backlight sysfs can appear after the first write at init start.
+  apply_backlight_percent 10
 }
 
 set_consolefont() {
@@ -1367,6 +1452,8 @@ for BOOT_STEP in \
     update_bootmenu \
     mount_sysroot \
     mount_storage \
+    apply_saved_backlight \
+    load_joypad \
     load_splash \
     check_update \
     prepare_sysroot 

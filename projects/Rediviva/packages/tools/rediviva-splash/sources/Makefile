@@ -5,7 +5,7 @@ CPPFLAGS += -D_GNU_SOURCE
 LDFLAGS ?=
 
 TARGET = rediviva-splash
-OBJS = splash.o puff.o dt_rotation.o
+OBJS = splash.o puff.o dt_rotation.o rumble.o
 
 .PHONY: all clean
 
@@ -14,8 +14,11 @@ all: $(TARGET)
 $(TARGET): $(OBJS)
 	$(CC) $(LDFLAGS) -o $@ $(OBJS)
 
-%.o: %.c rvbl.h
+%.o: %.c rvbl.h rumble.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ $<
+
+rumble.o: rumble.c rumble.h
+	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ rumble.c
 
 puff.o: puff.c puff.h
 	$(CC) $(CPPFLAGS) $(CFLAGS) -c -o $@ puff.c

@@ -53,7 +53,6 @@ The supported tool is [Rediviva Flasher](https://github.com/QQh0st/Rediviva-Flas
 * Rediviva Flasher is not code signed yet, so Windows SmartScreen may warn the first time you run it. Choose More info, then Run anyway.
 * Software cannot tell some models apart (RG35XX Pro / RG35XX H, RG40XX V / RG40XX H, RG28XX / RG35XX Plus). Choose the model printed on the case when flashing.
 * No in-place upgrade from ROCKNIX. Reflash and copy your files back.
-* At boot, the backlight runs brighter for about 5 seconds before the saved brightness is applied.
 * In Recents, a game's preview screenshot does not always update after entering and exiting that game several times in a row. The save state itself is current; only the preview picture is stale.
 
 ## Your games

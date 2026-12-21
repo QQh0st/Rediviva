@@ -16,6 +16,10 @@
  * wordmark. SIGTERM (debug shell, error) stops without another paint.
  * SIGUSR1 (sway is about to take the display) paints the final frame and
  * exits, leaving that frame on screen.
+ *
+ * After the first painted frame, rumble.c plays an opening burst, stays
+ * off through the flower, then ramps during the wordmark fade and stops
+ * when that fade ends, even if the last frame is still held.
  */
 
 #ifndef _GNU_SOURCE
@@ -24,6 +28,7 @@
 
 #include "dt_rotation.h"
 #include "puff.h"
+#include "rumble.h"
 #include "rvbl.h"
 
 #include <errno.h>
@@ -91,6 +96,8 @@ static void on_usr1(int signo) {
 
 static void on_term(int signo) {
     (void)signo;
+    /* Debug shell and error paths must not leave the motor running. */
+    rumble_stop();
     unlink(g_pidfile);
     _exit(0);
 }
@@ -114,6 +121,7 @@ static void become_normal(void) {
 }
 
 static void fallback_wordmark(void) {
+    rumble_stop();
     unlink(g_pidfile);
     become_normal();
     execlp("rediviva-wordmark-splash", "rediviva-wordmark-splash", (char *)NULL);
@@ -735,21 +743,28 @@ static int play(const char *path) {
 
     /* Open the framebuffer before the slow asset work. init moves /dev and
      * /proc into /sysroot shortly after starting us, and this process keeps
-     * the initramfs root, so a late open finds an empty /dev. */
+     * the initramfs root, so a late open finds an empty /dev. The rumble
+     * path keeps the /dev directory itself for the same reason: the pad
+     * appears only after switch_root, when a path lookup of /dev/input
+     * from this process no longer reaches the moved mount. */
     fb_state = open_fb(&fb);
+    rumble_hold_boot();
     if (fb_state < 0) {
         fallback_wordmark();
     }
     if (fb_state == 0) {
+        rumble_stop();
         unlink(g_pidfile);
         return 1;
     }
     if (!load_asset(path, &asset, 1) || !load_background(&asset)) {
+        rumble_stop();
         close_fb(&fb);
         free_asset(&asset);
         fallback_wordmark();
     }
     if (fb_state == 0) {
+        rumble_stop();
         free_asset(&asset);
         unlink(g_pidfile);
         /* /dev/fb0 is missing or would not map. The wordmark program needs it too. */
@@ -766,6 +781,7 @@ static int play(const char *path) {
         unsigned show = g_final ? last : index;
         if (!paint_frame(&asset, &fb.screen, show)) {
             if (!painted) {
+                rumble_stop();
                 close_fb(&fb);
                 free_asset(&asset);
                 fallback_wordmark();
@@ -773,6 +789,11 @@ static int play(const char *path) {
             break;
         }
         painted = 1;
+        /* Clock starts on the first painted frame, which is when the
+         * rosette actually appears. Asset load and the initramfs wait
+         * happen before that and stay silent. */
+        rumble_begin();
+        rumble_tick();
         if (g_final || index == last) {
             if (g_final) {
                 break;
@@ -786,6 +807,7 @@ static int play(const char *path) {
         add_frame_interval(&next);
         sleep_until(&next);
     }
+    rumble_stop();
     close_fb(&fb);
     drop_delta_cache();
     free_asset(&asset);
@@ -974,7 +996,8 @@ static void usage(void) {
     fprintf(stderr,
             "usage: rediviva-splash [--check|--rects|--bench] [asset]\n"
             "       rediviva-splash --decode asset outdir frame...\n"
-            "       rediviva-splash --blit asset frame out width height [rotation]\n");
+            "       rediviva-splash --blit asset frame out width height [rotation]\n"
+            "       rediviva-splash --rumble-level milliseconds\n");
 }
 
 int main(int argc, char **argv) {
@@ -997,6 +1020,14 @@ int main(int argc, char **argv) {
     }
     if (argc >= 2 && strcmp(argv[1], "--bench") == 0) {
         return cmd_bench(argc >= 3 ? argv[2] : NULL);
+    }
+    if (argc >= 2 && strcmp(argv[1], "--rumble-level") == 0) {
+        unsigned ms = 0;
+        if (argc >= 3) {
+            ms = (unsigned)strtoul(argv[2], NULL, 10);
+        }
+        printf("%u\n", rumble_magnitude_at_ms(ms));
+        return 0;
     }
     if (argc >= 2 && strcmp(argv[1], "--decode") == 0) {
         if (argc < 5) {
