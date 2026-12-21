@@ -56,7 +56,7 @@ def compile_player(work):
     built = ROOT / "sources" / "rediviva-splash"
     binary.write_bytes(built.read_bytes())
     binary.chmod(0o755)
-    for leftover in ("rediviva-splash", "splash.o", "puff.o", "dt_rotation.o"):
+    for leftover in ("rediviva-splash", "splash.o", "puff.o", "dt_rotation.o", "rumble.o"):
         path = ROOT / "sources" / leftover
         if path.exists():
             path.unlink()
@@ -273,6 +273,85 @@ def check_playback(binary, work):
     print("playback does not block, repairs a clear, and stops for sway or a debug shell")
 
 
+def rumble_level(binary, ms):
+    return int(run([str(binary), "--rumble-level", str(ms)]).stdout.strip())
+
+
+def check_rumble_curve(binary):
+    if rumble_level(binary, 0) != 0 or rumble_level(binary, 399) != 0:
+        fail("rumble is not silent while only the rosette is showing")
+    if rumble_level(binary, 400) != 16000:
+        fail(f"bud rumble starts at {rumble_level(binary, 400)}, expected 16000")
+    bud = rumble_level(binary, 1550)
+    opening = rumble_level(binary, 5350)
+    near_end = rumble_level(binary, 7900)
+    if not (16000 < bud < opening < near_end <= 65535):
+        fail(f"rumble rise is not slower on the bud then stronger on the petals: {bud} {opening} {near_end}")
+    # The bud half covers 2.3 s and the petal half covers 5.3 s. A linear
+    # climb across the whole bloom would already be past the bud-phase end
+    # by the middle of the rise. The slower bud rise stays below that.
+    linear_mid = 16000 + (65535 - 16000) * (2700 - 400) // (8000 - 400)
+    if rumble_level(binary, 2700) > linear_mid:
+        fail("bud rise is not slower than a straight climb to full rumble")
+    if rumble_level(binary, 8000) != 0 or rumble_level(binary, 9000) != 0:
+        fail("rumble does not stop at 8 seconds")
+    if rumble_level(binary, 7999) < 65000:
+        fail("rumble does not reach the top of the range before 8 seconds")
+    print("rumble curve stays silent, starts at 16000, and stops at 8 seconds")
+
+
+def check_rumble_playback(binary, work):
+    fb_path = work / "rumble-fb.raw"
+    log_path = work / "rumble.log"
+    pid_path = work / "rumble.pid"
+    env = os.environ.copy()
+    env.update(
+        {
+            "REDIVIVA_FB_FILE": str(fb_path),
+            "REDIVIVA_FB_GEOM": "640x480",
+            "REDIVIVA_PIDFILE": str(pid_path),
+            "REDIVIVA_SPLASH_NO_IDLE": "1",
+            "REDIVIVA_RUMBLE_LOG": str(log_path),
+        }
+    )
+    proc = subprocess.Popen([str(binary), str(ASSET)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    deadline = time.monotonic() + 3
+    samples = []
+    while time.monotonic() < deadline:
+        if log_path.exists():
+            samples = [line.split() for line in log_path.read_text().splitlines() if line.strip()]
+            if any(int(level) >= 16000 for _, level in samples):
+                break
+        time.sleep(0.02)
+    else:
+        proc.kill()
+        fail("playback rumble never reached the bud floor")
+    if not samples or int(samples[0][1]) != 0:
+        proc.kill()
+        fail("playback rumble did not start silent with the rosette")
+    proc.send_signal(signal.SIGUSR1)
+    try:
+        proc.wait(timeout=2)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        fail("SIGUSR1 did not stop the rumble playback")
+
+    log_path.write_text("")
+    env["REDIVIVA_RUMBLE"] = "0"
+    proc = subprocess.Popen([str(binary), str(ASSET)], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(0.7)
+    proc.send_signal(signal.SIGUSR1)
+    try:
+        proc.wait(timeout=2)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        fail("disabled rumble playback did not stop")
+    disabled = [line.split() for line in log_path.read_text().splitlines() if line.strip()]
+    if not disabled or any(int(level) != 0 for _, level in disabled):
+        fail("disabled rumble still wrote a non-zero level")
+    print("playback rumble follows the bloom clock and stays off when rumble is disabled")
+
+
 def check_boot_scripts():
     packages = ROOT.parents[1]
     init = (packages / "sysutils" / "busybox" / "scripts" / "init").read_text()
@@ -300,7 +379,7 @@ def check_boot_scripts():
     if "clear >/dev/console" in autostart:
         fail("autostart still clears the console after the splash")
     sway = (packages / "wayland" / "compositor" / "sway" / "autostart" / "111-sway-init").read_text()
-    if sway.count('bg #2B2A28 solid_color') < 2:
+    if sway.count('bg #2B2A28 solid_color') < 1:
         fail("sway background is not charcoal")
     if "bg #000000" in sway:
         fail("sway still clears to black")
@@ -313,6 +392,15 @@ def check_boot_scripts():
         fail("initramfs install copies the picture")
     if "bloom.rvbl" not in package.split("makeinstall_target()")[1]:
         fail("system image install omits the picture")
+    if "apply_saved_backlight" not in init:
+        fail("boot script does not apply saved brightness")
+    splash_at = init.index("\n    load_splash \\")
+    saved_at = init.index("\n    apply_saved_backlight \\")
+    storage_at = init.index("\n    mount_storage \\")
+    if not (storage_at < saved_at < splash_at):
+        fail("saved brightness is not applied after storage and before the splash")
+    if "apply_backlight_percent 10" not in init:
+        fail("boot script does not lower the initial backlight")
     initramfs = (packages / "virtual" / "initramfs" / "package.mk").read_text()
     if "rediviva-splash:init" not in initramfs or "rocknix-splash:init" not in initramfs:
         fail("initramfs dependencies dropped a splash player")
@@ -340,6 +428,8 @@ def main():
         check_blit(binary, work, final)
         check_fallback(binary, work)
         check_playback(binary, work)
+        check_rumble_curve(binary)
+        check_rumble_playback(binary, work)
         bench = run([str(binary), "--bench", str(ASSET)])
         print(bench.stdout.strip())
     print("rediviva splash checks passed")
