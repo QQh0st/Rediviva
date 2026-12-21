@@ -31,6 +31,11 @@ typedef struct ServicePlan {
 int service_count(void);
 const ServiceDef *service_at(int index);
 const ServiceDef *service_by_id(const char *id);
+/* Services screen order. The last row starts USB transfer and is not saved. */
+int service_menu_count(void);
+const char *service_menu_id(int index);
+const char *service_menu_label(int index);
+int service_menu_is_toggle(int index);
 int service_setting_enabled(const char *value);
 int service_cfg_enabled(const char *cfg, const char *key);
 int service_plan_toggle(const ServiceDef *def, int currently_enabled, ServicePlan *out);

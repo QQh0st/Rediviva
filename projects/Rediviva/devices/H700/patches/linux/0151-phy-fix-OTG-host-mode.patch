@@ -1,18 +1,16 @@
-From 914fa33237bafdea2281e410b0cd363a3b49e781 Mon Sep 17 00:00:00 2001
-From: Philippe Simons <simons.philippe@gmail.com>
-Date: Sat, 18 Jan 2025 20:05:27 +0100
-Subject: [PATCH] phy: fix OTG host mode
+Subject: [PATCH] phy: sun4i-usb: honor MUSB mode and hold VBUS
 
-Recent Allwinner SoCs shares the phy0 between a MUSB controller and a HCI controllers.
----
- drivers/phy/allwinner/phy-sun4i-usb.c | 44 +++++++++++++++++++++++++++
- 1 file changed, 44 insertions(+)
+phy0 on H700 is shared. power_on and power_off leave its regulator to
+the OTG route. The ID pin is pulled up, so OTG mode stays peripheral
+until the MUSB mode file selects host or peripheral.
 
-diff --git a/drivers/phy/allwinner/phy-sun4i-usb.c b/drivers/phy/allwinner/phy-sun4i-usb.c
-index b0f19e950..a1777b272 100644
+usb0-vbus is the handheld's 5V output. Enable it for host only when
+the scan has seen the port unpowered. A later high reading can be our
+own output, so do not chatter the regulator off for that.
+
 --- a/drivers/phy/allwinner/phy-sun4i-usb.c
 +++ b/drivers/phy/allwinner/phy-sun4i-usb.c
-@@ -465,6 +465,10 @@ static int sun4i_usb_phy_power_on(struct phy *_phy)
+@@ -464,6 +464,10 @@
  	struct sun4i_usb_phy_data *data = to_sun4i_usb_phy_data(phy);
  	int ret;
  
@@ -23,7 +21,7 @@ index b0f19e950..a1777b272 100644
  	if (!phy->vbus || phy->regulator_on)
  		return 0;
  
-@@ -493,6 +497,10 @@ static int sun4i_usb_phy_power_off(struct phy *_phy)
+@@ -492,6 +496,10 @@
  	struct sun4i_usb_phy *phy = phy_get_drvdata(_phy);
  	struct sun4i_usb_phy_data *data = to_sun4i_usb_phy_data(phy);
  
@@ -34,26 +32,19 @@ index b0f19e950..a1777b272 100644
  	if (!phy->vbus || !phy->regulator_on)
  		return 0;
  
-@@ -536,6 +544,18 @@ static int sun4i_usb_phy_set_mode(struct phy *_phy,
+@@ -535,6 +543,11 @@
  		return -EINVAL;
  	}
  
-+	if (data->cfg->phy0_dual_route) {
-+		/*
-+		 For SoCs with dual route the PHY mode is fully determined by 
-+		 the selected mux route (i.e. USB controller to use).
-+		 As both host (EHCI/OHCI) and peripheral (MUSB) controllers uses
-+		 the same PHY, both drivers can try to set PHY mode.
-+		 We need to ignore this requests, but not report error in case
-+		 of valid mode values.
-+		*/
-+		return 0;
-+	}
-+
++	/*
++	 * H700 pulls the ID pin up, so dr_mode OTG stays peripheral.
++	 * The MUSB mode file (host or peripheral) arrives here. Apply it.
++	 * phy0_dual_route still owns usb0-vbus in reroute, below.
++	 */
  	if (new_mode != data->dr_mode) {
  		dev_info(&_phy->dev, "Changing dr_mode to %d\n", new_mode);
  		data->dr_mode = new_mode;
-@@ -567,15 +587,33 @@ static const struct phy_ops sun4i_usb_phy_ops = {
+@@ -566,15 +579,37 @@
  
  static void sun4i_usb_phy0_reroute(struct sun4i_usb_phy_data *data, int id_det)
  {
@@ -70,15 +61,19 @@ index b0f19e950..a1777b272 100644
  		/* Host mode. Route phy0 to EHCI/OHCI */
  		regval &= ~OTGCTL_ROUTE_MUSB;
 +
-+		/* Enable VBUS reg */
-+		if (phy->vbus && !phy->regulator_on) {
-+			regulator_enable(phy->vbus);
-+			phy->regulator_on = true;
++		/*
++		 * usb0-vbus is our 5V output. Leave it off while a PC or
++		 * charger is already feeding the port (vbus_det != 0).
++		 * -1 means the scan has not reported a level yet.
++		 */
++		if (data->vbus_det == 0 && phy->vbus && !phy->regulator_on) {
++			if (!regulator_enable(phy->vbus))
++				phy->regulator_on = true;
 +		}
  	} else {
  		/* Peripheral mode. Route phy0 to MUSB */
  		regval |= OTGCTL_ROUTE_MUSB;
-+		
++
 +		/* Disable VBUS reg */
 +		if (phy->vbus && phy->regulator_on) {
 +			regulator_disable(phy->vbus);
@@ -87,19 +82,20 @@ index b0f19e950..a1777b272 100644
  	}
  	writel(regval, data->base + REG_PHY_OTGCTL);
  }
-@@ -603,6 +641,12 @@ static void sun4i_usb_phy0_id_vbus_det_scan(struct work_struct *work)
+@@ -602,6 +637,16 @@
  		return;
  	}
  
-+	/* Disable internal VBUS reg if there is an external VBUS */
-+	if (vbus_det != 0 && phy->vbus && phy->regulator_on) {
-+		regulator_disable(phy->vbus);
-+		phy->regulator_on = false;
++	/*
++	 * Host, and the port is unpowered: now it is safe to drive VBUS
++	 * for an accessory. Do not turn the regulator off just because
++	 * VBUS reads high after we enabled it. The PMIC can see our output.
++	 */
++	if (phy->vbus && vbus_det == 0 && id_det == 0 && !phy->regulator_on) {
++		if (!regulator_enable(phy->vbus))
++			phy->regulator_on = true;
 +	}
 +
  	force_session_end = data->force_session_end;
  	data->force_session_end = false;
  
--- 
-2.47.1
-

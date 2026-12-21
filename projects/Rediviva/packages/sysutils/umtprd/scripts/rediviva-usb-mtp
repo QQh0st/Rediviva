@@ -1,0 +1,435 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-or-later
+#
+# USB game transfer. MTP stays up only while this boot's transfer page
+# is open. Nothing is written to system.cfg, so a reboot is host mode.
+#
+# The H700 port is the MUSB mode file (host / peripheral). A usb_role
+# switch, when one exists, uses host / device instead. Host mode is what
+# turns on the handheld's 5V output, so a finish does not request host
+# while a PC or charger is still feeding the port.
+
+SYS="${USB_MTP_SYS:-/sys}"
+RUN="${USB_MTP_RUN:-/run}"
+DEV="${USB_MTP_DEV:-/dev}"
+CONFIGFS="${USB_MTP_CONFIGFS:-$SYS/kernel/config}"
+ROM_DIR="${USB_MTP_ROM_DIR:-/storage/roms}"
+UMTPRD="${USB_MTP_UMTPRD:-/usr/sbin/umtprd}"
+SETTLE="${USB_MTP_SETTLE:-1}"
+POLL="${USB_MTP_VBUS_POLL:-1}"
+WAIT_TRIES="${USB_MTP_WAIT_TRIES:-20}"
+WAIT_DELAY="${USB_MTP_WAIT_DELAY:-0.1}"
+
+GADGET="$CONFIGFS/usb_gadget/mtp"
+FFS="$DEV/ffs-umtp"
+LOCK="$RUN/rediviva-usb-mtp.lock"
+ACTIVE="$RUN/rediviva-usb-mtp.active"
+PIDFILE="$RUN/rediviva-usb-mtp.pid"
+WATCHFILE="$RUN/rediviva-usb-mtp.watch"
+WAITFILE="$RUN/rediviva-usb-mtp.wait"
+
+# Close the lock fd in a child so a background helper does not keep it.
+launch_bg() {
+	(
+		exec 9>&-
+		trap '' HUP
+		exec "$0" "$@"
+	) >/dev/null 2>&1 &
+	echo $!
+}
+
+lock_hold() {
+	mkdir -p "$RUN"
+	exec 9>"$LOCK"
+	flock 9
+}
+
+kill_pidfile() {
+	file=$1
+	pid=
+	[ -f "$file" ] || return 0
+	pid=$(tr -d ' \n' < "$file")
+	rm -f "$file"
+	case "$pid" in
+		''|*[!0-9]*) return 0 ;;
+	esac
+	kill "$pid" 2>/dev/null || true
+}
+
+kill_waiter() {
+	kill_pidfile "$WAITFILE"
+}
+
+kill_watch() {
+	kill_pidfile "$WATCHFILE"
+}
+
+# 0 when at least one existing file accepted the write.
+write_files() {
+	value=$1
+	shift
+	found=0
+	ok=0
+	for path in "$@"; do
+		[ -f "$path" ] || continue
+		found=1
+		if printf '%s\n' "$value" > "$path" 2>/dev/null; then
+			ok=1
+		fi
+	done
+	[ "$found" = 1 ] && [ "$ok" = 1 ]
+}
+
+# $1 is host or peripheral. usb_role is preferred when that class exists.
+set_port_role() {
+	want=$1
+	role=$want
+	mode=$want
+	if [ "$want" = peripheral ]; then
+		role=device
+	fi
+	if write_files "$role" "$SYS"/class/usb_role/*/role; then
+		return 0
+	fi
+	write_files "$mode" \
+		"$SYS"/class/udc/*/device/mode \
+		"$SYS"/devices/platform/soc/*.usb/musb-hdrc.*/mode
+}
+
+# 0 when a USB supply that is not a battery reports present or online.
+external_vbus() {
+	saw=0
+	for dir in "$SYS"/class/power_supply/*; do
+		name=
+		val=
+		[ -d "$dir" ] || continue
+		name=$(basename "$dir")
+		case "$name" in
+			*battery*|*Battery*) continue ;;
+		esac
+		case "$name" in
+			*usb*|*USB*) ;;
+			*) continue ;;
+		esac
+		if [ -r "$dir/present" ]; then
+			saw=1
+			val=$(tr -d ' \n' < "$dir/present")
+		elif [ -r "$dir/online" ]; then
+			saw=1
+			val=$(tr -d ' \n' < "$dir/online")
+		else
+			continue
+		fi
+		[ "$val" = 1 ] && return 0
+	done
+	# No detector: do not block the host switch.
+	[ "$saw" = 1 ] && return 1
+	return 1
+}
+
+udc_name() {
+	dir=
+	for dir in "$SYS"/class/udc/*; do
+		[ -d "$dir" ] || continue
+		basename "$dir"
+		return 0
+	done
+	return 1
+}
+
+serial_number() {
+	file=
+	if [ -n "${USB_MTP_SERIAL:-}" ]; then
+		printf '%s' "$USB_MTP_SERIAL"
+		return 0
+	fi
+	for file in /storage/.cache/systemd-machine-id /etc/machine-id; do
+		if [ -r "$file" ]; then
+			tr -d ' \n' < "$file"
+			return 0
+		fi
+	done
+	printf '%s' 00000001
+}
+
+gadget_teardown() {
+	pid=
+	i=0
+	if [ -f "$GADGET/UDC" ]; then
+		printf '\n' > "$GADGET/UDC" 2>/dev/null || true
+	fi
+	if [ -f "$PIDFILE" ]; then
+		pid=$(tr -d ' \n' < "$PIDFILE")
+		rm -f "$PIDFILE"
+		case "$pid" in
+			''|*[!0-9]*) pid= ;;
+		esac
+		if [ -n "$pid" ]; then
+			kill "$pid" 2>/dev/null || true
+			while kill -0 "$pid" 2>/dev/null && [ "$i" -lt 20 ]; do
+				sleep "$WAIT_DELAY"
+				i=$((i + 1))
+			done
+			kill -9 "$pid" 2>/dev/null || true
+		fi
+	fi
+	# Tests set this so the build host is not searched for a live umtprd.
+	if [ "${USB_MTP_NO_KILLALL:-}" != 1 ]; then
+		killall umtprd 2>/dev/null || true
+	fi
+	if [ -d "$FFS" ]; then
+		umount "$FFS" 2>/dev/null || true
+		rmdir "$FFS" 2>/dev/null || true
+	fi
+	if [ -d "$GADGET" ]; then
+		# Attribute files are kernel nodes on a real configfs and plain
+		# files in the host test. Unlink is a no-op when the kernel owns them.
+		rm -f \
+			"$GADGET/configs/c.1/ffs.mtp" \
+			"$GADGET/configs/c.1/bmAttributes" \
+			"$GADGET/configs/c.1/MaxPower" \
+			"$GADGET/configs/c.1/strings/0x409/configuration" \
+			"$GADGET/strings/0x409/manufacturer" \
+			"$GADGET/strings/0x409/product" \
+			"$GADGET/strings/0x409/serialnumber" \
+			"$GADGET/bcdUSB" \
+			"$GADGET/bDeviceClass" \
+			"$GADGET/idVendor" \
+			"$GADGET/idProduct" \
+			"$GADGET/bcdDevice" \
+			"$GADGET/max_speed" \
+			"$GADGET/UDC"
+		rmdir "$GADGET/configs/c.1/strings/0x409" 2>/dev/null || true
+		rmdir "$GADGET/configs/c.1/strings" 2>/dev/null || true
+		rmdir "$GADGET/configs/c.1" 2>/dev/null || true
+		rmdir "$GADGET/configs" 2>/dev/null || true
+		rmdir "$GADGET/functions/ffs.mtp" 2>/dev/null || true
+		rmdir "$GADGET/functions" 2>/dev/null || true
+		rmdir "$GADGET/strings/0x409" 2>/dev/null || true
+		rmdir "$GADGET/strings" 2>/dev/null || true
+		rmdir "$GADGET" 2>/dev/null || true
+	fi
+}
+
+prepare_gadget() {
+	serial=
+	mkdir -p "$GADGET/strings/0x409" \
+		"$GADGET/configs/c.1/strings/0x409" \
+		"$GADGET/functions/ffs.mtp" || return 1
+	# FunctionFS is built without SuperSpeed descriptors. Cap the gadget.
+	printf '%s\n' high-speed > "$GADGET/max_speed" 2>/dev/null || true
+	printf '%s\n' 0x0200 > "$GADGET/bcdUSB" || return 1
+	printf '%s\n' 0 > "$GADGET/bDeviceClass" || return 1
+	printf '%s\n' 0x1d6b > "$GADGET/idVendor" || return 1
+	printf '%s\n' 0x0100 > "$GADGET/idProduct" || return 1
+	printf '%s\n' 0x0100 > "$GADGET/bcdDevice" || return 1
+	serial=$(serial_number)
+	printf '%s\n' Rediviva > "$GADGET/strings/0x409/manufacturer" || return 1
+	printf '%s\n' Rediviva > "$GADGET/strings/0x409/product" || return 1
+	printf '%s\n' "$serial" > "$GADGET/strings/0x409/serialnumber" || return 1
+	printf '%s\n' 0xC0 > "$GADGET/configs/c.1/bmAttributes" || return 1
+	printf '%s\n' 0xfe > "$GADGET/configs/c.1/MaxPower" || return 1
+	printf '%s\n' mtp > "$GADGET/configs/c.1/strings/0x409/configuration" || return 1
+	ln -s "$GADGET/functions/ffs.mtp" "$GADGET/configs/c.1/ffs.mtp" || return 1
+}
+
+fail_start() {
+	printf '%s\n' "$1" >&2
+	gadget_teardown
+	rm -f "$ACTIVE"
+	# The port may already be peripheral. Host is correct unless VBUS is live.
+	request_host
+	exit 1
+}
+
+request_host() {
+	kill_waiter
+	if external_vbus; then
+		launch_bg wait-vbus > "$WAITFILE"
+		return 0
+	fi
+	set_port_role host || true
+}
+
+cmd_wait_vbus() {
+	while true; do
+		if [ -f "$ACTIVE" ]; then
+			exit 0
+		fi
+		if ! external_vbus; then
+			exec "$0" host-now
+		fi
+		sleep "$POLL"
+	done
+}
+
+cmd_watch() {
+	owner=$1
+	while kill -0 "$owner" 2>/dev/null; do
+		sleep "$POLL"
+	done
+	if [ -f "$ACTIVE" ]; then
+		USB_MTP_FROM_WATCH=1 exec "$0" stop
+	fi
+	exit 0
+}
+
+cmd_host_now() {
+	lock_hold
+	if [ -f "$ACTIVE" ]; then
+		exit 0
+	fi
+	set_port_role host || true
+	exit 0
+}
+
+cmd_host() {
+	i=0
+	lock_hold
+	if [ -f "$ACTIVE" ]; then
+		exit 0
+	fi
+	kill_waiter
+	while [ "$i" -lt "$WAIT_TRIES" ]; do
+		if set_port_role host; then
+			exit 0
+		fi
+		i=$((i + 1))
+		sleep "$WAIT_DELAY"
+	done
+	# Boot must not fail when the controller node is absent.
+	exit 0
+}
+
+cmd_stop() {
+	before=0
+	after=0
+	lock_hold
+	if [ "${USB_MTP_FROM_WATCH:-}" = 1 ]; then
+		rm -f "$WATCHFILE"
+	else
+		kill_watch
+	fi
+	if external_vbus; then
+		before=1
+	fi
+	gadget_teardown
+	rm -f "$ACTIVE"
+	if external_vbus; then
+		after=1
+	fi
+	kill_waiter
+	if [ "$before" = 1 ] || [ "$after" = 1 ]; then
+		launch_bg wait-vbus > "$WAITFILE"
+		exit 0
+	fi
+	set_port_role host || true
+	exit 0
+}
+
+cmd_start() {
+	owner=$1
+	name=
+	bound=
+	pid=
+	lock_hold
+	kill_waiter
+	kill_watch
+	if [ ! -d "$ROM_DIR" ]; then
+		printf '%s\n' "rom directory is missing" >&2
+		exit 1
+	fi
+	if [ ! -x "$UMTPRD" ]; then
+		printf '%s\n' "umtprd is missing" >&2
+		exit 1
+	fi
+	# Mark the transfer before the role change so a host quirk is a no-op.
+	: > "$ACTIVE"
+	gadget_teardown
+	: > "$ACTIVE"
+	if [ "${USB_MTP_SKIP_MODPROBE:-}" != 1 ]; then
+		modprobe -q usb_f_fs 2>/dev/null || true
+	fi
+	if ! set_port_role peripheral; then
+		rm -f "$ACTIVE"
+		request_host
+		printf '%s\n' "could not switch the USB port to peripheral" >&2
+		exit 1
+	fi
+	i=0
+	while [ "$i" -lt "$WAIT_TRIES" ]; do
+		name=$(udc_name) && break
+		i=$((i + 1))
+		sleep "$WAIT_DELAY"
+	done
+	if [ -z "$name" ]; then
+		fail_start "no USB device controller"
+	fi
+	mkdir -p "$CONFIGFS" 2>/dev/null || true
+	if [ ! -d "$CONFIGFS/usb_gadget" ]; then
+		mount -t configfs none "$CONFIGFS" 2>/dev/null || true
+	fi
+	if ! prepare_gadget; then
+		fail_start "could not prepare the MTP gadget"
+	fi
+	mkdir -p "$FFS" || fail_start "could not create the functionfs mount"
+	if ! mount -t functionfs mtp "$FFS"; then
+		fail_start "could not mount functionfs"
+	fi
+	# Drop the lock fd before exec so umtprd cannot hold it after we return.
+	(
+		exec 9>&-
+		exec "$UMTPRD"
+	) >/dev/null 2>&1 &
+	pid=$!
+	printf '%s\n' "$pid" > "$PIDFILE"
+	if [ -n "$SETTLE" ]; then
+		sleep "$SETTLE"
+	fi
+	if ! kill -0 "$pid" 2>/dev/null; then
+		fail_start "umtprd exited"
+	fi
+	if ! printf '%s\n' "$name" > "$GADGET/UDC"; then
+		fail_start "could not bind the USB device controller"
+	fi
+	bound=$(tr -d ' \n' < "$GADGET/UDC")
+	if [ "$bound" != "$name" ]; then
+		fail_start "USB device controller did not bind"
+	fi
+	launch_bg watch "$owner" > "$WATCHFILE"
+	exit 0
+}
+
+case "${1:-}" in
+	start)
+		case "${2:-}" in
+			''|*[!0-9]*)
+				printf '%s\n' "usage: rediviva-usb-mtp start <owner-pid>" >&2
+				exit 2
+				;;
+		esac
+		cmd_start "$2"
+		;;
+	stop)
+		cmd_stop
+		;;
+	host)
+		cmd_host
+		;;
+	host-now)
+		cmd_host_now
+		;;
+	watch)
+		case "${2:-}" in
+			''|*[!0-9]*) exit 2 ;;
+		esac
+		cmd_watch "$2"
+		;;
+	wait-vbus)
+		cmd_wait_vbus
+		;;
+	*)
+		printf '%s\n' "usage: rediviva-usb-mtp start <owner-pid>|stop|host" >&2
+		exit 2
+		;;
+esac

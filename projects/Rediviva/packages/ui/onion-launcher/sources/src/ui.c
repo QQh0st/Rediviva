@@ -27,6 +27,7 @@ _Static_assert(RATING_EXPERIMENTAL == 4, "rating badge texture table");
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/prctl.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
 #include <sys/wait.h>
@@ -115,6 +116,7 @@ typedef enum ItemKind {
     KIND_BLUETOOTH,
     KIND_SERVICES,
     KIND_SERVICE,
+    KIND_USB_TRANSFER,
     KIND_NET,
     KIND_BRIGHTNESS,
     KIND_MENUSOUND,
@@ -194,6 +196,8 @@ typedef struct App {
     int menu_volume;
     int sleep_minutes;
     int dump_mode;
+    /* Set by the USB transfer page when the window closes while it is up. */
+    int quit_after;
     RatingTable ratings;
     /* Indexed by PlayRating. Slot 0 is unused. */
     SDL_Texture *rating_tex[5];
@@ -704,6 +708,7 @@ static void open_menu_audio(App *app);
 static void load_theme_bgm(App *app);
 static void apply_brightness(App *app);
 static void open_services(App *app);
+static void usb_transfer_page(App *app);
 
 static int page_size(const App *app)
 {
@@ -5725,17 +5730,26 @@ static void open_services(App *app)
     app->item_count = 0;
     app->open_system = NULL;
     str_copy(app->title, sizeof(app->title), "Services");
-    for (i = 0; i < service_count(); i++) {
-        const ServiceDef *def = service_at(i);
-        char value[64];
-        Item *item;
-        if (!def)
+    for (i = 0; i < service_menu_count(); i++) {
+        const char *label = service_menu_label(i);
+        const char *id = service_menu_id(i);
+        if (!label || !id)
             continue;
-        value[0] = '\0';
-        rediviva_get(def->setting, value, sizeof(value));
-        add_item(app, KIND_SERVICE, def->label, -1, def->id);
-        item = &app->items[app->item_count - 1];
-        str_copy(item->badge, sizeof(item->badge), service_badge(service_setting_enabled(value)));
+        if (service_menu_is_toggle(i)) {
+            const ServiceDef *def = service_by_id(id);
+            char value[64];
+            Item *item;
+            if (!def)
+                continue;
+            value[0] = '\0';
+            rediviva_get(def->setting, value, sizeof(value));
+            add_item(app, KIND_SERVICE, label, -1, id);
+            item = &app->items[app->item_count - 1];
+            str_copy(item->badge, sizeof(item->badge), service_badge(service_setting_enabled(value)));
+        } else {
+            /* Not a saved toggle. The badge stays empty, so it does not say Enabled. */
+            add_item(app, KIND_USB_TRANSFER, label, -1, id);
+        }
     }
     rediviva_get("root.password", password, sizeof(password));
     add_net(app, "Generate New Password", "rootpass-new", "");
@@ -6730,6 +6744,206 @@ static void on_x(App *app)
     open_info(app);
 }
 
+/* MTP is not stored. The helper's active flag lives in /run, and this
+   page stops it on B, on window close, and if the process exits. */
+static const char *USB_TRANSFER_BIN = "/usr/sbin/rediviva-usb-mtp";
+static const char *USB_TRANSFER_OK =
+    "Connect the handheld to the PC with a USB cable that carries data.\n"
+    "Open File Explorer, then This PC.\n"
+    "Open the Rediviva device, then Roms.\n"
+    "Copy the games into the folders for each system.\n"
+    "Wait until the copy finishes, then press B on the handheld.\n"
+    "MTP appears as a portable device, not as a drive letter.\n"
+    "A charge-only cable will not show the device.";
+static const char *USB_TRANSFER_FAIL =
+    "Could not start USB transfer.\n"
+    "A PC will not see this handheld.\n"
+    "Press B to leave this page.";
+static const char *USB_TRANSFER_FOOTER = "B Finish Games Transfer";
+
+static pid_t transfer_inhibit_pid = -1;
+static int transfer_live = 0;
+static int transfer_exit_hook = 0;
+static int transfer_signals_saved = 0;
+static int transfer_saver_was_on = 0;
+static volatile sig_atomic_t transfer_signal = 0;
+static struct sigaction transfer_old_term;
+static struct sigaction transfer_old_int;
+static struct sigaction transfer_old_hup;
+
+static void transfer_on_signal(int sig)
+{
+    transfer_signal = sig;
+}
+
+static void transfer_backlight_on(void)
+{
+    char power[320];
+    if (backlight_nodes(NULL, 0, NULL, 0, power, sizeof(power)) != 0)
+        return;
+    if (power[0])
+        write_sys_int(power, 0);
+}
+
+static void transfer_inhibit_begin(void)
+{
+    pid_t pid;
+    if (transfer_inhibit_pid > 0)
+        return;
+    pid = fork();
+    if (pid < 0)
+        return;
+    if (pid == 0) {
+        /* Exit with the launcher, including when the launcher is killed. */
+        prctl(PR_SET_PDEATHSIG, SIGTERM);
+        if (getppid() == 1)
+            _exit(0);
+        execlp("systemd-inhibit", "systemd-inhibit",
+               "--what=sleep:idle:handle-lid-switch:handle-power-key",
+               "--who=usb-game-transfer",
+               "--why=USB game transfer",
+               "--mode=block",
+               "tail", "-f", "/dev/null", (char *)NULL);
+        _exit(127);
+    }
+    transfer_inhibit_pid = pid;
+}
+
+static void transfer_inhibit_end(void)
+{
+    int status = 0;
+    if (transfer_inhibit_pid <= 0)
+        return;
+    kill(transfer_inhibit_pid, SIGTERM);
+    while (waitpid(transfer_inhibit_pid, &status, 0) < 0 && errno == EINTR)
+        ;
+    transfer_inhibit_pid = -1;
+}
+
+static void transfer_arm_signals(void)
+{
+    struct sigaction action;
+    if (transfer_signals_saved)
+        return;
+    memset(&action, 0, sizeof(action));
+    action.sa_handler = transfer_on_signal;
+    sigaction(SIGTERM, &action, &transfer_old_term);
+    sigaction(SIGINT, &action, &transfer_old_int);
+    sigaction(SIGHUP, &action, &transfer_old_hup);
+    transfer_signals_saved = 1;
+}
+
+static void transfer_restore_signals(void)
+{
+    if (!transfer_signals_saved)
+        return;
+    sigaction(SIGTERM, &transfer_old_term, NULL);
+    sigaction(SIGINT, &transfer_old_int, NULL);
+    sigaction(SIGHUP, &transfer_old_hup, NULL);
+    transfer_signals_saved = 0;
+}
+
+/* Stops MTP and drops the suspend block. Safe to call more than once.
+   Does not touch SDL, so the exit hook can call it. */
+static void transfer_release(void)
+{
+    char *argv[3];
+    if (!transfer_live)
+        return;
+    transfer_live = 0;
+    argv[0] = (char *)USB_TRANSFER_BIN;
+    argv[1] = "stop";
+    argv[2] = NULL;
+    run_wait(argv);
+    transfer_inhibit_end();
+    transfer_restore_signals();
+}
+
+static void transfer_at_exit(void)
+{
+    transfer_release();
+}
+
+static void transfer_finish_page(App *app, int back_to_services)
+{
+    int restore_saver = transfer_saver_was_on;
+    transfer_release();
+    transfer_saver_was_on = 0;
+    if (restore_saver)
+        SDL_EnableScreenSaver();
+    if (!app || !back_to_services)
+        return;
+    open_services(app);
+    {
+        const char *stem = service_menu_id(service_menu_count() - 1);
+        if (stem)
+            select_stem(app, stem);
+    }
+}
+
+static void usb_transfer_page(App *app)
+{
+    char pidbuf[32];
+    char *argv[4];
+    int started;
+    const char *body;
+    if (!app)
+        return;
+    if (!transfer_exit_hook) {
+        atexit(transfer_at_exit);
+        transfer_exit_hook = 1;
+    }
+    transfer_signal = 0;
+    transfer_live = 1;
+    transfer_saver_was_on = SDL_IsScreenSaverEnabled();
+    SDL_DisableScreenSaver();
+    transfer_arm_signals();
+    transfer_inhibit_begin();
+    transfer_backlight_on();
+    /* Same full-screen notice as the upgrade pages, without the download bar. */
+    draw_upgrade_notice(app, "USB Game Transfer", "Starting USB transfer.", USB_TRANSFER_FOOTER);
+    snprintf(pidbuf, sizeof(pidbuf), "%ld", (long)getpid());
+    argv[0] = (char *)USB_TRANSFER_BIN;
+    argv[1] = "start";
+    argv[2] = pidbuf;
+    argv[3] = NULL;
+    started = run_wait(argv) == 0;
+    if (transfer_signal) {
+        int sig = (int)transfer_signal;
+        transfer_finish_page(app, 0);
+        signal(sig, SIG_DFL);
+        raise(sig);
+        return;
+    }
+    body = started ? USB_TRANSFER_OK : USB_TRANSFER_FAIL;
+    drain_input();
+    for (;;) {
+        SDL_Event event;
+        if (transfer_signal) {
+            int sig = (int)transfer_signal;
+            transfer_finish_page(app, 0);
+            signal(sig, SIG_DFL);
+            raise(sig);
+            return;
+        }
+        transfer_backlight_on();
+        draw_upgrade_notice(app, "USB Game Transfer", body, USB_TRANSFER_FOOTER);
+        while (SDL_PollEvent(&event)) {
+            note_controller_hotplug(&event);
+            if (event.type == SDL_QUIT) {
+                transfer_finish_page(app, 0);
+                app->quit_after = 1;
+                return;
+            }
+            if (event_is_b(&event)) {
+                transfer_finish_page(app, 1);
+                return;
+            }
+        }
+        SDL_Delay(40);
+    }
+}
+
 static void activate(App *app)
 {
     const Item *item;
@@ -6799,6 +7013,10 @@ static void activate(App *app)
     }
     if (app->view == VIEW_UPGRADE && item->kind == KIND_UPGRADE_STAGE) {
         upgrade_stage_now(app);
+        return;
+    }
+    if (item->kind == KIND_USB_TRANSFER) {
+        usb_transfer_page(app);
         return;
     }
     if (item->kind == KIND_SERVICE) {
@@ -7955,7 +8173,9 @@ int ui_run(void)
             if (refresh_idle_status(&app, &shown, &next_battery))
                 dirty = 1;
         }
-        if (dirty) {
+        if (app.quit_after)
+            running = 0;
+        if (dirty && running) {
             draw_list(&app);
             SDL_RenderPresent(app.renderer);
             note_visible_status(&app, &shown);

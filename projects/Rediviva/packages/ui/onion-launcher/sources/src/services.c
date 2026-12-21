@@ -17,6 +17,34 @@ int service_count(void)
     return (int)(sizeof(k_services) / sizeof(k_services[0]));
 }
 
+int service_menu_count(void)
+{
+    return service_count() + 1;
+}
+
+const char *service_menu_id(int index)
+{
+    if (index >= 0 && index < service_count())
+        return k_services[index].id;
+    if (index == service_count())
+        return "usb-mtp";
+    return NULL;
+}
+
+const char *service_menu_label(int index)
+{
+    if (index >= 0 && index < service_count())
+        return k_services[index].label;
+    if (index == service_count())
+        return "Transfer Your Games Over USB (MTP)";
+    return NULL;
+}
+
+int service_menu_is_toggle(int index)
+{
+    return index >= 0 && index < service_count();
+}
+
 const ServiceDef *service_at(int index)
 {
     if (index < 0 || index >= service_count())
