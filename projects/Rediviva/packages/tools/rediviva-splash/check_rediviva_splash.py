@@ -278,26 +278,27 @@ def rumble_level(binary, ms):
 
 
 def check_rumble_curve(binary):
-    if rumble_level(binary, 0) != 0 or rumble_level(binary, 399) != 0:
-        fail("rumble is not silent while only the rosette is showing")
-    if rumble_level(binary, 400) != 16000:
-        fail(f"bud rumble starts at {rumble_level(binary, 400)}, expected 16000")
-    bud = rumble_level(binary, 1550)
-    opening = rumble_level(binary, 5350)
-    near_end = rumble_level(binary, 7900)
-    if not (16000 < bud < opening < near_end <= 65535):
-        fail(f"rumble rise is not slower on the bud then stronger on the petals: {bud} {opening} {near_end}")
-    # The bud half covers 2.3 s and the petal half covers 5.3 s. A linear
-    # climb across the whole bloom would already be past the bud-phase end
-    # by the middle of the rise. The slower bud rise stays below that.
-    linear_mid = 16000 + (65535 - 16000) * (2700 - 400) // (8000 - 400)
-    if rumble_level(binary, 2700) > linear_mid:
-        fail("bud rise is not slower than a straight climb to full rumble")
-    if rumble_level(binary, 8000) != 0 or rumble_level(binary, 9000) != 0:
-        fail("rumble does not stop at 8 seconds")
-    if rumble_level(binary, 7999) < 65000:
-        fail("rumble does not reach the top of the range before 8 seconds")
-    print("rumble curve stays silent, starts at 16000, and stops at 8 seconds")
+    burst = 52428
+    fade_lo = 16384
+    fade_hi = 36044
+    fade_start = 77 * 1000 // 12
+    fade_end = 95 * 1000 // 12
+    if rumble_level(binary, 0) != burst or rumble_level(binary, 249) != burst:
+        fail("opening burst is not 80 percent for the first quarter second")
+    if rumble_level(binary, 250) != 0 or rumble_level(binary, fade_start - 1) != 0:
+        fail("motor is not off between the opening burst and the wordmark fade")
+    if rumble_level(binary, fade_start) != fade_lo:
+        fail(f"wordmark fade starts at {rumble_level(binary, fade_start)}, expected {fade_lo}")
+    if rumble_level(binary, fade_end) != fade_hi:
+        fail(f"wordmark fade ends at {rumble_level(binary, fade_end)}, expected {fade_hi}")
+    mid_ms = fade_start + (fade_end - fade_start) // 2
+    mid = rumble_level(binary, mid_ms)
+    expected_mid = fade_lo + (fade_hi - fade_lo) * (mid_ms - fade_start) // (fade_end - fade_start)
+    if mid != expected_mid or not (fade_lo < mid < fade_hi):
+        fail(f"wordmark fade is not a straight climb: {mid} at {mid_ms} ms")
+    if rumble_level(binary, fade_end + 1) != 0 or rumble_level(binary, 9000) != 0:
+        fail("motor stays on after the wordmark fade")
+    print("rumble bursts at the start, stays quiet, then ramps through the wordmark fade")
 
 
 def check_rumble_playback(binary, work):
@@ -320,15 +321,15 @@ def check_rumble_playback(binary, work):
     while time.monotonic() < deadline:
         if log_path.exists():
             samples = [line.split() for line in log_path.read_text().splitlines() if line.strip()]
-            if any(int(level) >= 16000 for _, level in samples):
+            if any(int(level) == 52428 for _, level in samples) and any(int(level) == 0 for _, level in samples):
                 break
         time.sleep(0.02)
     else:
         proc.kill()
-        fail("playback rumble never reached the bud floor")
-    if not samples or int(samples[0][1]) != 0:
+        fail("playback rumble did not burst and then go quiet")
+    if not samples or int(samples[0][1]) != 52428:
         proc.kill()
-        fail("playback rumble did not start silent with the rosette")
+        fail("playback rumble did not start with the opening burst")
     proc.send_signal(signal.SIGUSR1)
     try:
         proc.wait(timeout=2)

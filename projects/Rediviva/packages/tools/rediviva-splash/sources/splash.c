@@ -17,9 +17,9 @@
  * SIGUSR1 (sway is about to take the display) paints the final frame and
  * exits, leaving that frame on screen.
  *
- * After the first painted frame, rumble.c follows the bloom on the H700
- * Gamepad. The motor stays off for the still rosette, rises from the bud,
- * and stops at 8 seconds even if the last frame is still held.
+ * After the first painted frame, rumble.c plays an opening burst, stays
+ * off through the flower, then ramps during the wordmark fade and stops
+ * when that fade ends, even if the last frame is still held.
  */
 
 #ifndef _GNU_SOURCE

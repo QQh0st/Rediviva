@@ -2,16 +2,16 @@
  *
  * Boot-splash rumble for the Lewisia rediviva bloom.
  *
- * Timeline, measured from the first painted frame:
- *   0.00-0.40 s  silent, frames 0-3 are the still green rosette
- *   0.40 s       bud appears (frame 5); start at 16000 of 65535
- *   0.40-2.70 s  slower rise while the bud comes up
- *   2.70-8.00 s  stronger swell while the petals open, 65535 at the end
- *   8.00 s       motor off. The fully open flower may still be held.
+ * Timeline, measured from the first painted frame. It is not frame-locked:
+ *   0.00-0.25 s  opening burst at 52428 of 65535 (80%)
+ *   0.25-6.42 s  motor off, through the bud and the open flower
+ *   6.42-7.92 s  wordmark fade, frames 77 to 95 at 12 fps
+ *                linear ramp from 16384 (25%) to 36044 (55%)
+ *   after that   motor off, including while the last frame is held
  *
- * 16000 is the floor because that is where the RG40XX V motor is easier
- * to feel than to hear. The driver uses strong_magnitude when it is not
- * zero, otherwise weak_magnitude. Both fields get the same level.
+ * Frame 77 is 77*1000/12 = 6416 ms. Frame 95 is 95*1000/12 = 7916 ms.
+ * The driver uses strong_magnitude when it is not zero, otherwise
+ * weak_magnitude. Both fields get the same level.
  *
  * The animator starts in the initramfs, before switch_root. This process
  * keeps that root. Init moves /dev to /sysroot/dev, then switch_root
@@ -41,12 +41,12 @@
 #include <time.h>
 #include <unistd.h>
 
-#define RUMBLE_BUD_MS 400u
-#define RUMBLE_OPEN_MS 2700u
-#define RUMBLE_END_MS 8000u
-#define RUMBLE_FLOOR 16000u
-#define RUMBLE_BUD_PEAK 28000u
-#define RUMBLE_PEAK 65535u
+#define RUMBLE_BURST_MS 250u
+#define RUMBLE_BURST 52428u
+#define RUMBLE_FADE_START_MS 6416u
+#define RUMBLE_FADE_END_MS 7916u
+#define RUMBLE_FADE_LO 16384u
+#define RUMBLE_FADE_HI 36044u
 #define RUMBLE_EFFECT_MS 250
 #define GAMEPAD_NAME "H700 Gamepad"
 #define RUMBLE_ENABLE_REL "devices/platform/rocknix-singleadc-joypad/rumble_enable"
@@ -67,28 +67,17 @@ static unsigned long long ts_ms(const struct timespec *ts) {
 unsigned rumble_magnitude_at_ms(unsigned ms) {
     unsigned span;
     unsigned u;
-    unsigned mag;
 
-    if (ms < RUMBLE_BUD_MS || ms >= RUMBLE_END_MS) {
+    if (ms < RUMBLE_BURST_MS) {
+        return RUMBLE_BURST;
+    }
+    /* Silent from the end of the burst until the REDIVIVA fade. */
+    if (ms < RUMBLE_FADE_START_MS || ms > RUMBLE_FADE_END_MS) {
         return 0;
     }
-    if (ms < RUMBLE_OPEN_MS) {
-        /* Linear, and a smaller share of the range, while the stem rises. */
-        span = RUMBLE_OPEN_MS - RUMBLE_BUD_MS;
-        u = ms - RUMBLE_BUD_MS;
-        mag = RUMBLE_FLOOR + (RUMBLE_BUD_PEAK - RUMBLE_FLOOR) * u / span;
-        return mag;
-    }
-    /* Ease-in while the petals open, so the last seconds climb faster. */
-    span = RUMBLE_END_MS - RUMBLE_OPEN_MS;
-    u = ms - RUMBLE_OPEN_MS;
-    mag = RUMBLE_BUD_PEAK +
-          (unsigned)(((unsigned long long)(RUMBLE_PEAK - RUMBLE_BUD_PEAK) * u * u) /
-                     ((unsigned long long)span * span));
-    if (mag > RUMBLE_PEAK) {
-        mag = RUMBLE_PEAK;
-    }
-    return mag;
+    span = RUMBLE_FADE_END_MS - RUMBLE_FADE_START_MS;
+    u = ms - RUMBLE_FADE_START_MS;
+    return RUMBLE_FADE_LO + (RUMBLE_FADE_HI - RUMBLE_FADE_LO) * u / span;
 }
 
 static int read_key(const char *path, const char *key, char *out, size_t out_len) {
