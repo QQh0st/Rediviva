@@ -743,8 +743,12 @@ static int play(const char *path) {
 
     /* Open the framebuffer before the slow asset work. init moves /dev and
      * /proc into /sysroot shortly after starting us, and this process keeps
-     * the initramfs root, so a late open finds an empty /dev. */
+     * the initramfs root, so a late open finds an empty /dev. The rumble
+     * path keeps the /dev directory itself for the same reason: the pad
+     * appears only after switch_root, when a path lookup of /dev/input
+     * from this process no longer reaches the moved mount. */
     fb_state = open_fb(&fb);
+    rumble_hold_boot();
     if (fb_state < 0) {
         fallback_wordmark();
     }

@@ -352,6 +352,27 @@ def check_rumble_playback(binary, work):
     print("playback rumble follows the bloom clock and stays off when rumble is disabled")
 
 
+def check_rumble_dev_fd():
+    source = (ROOT / "sources" / "rumble.c").read_text()
+    splash = (ROOT / "sources" / "splash.c").read_text()
+    if "rumble_hold_boot()" not in splash:
+        fail("splash does not keep /dev before the asset load")
+    if "openat(g_dev_fd, \"input\"" not in source:
+        fail("rumble does not open input through the kept /dev descriptor")
+    if "fdopendir" not in source or "openat(dirfd(dir)" not in source:
+        fail("rumble does not scan event nodes through the kept directory")
+    if 'open_gamepad_dir("/dev/input")' in source or 'open_gamepad_dir("/sysroot/dev/input")' in source:
+        fail("rumble still looks up the pad by a path that switch_root drops")
+    if 'opendir("/dev/input")' in source or 'opendir("/sysroot/dev/input")' in source:
+        fail("rumble still looks up the pad by a path that switch_root drops")
+    play_at = splash.index("fb_state = open_fb(&fb);")
+    hold_at = splash.index("rumble_hold_boot();")
+    load_at = splash.index("if (!load_asset(path, &asset, 1)")
+    if not (play_at < hold_at < load_at):
+        fail("the /dev descriptor is not kept before the slow asset load")
+    print("rumble keeps the early /dev descriptor and does not reopen the pad by path")
+
+
 def check_boot_scripts():
     packages = ROOT.parents[1]
     init = (packages / "sysutils" / "busybox" / "scripts" / "init").read_text()
@@ -429,6 +450,7 @@ def main():
         check_fallback(binary, work)
         check_playback(binary, work)
         check_rumble_curve(binary)
+        check_rumble_dev_fd()
         check_rumble_playback(binary, work)
         bench = run([str(binary), "--bench", str(ASSET)])
         print(bench.stdout.strip())

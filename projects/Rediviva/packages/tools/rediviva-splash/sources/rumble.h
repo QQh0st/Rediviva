@@ -11,6 +11,9 @@
 /* Milliseconds from the first painted frame. Magnitude is 0..65535. */
 unsigned rumble_magnitude_at_ms(unsigned ms);
 
+/* Keep /dev and /sys open. Call this before init moves those mounts. */
+void rumble_hold_boot(void);
+
 /* Remember that the bloom has started. Safe to call more than once. */
 void rumble_begin(void);
 

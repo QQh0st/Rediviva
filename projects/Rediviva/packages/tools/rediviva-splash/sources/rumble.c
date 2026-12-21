@@ -14,10 +14,14 @@
  * zero, otherwise weak_magnitude. Both fields get the same level.
  *
  * The animator starts in the initramfs, before switch_root. This process
- * keeps that root, so after init moves /dev and /sys the pad shows up
- * under /sysroot. The joypad driver is a module and is not loaded until
- * userspace, which is why the first frames often have no motor yet. When
- * the pad appears, the level is the one for the current bloom time.
+ * keeps that root. Init moves /dev to /sysroot/dev, then switch_root
+ * makes /sysroot the new root and drops the old initramfs. A later path
+ * lookup of /dev/input or /sysroot/dev/input from this process misses
+ * the pad. The framebuffer still works because splash.c opens /dev/fb0
+ * early and keeps that file. Rumble does the same with the /dev
+ * directory: open it before the move, then find the pad with openat.
+ * The joypad driver is a module, so /dev/input may not exist yet when
+ * /dev is first opened. Later ticks look again through the kept fd.
  */
 
 #ifndef _GNU_SOURCE
@@ -45,9 +49,12 @@
 #define RUMBLE_PEAK 65535u
 #define RUMBLE_EFFECT_MS 250
 #define GAMEPAD_NAME "H700 Gamepad"
+#define RUMBLE_ENABLE_REL "devices/platform/rocknix-singleadc-joypad/rumble_enable"
 
 static int g_started;
 static int g_fd = -1;
+static int g_dev_fd = -1;
+static int g_sys_fd = -1;
 static int g_effect_id = -1;
 static int g_allowed = -1;
 static unsigned g_last_level = (unsigned)-1;
@@ -135,32 +142,60 @@ static int cfg_rumble_enabled(void) {
     return 1;
 }
 
-static int sysfs_rumble_enabled(void) {
-    static const char *paths[] = {
-        "/sys/devices/platform/rocknix-singleadc-joypad/rumble_enable",
-        "/sysroot/sys/devices/platform/rocknix-singleadc-joypad/rumble_enable",
-        NULL,
-    };
-    char value[8];
-    int i;
-    FILE *fp;
+static int open_dir(const char *path) {
+    return open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+}
 
-    for (i = 0; paths[i]; i++) {
-        fp = fopen(paths[i], "r");
-        if (!fp) {
-            continue;
-        }
-        if (!fgets(value, sizeof(value), fp)) {
-            fclose(fp);
-            continue;
-        }
-        fclose(fp);
-        if (value[0] == '0') {
-            return 0;
-        }
+void rumble_hold_boot(void) {
+    /* Keep the mounts that init is about to move. A directory fd stays
+     * on the original devtmpfs and sysfs after the path is gone. */
+    if (g_dev_fd < 0) {
+        g_dev_fd = open_dir("/dev");
+    }
+    if (g_sys_fd < 0) {
+        g_sys_fd = open_dir("/sys");
+    }
+    /* Storage is still at /storage here. Cache the saved choice now. */
+    if (g_allowed < 0) {
+        g_allowed = cfg_rumble_enabled();
+    }
+}
+
+static int read_fd_line(int fd, char *out, size_t out_len) {
+    ssize_t n;
+
+    if (fd < 0 || out_len == 0) {
+        return 0;
+    }
+    n = read(fd, out, out_len - 1);
+    if (n <= 0) {
+        return 0;
+    }
+    out[n] = '\0';
+    return 1;
+}
+
+static int sysfs_rumble_enabled(void) {
+    int fd;
+    char value[8];
+
+    if (g_sys_fd < 0) {
+        g_sys_fd = open_dir("/sys");
+    }
+    if (g_sys_fd < 0) {
         return 1;
     }
-    return 1;
+    fd = openat(g_sys_fd, RUMBLE_ENABLE_REL, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) {
+        /* The joypad has not probed yet, or this host has no such node. */
+        return 1;
+    }
+    if (!read_fd_line(fd, value, sizeof(value))) {
+        close(fd);
+        return 1;
+    }
+    close(fd);
+    return value[0] != '0';
 }
 
 static int rumble_allowed(void) {
@@ -197,23 +232,29 @@ static int has_ff_rumble(int fd) {
     return (ffbit[FF_RUMBLE / 8] & (1u << (FF_RUMBLE % 8))) != 0;
 }
 
-static int open_gamepad_dir(const char *dir_path) {
+static int open_gamepad_at(int input_fd) {
     DIR *dir;
     struct dirent *entry;
-    char path[512];
     char name[256];
     int fd;
+    int scan_fd;
 
-    dir = opendir(dir_path);
+    /* fdopendir owns the fd it is given. Scan a duplicate so the caller
+     * can keep input_fd, though this function closes the duplicate. */
+    scan_fd = fcntl(input_fd, F_DUPFD_CLOEXEC, 0);
+    if (scan_fd < 0) {
+        return -1;
+    }
+    dir = fdopendir(scan_fd);
     if (!dir) {
+        close(scan_fd);
         return -1;
     }
     while ((entry = readdir(dir)) != NULL) {
         if (strncmp(entry->d_name, "event", 5) != 0) {
             continue;
         }
-        snprintf(path, sizeof(path), "%s/%s", dir_path, entry->d_name);
-        fd = open(path, O_RDWR | O_CLOEXEC);
+        fd = openat(dirfd(dir), entry->d_name, O_RDWR | O_CLOEXEC);
         if (fd < 0) {
             continue;
         }
@@ -232,6 +273,7 @@ static int open_gamepad_dir(const char *dir_path) {
 static int open_gamepad(void) {
     const char *forced = getenv("REDIVIVA_RUMBLE_DEVICE");
     int fd;
+    int input_fd;
 
     if (forced && forced[0]) {
         fd = open(forced, O_RDWR | O_CLOEXEC);
@@ -243,12 +285,21 @@ static int open_gamepad(void) {
         }
         return -1;
     }
-    /* Initramfs /dev first. After switch_root the same nodes are under /sysroot. */
-    fd = open_gamepad_dir("/dev/input");
-    if (fd >= 0) {
-        return fd;
+    if (g_dev_fd < 0) {
+        rumble_hold_boot();
     }
-    return open_gamepad_dir("/sysroot/dev/input");
+    if (g_dev_fd < 0) {
+        return -1;
+    }
+    /* input/ is created when the first event node appears. Keep g_dev_fd
+     * and try again on the next tick if that directory is not there yet. */
+    input_fd = openat(g_dev_fd, "input", O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (input_fd < 0) {
+        return -1;
+    }
+    fd = open_gamepad_at(input_fd);
+    close(input_fd);
+    return fd;
 }
 
 static void log_level(unsigned ms, unsigned level) {
