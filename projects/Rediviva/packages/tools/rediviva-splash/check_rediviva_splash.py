@@ -420,6 +420,13 @@ def check_boot_scripts():
     storage_at = init.index("\n    mount_storage \\")
     if not (storage_at < saved_at < splash_at):
         fail("saved brightness is not applied after storage and before the splash")
+    if "load_joypad" not in init:
+        fail("boot script does not load the joypad before the splash")
+    joypad_at = init.index("\n    load_joypad \\")
+    if not (storage_at < joypad_at < splash_at):
+        fail("joypad module is not loaded after storage and before the splash")
+    if "kernel-overlays/base/lib/modules" not in init or "insmod" not in init:
+        fail("boot script does not insmod the joypad from the mounted system image")
     if "apply_backlight_percent 10" not in init:
         fail("boot script does not lower the initial backlight")
     initramfs = (packages / "virtual" / "initramfs" / "package.mk").read_text()

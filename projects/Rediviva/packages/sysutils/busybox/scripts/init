@@ -81,6 +81,33 @@ apply_saved_backlight() {
   apply_backlight_percent "${brightness}"
 }
 
+load_joypad() {
+  local kver moddir module
+
+  # kernel-overlays-setup runs after switch_root. The joypad .ko is already
+  # inside the mounted system image, and the PWM controller plus the ADC
+  # are built into the kernel. Load the module here so H700 Gamepad exists
+  # before the bloom starts. Initramfs busybox has no find, so match the
+  # file by glob under the running kernel version. A missing file or a
+  # failed insmod is ignored: boot continues, the splash still runs, and
+  # the driver can load later.
+  kver="$(uname -r)"
+  moddir="/sysroot/usr/lib/kernel-overlays/base/lib/modules/${kver}"
+  [ -d "${moddir}" ] || return 0
+  [ -d /sys/module/rocknix_singleadc_joypad ] && return 0
+
+  for module in \
+    "${moddir}"/*/*joypad*.ko \
+    "${moddir}"/*joypad*.ko \
+    "${moddir}"/*/*singleadc*.ko \
+    "${moddir}"/*singleadc*.ko
+  do
+    [ -f "${module}" ] || continue
+    insmod "${module}" >/dev/null 2>&1 && return 0
+  done
+  return 0
+}
+
 apply_backlight_percent 10
 
 # set needed variables
@@ -1426,6 +1453,7 @@ for BOOT_STEP in \
     mount_sysroot \
     mount_storage \
     apply_saved_backlight \
+    load_joypad \
     load_splash \
     check_update \
     prepare_sysroot 
