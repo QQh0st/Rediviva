@@ -258,3 +258,28 @@ int dir_exists(const char *path)
     struct stat st;
     return path && stat(path, &st) == 0 && S_ISDIR(st.st_mode);
 }
+
+int path_stamp(const char *path, FileStamp *out)
+{
+    struct stat st;
+    if (!out)
+        return 0;
+    memset(out, 0, sizeof(*out));
+    if (!path || stat(path, &st) != 0 || !S_ISREG(st.st_mode))
+        return 0;
+    out->sec = st.st_mtime;
+    out->size = st.st_size;
+#if defined(__APPLE__)
+    out->nsec = st.st_mtimespec.tv_nsec;
+#else
+    out->nsec = st.st_mtim.tv_nsec;
+#endif
+    return 1;
+}
+
+int path_stamp_equal(const FileStamp *a, const FileStamp *b)
+{
+    if (!a || !b)
+        return 0;
+    return a->sec == b->sec && a->nsec == b->nsec && a->size == b->size;
+}
