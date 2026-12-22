@@ -31,6 +31,10 @@ if grep -v '^[[:space:]]*#' "${FLYCAST_SA}/scripts/start_flycast.sh" | grep -q g
   fail "start_flycast.sh starts gptokeyb"
 fi
 grep -q 'pvr.rend = 0' "${FLYCAST_SA}/config/emu.cfg" || fail "flycast-sa seed is not the OpenGL renderer"
+grep -q 'ln -sf /usr/config/SDL-GameControllerDB/gamecontrollerdb.txt' "${FLYCAST_SA}/package.mk" || fail "flycast-sa does not link the image controller database"
+if grep -q 'SYSROOT_PREFIX}/usr/config' "${FLYCAST_SA}/package.mk"; then
+  fail "flycast-sa copies a rootfs config file from the sysroot"
+fi
 
 grep -q 'ff305640d4de2cf052f5efa151a98eb18319f84d' "${ARQDC}/package.mk" || fail "arqDC commit is not pinned"
 grep -q '759487aefd092e8451ccda057ad2dd98f5639a37' "${ARQDC}/package.mk" || fail "arqDC arqulators commit is not pinned"
@@ -59,6 +63,10 @@ grep -q '/storage/.config/ppsspp-sa' "${PPSSPP_SA}/scripts/start_ppsspp.sh" || f
 grep -q -- '--memstick=' "${PPSSPP_SA}/scripts/start_ppsspp.sh" || fail "start_ppsspp.sh does not pass --memstick"
 grep -q 'set_kill set "-9 ppsspp"' "${PPSSPP_SA}/scripts/start_ppsspp.sh" || fail "start_ppsspp.sh does not name ppsspp for lid freeze"
 grep -q 'GraphicsBackend = OPENGL' "${PPSSPP_SA}/config/ppsspp.ini" || fail "ppsspp-sa seed is not OpenGL"
+grep -q 'ln -sf /usr/config/SDL-GameControllerDB/gamecontrollerdb.txt' "${PPSSPP_SA}/package.mk" || fail "ppsspp-sa does not link the image controller database"
+if grep -q 'SYSROOT_PREFIX}/usr/config' "${PPSSPP_SA}/package.mk"; then
+  fail "ppsspp-sa copies a rootfs config file from the sysroot"
+fi
 
 test -f "${ROOT}/projects/Rediviva/packages/devel/SDL3_ttf/package.mk" || fail "SDL3_ttf is not packaged"
 test -f "${ROOT}/projects/Rediviva/packages/network/curl/package.mk" || fail "curl is not packaged"

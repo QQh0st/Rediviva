@@ -57,7 +57,9 @@ makeinstall_target() {
   cp -a ${PKG_DIR}/config/emu.cfg ${INSTALL}/usr/config/flycast
 
   # Flycast loads gamecontrollerdb.txt from its data directory. The H700
-  # Gamepad mapping lives in the image controller database.
+  # Gamepad mapping is installed by gamecontrollerdb into the image at
+  # /usr/config/SDL-GameControllerDB. That path is on the rootfs, not in
+  # the sysroot, so this package links to it instead of copying it.
   mkdir -p ${INSTALL}/usr/share/flycast
-  cp -a ${SYSROOT_PREFIX}/usr/config/SDL-GameControllerDB/gamecontrollerdb.txt ${INSTALL}/usr/share/flycast/gamecontrollerdb.txt
+  ln -sf /usr/config/SDL-GameControllerDB/gamecontrollerdb.txt ${INSTALL}/usr/share/flycast/gamecontrollerdb.txt
 }

@@ -84,9 +84,12 @@ makeinstall_target() {
   cp -a ${PKG_DIR}/scripts/start_ppsspp.sh ${INSTALL}/usr/bin
 
   # PPSSPP looks for assets beside the binary and in /usr/share/ppsspp/assets.
+  # gamecontrollerdb installs the H700 mapping on the rootfs at
+  # /usr/config/SDL-GameControllerDB, not in the sysroot, so the assets
+  # directory links to that file.
   mkdir -p ${INSTALL}/usr/share/ppsspp/assets
   cp -a ${PKG_BUILD}/assets/. ${INSTALL}/usr/share/ppsspp/assets/
-  cp -a ${SYSROOT_PREFIX}/usr/config/SDL-GameControllerDB/gamecontrollerdb.txt \
+  ln -sf /usr/config/SDL-GameControllerDB/gamecontrollerdb.txt \
     ${INSTALL}/usr/share/ppsspp/assets/gamecontrollerdb.txt
 
   mkdir -p ${INSTALL}/usr/config/ppsspp-sa
