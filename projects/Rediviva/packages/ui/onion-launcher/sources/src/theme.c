@@ -565,6 +565,7 @@ int theme_settings_icon(const char *stem, const char *label, const char **normal
         SETTINGS_ICON("WIFI",                     "wifi"),
         SETTINGS_ICON("Menu sound",               "menusound"),
         SETTINGS_ICON("Sleep timer",              "sleeptimer"),
+        SETTINGS_ICON("Rumble",                   "rumble"),
         SETTINGS_ICON("Clock",                    "clock"),
         SETTINGS_ICON("Themes",                   "themes"),
         SETTINGS_ICON("Stick LEDs",               "stickleds"),

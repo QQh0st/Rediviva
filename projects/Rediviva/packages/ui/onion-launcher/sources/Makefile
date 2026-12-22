@@ -71,6 +71,8 @@ install: onion-launcher
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/icon-upgrade-f.png
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/icon-stickleds-n.png
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/icon-stickleds-f.png
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/icon-rumble-n.png
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/icon-rumble-f.png
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/gb.png
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/megaduck.png
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/n64.png

@@ -121,6 +121,7 @@ typedef enum ItemKind {
     KIND_BRIGHTNESS,
     KIND_MENUSOUND,
     KIND_SLEEP,
+    KIND_RUMBLE,
     KIND_STICKLED,
     KIND_CLOCK,
     KIND_CLOCK_TOGGLE,
@@ -197,6 +198,7 @@ typedef struct App {
     int stick_led;
     int menu_volume;
     int sleep_minutes;
+    int rumble_on;
     int dump_mode;
     /* Set by the USB transfer page when the window closes while it is up. */
     int quit_after;
@@ -717,6 +719,8 @@ static void trim_text(char *text);
 static void rediviva_set(const char *key, const char *value);
 static int rediviva_get(const char *key, char *dst, size_t dst_len);
 static void refresh_adjust_badges(App *app);
+static void apply_rumble(App *app);
+static int run_wait(char *const argv[]);
 static void refresh_sync_text(App *app);
 static void refresh_clock_rows(App *app);
 static int wifi_row_forgettable(const App *app);
@@ -1141,6 +1145,7 @@ static void open_settings(App *app)
     add_item(app, KIND_WIFI, "Wi-Fi", -1, "wifi");
     add_item(app, KIND_MENUSOUND, "Menu Sound", -1, "menusound");
     add_item(app, KIND_SLEEP, "Sleep Timer", -1, "sleep");
+    add_item(app, KIND_RUMBLE, "Rumble", -1, "rumble");
     add_item(app, KIND_CLOCK, "Clock", -1, "clock");
     add_item(app, KIND_THEMES, "Themes", -1, "themes");
     /* RG40XX H and V only. The device quirk exports this flag. */
@@ -1159,6 +1164,25 @@ static void open_settings(App *app)
     }
     refresh_adjust_badges(app);
     reset_selection(app);
+}
+
+/* Save rumble.enabled and write the pad rumble_enable node 020-rumble
+   uses at boot. The H700 joypad driver source ignores force-feedback and
+   stops the PWM when that node is 0. Hardware has not confirmed that. */
+static void apply_rumble(App *app)
+{
+    char *argv[] = {
+        "sh", "-c",
+        ". /etc/profile >/dev/null 2>&1; "
+        "set_setting rumble.enabled \"$1\"; "
+        "path=$(find /sys/devices/platform -type f -name rumble_enable 2>/dev/null | head -n 1); "
+        "[ -n \"$path\" ] && printf '%s\\n' \"$1\" > \"$path\"",
+        "rumble", NULL, NULL
+    };
+    if (!app || app->dump_mode)
+        return;
+    argv[4] = app->rumble_on ? "1" : "0";
+    run_wait(argv);
 }
 
 static void request_power(const char *verb)
@@ -1461,7 +1485,8 @@ static void format_adjust_badge(const App *app, Item *item)
             str_copy(item->badge, sizeof(item->badge), "Off");
         else
             snprintf(item->badge, sizeof(item->badge), "%d min", app->sleep_minutes);
-    }
+    } else if (item->kind == KIND_RUMBLE)
+        str_copy(item->badge, sizeof(item->badge), app->rumble_on ? "On" : "Off");
 }
 
 static void refresh_adjust_badges(App *app)
@@ -1520,6 +1545,7 @@ static void load_prefs(App *app)
     app->stick_led = STICK_LED_MEDIUM;
     app->menu_volume = 10;
     app->sleep_minutes = 5;
+    app->rumble_on = 1;
     load_clock_prefs(app);
     if (!app || app->dump_mode)
         return;
@@ -1565,6 +1591,14 @@ static void load_prefs(App *app)
     buf[0] = '\0';
     if (rediviva_get("system.sleep.minutes", buf, sizeof(buf)) == 0 && buf[0])
         app->sleep_minutes = SLEEP_CHOICES[sleep_index(atoi(buf))];
+    buf[0] = '\0';
+    /* rumble.enabled missing means on, matching 020-rumble and the splash. */
+    if (rediviva_get("rumble.enabled", buf, sizeof(buf)) == 0 && buf[0]) {
+        if (strcmp(buf, "0") == 0)
+            app->rumble_on = 0;
+        else
+            app->rumble_on = 1;
+    }
     buf[0] = '\0';
     if (rediviva_get("analogsticks.brightness", buf, sizeof(buf)) == 0 && buf[0])
         app->stick_led = stick_led_index(buf);
@@ -2873,7 +2907,7 @@ static void draw_list_art(App *app, const Item *item)
 static int adjuster_kind(ItemKind kind)
 {
     return kind == KIND_BRIGHTNESS || kind == KIND_MENUSOUND || kind == KIND_SLEEP ||
-           kind == KIND_STICKLED || kind == KIND_CLOCK_TOGGLE;
+           kind == KIND_RUMBLE || kind == KIND_STICKLED || kind == KIND_CLOCK_TOGGLE;
 }
 
 static SDL_Color badge_ink_for(const App *app, const Item *item, SDL_Color surface)
@@ -7584,6 +7618,15 @@ static void nudge_adjust(App *app, int sign)
                 rediviva_set("system.sleep.minutes", buf);
             }
         }
+    } else if (item->kind == KIND_RUMBLE) {
+        /* Left sets Off, right sets On. Same ends as the clock switches. */
+        int next = sign > 0 ? 1 : 0;
+        if (next != app->rumble_on) {
+            app->rumble_on = next;
+            changed = 1;
+            if (!app->dump_mode)
+                apply_rumble(app);
+        }
     } else if (item->kind == KIND_CLOCK_TOGGLE) {
         /* Left sets the switch off, right sets it on. Either side is a no-op
            when the switch is already there, same as the sleep row's ends. */
@@ -9591,6 +9634,7 @@ int ui_dump_navigation(const char *dir)
     {
         int i;
         int sleep_at = -1;
+        int rumble_at = -1;
         int clock_at = -1;
         int themes_at = -1;
         int stick_at = -1;
@@ -9654,6 +9698,8 @@ int ui_dump_navigation(const char *dir)
         for (i = 0; i < app.item_count; i++) {
             if (strcmp(app.items[i].label, "Sleep Timer") == 0)
                 sleep_at = i;
+            if (strcmp(app.items[i].label, "Rumble") == 0)
+                rumble_at = i;
             if (strcmp(app.items[i].label, "Clock") == 0)
                 clock_at = i;
             if (strcmp(app.items[i].label, "Themes") == 0)
@@ -9665,8 +9711,28 @@ int ui_dump_navigation(const char *dir)
             fprintf(stderr, "Stick LEDs row is visible without the device flag\n");
             rc = 1;
         }
-        if (clock_at < 0 || clock_at != sleep_at + 1) {
-            fprintf(stderr, "Clock row is %d, Sleep Timer is %d\n", clock_at, sleep_at);
+        if (rumble_at < 0 || rumble_at != sleep_at + 1) {
+            fprintf(stderr, "Rumble row is %d, Sleep Timer is %d\n", rumble_at, sleep_at);
+            rc = 1;
+        } else if (strcmp(app.items[rumble_at].badge, "On") != 0) {
+            fprintf(stderr, "Rumble default badge is %s\n", app.items[rumble_at].badge);
+            rc = 1;
+        } else {
+            int held = rumble_at;
+            app.selected = rumble_at;
+            side_action(&app, -1);
+            if (app.selected != held || strcmp(app.items[rumble_at].badge, "Off") != 0) {
+                fprintf(stderr, "Rumble Left did not turn the row Off\n");
+                rc = 1;
+            }
+            side_action(&app, 1);
+            if (app.selected != held || strcmp(app.items[rumble_at].badge, "On") != 0) {
+                fprintf(stderr, "Rumble Right did not turn the row On\n");
+                rc = 1;
+            }
+        }
+        if (clock_at < 0 || clock_at != rumble_at + 1) {
+            fprintf(stderr, "Clock row is %d, Rumble is %d\n", clock_at, rumble_at);
             rc = 1;
         }
         app.selected = 0;

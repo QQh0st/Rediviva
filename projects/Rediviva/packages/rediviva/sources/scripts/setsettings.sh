@@ -401,7 +401,8 @@ function configure_hotkeys() {
                                input_menu_toggle_btn input_save_state_btn         \
                                input_load_state_btn input_toggle_fast_forward_btn \
                                input_toggle_fast_forward_axis input_rewind_axis   \
-                               input_rewind_btn
+                               input_rewind_btn input_screenshot_btn              \
+                               input_shader_toggle_btn input_runahead_toggle_btn
             do
                 clear_setting "${HKEYSETTING}"
             done
@@ -412,6 +413,11 @@ function configure_hotkeys() {
             else
                 echo 'input_enable_hotkey_btn = '\"${input_enable_hotkey_btn}\" >>${RETROARCH_CONFIG}
             fi
+            # Printed A is RetroPad A (button 1), printed B is RetroPad B
+            # (button 0), D-pad Right is button 16. Reset stays unbound.
+            [ -z "${input_a_btn}" ] && input_a_btn=1
+            [ -z "${input_b_btn}" ] && input_b_btn=0
+            [ -z "${input_right_btn}" ] && input_right_btn=16
             cat <<EOF >>${RETROARCH_CONFIG}
 input_bind_hold = "${input_select_btn}"
 input_exit_emulator_btn = "${input_start_btn}"
@@ -419,6 +425,9 @@ input_fps_toggle_btn = "${input_y_btn}"
 input_menu_toggle_btn = "${input_x_btn}"
 input_save_state_btn = "${input_r_btn}"
 input_load_state_btn = "${input_l_btn}"
+input_screenshot_btn = "${input_a_btn}"
+input_shader_toggle_btn = "${input_b_btn}"
+input_runahead_toggle_btn = "${input_right_btn}"
 EOF
             if [ -n "${input_r2_btn}" ] && \
                [ -n "${input_l2_btn}" ]

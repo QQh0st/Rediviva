@@ -157,8 +157,10 @@ set -e
 
 INPUT="${REPO}/projects/Rediviva/packages/sysutils/system-utils/sources/scripts/input_sense"
 grep -q 'BTN_HOTKEY_A_MODIFIER="BTN_TL"' "${INPUT}" || fail "hotkey modifier is not BTN_TL"
-grep -q 'FUNCTION_HOTKEY_BTN_EAST_EVENT="\*(BTN_EAST), value 1\*"' "${INPUT}" \
+grep -q 'FUNCTION_HOTKEY_BTN_EAST_EVENT="\*(BTN_EAST), value \*"' "${INPUT}" \
     || fail "screenshot button is not BTN_EAST"
+grep -q 'HOTKEY_A_PRESSED.*= true' "${INPUT}" \
+    || fail "screenshot hotkey no longer waits for L1"
 grep -q '/usr/bin/rediviva-screenshot' "${INPUT}" || fail "hotkey does not call rediviva-screenshot"
 if grep -q 'osd_notify_detached screenshot' "${INPUT}"; then
     fail "hotkey also notifies, so a save would show two popups"

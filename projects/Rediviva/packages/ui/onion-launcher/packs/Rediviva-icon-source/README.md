@@ -20,6 +20,7 @@ SVG sources in `svg/icon-{slug}.svg`.
 | icon-wifi-n/f.png | WIFI | Wifi arcs + dot | guessed |
 | icon-menusound-n/f.png | Menu sound | Speaker + waves | guessed |
 | icon-sleeptimer-n/f.png | Sleep timer | Crescent + Zz | from naming zip |
+| icon-rumble-n/f.png | Rumble | Handheld body + vibration arcs | original, make_rumble_icon.py |
 | icon-clock-n/f.png | Clock | Face, hour hand up, minute hand toward four | original, make_clock_icon.py |
 | icon-stickleds-n/f.png | Stick LEDs | Stick with three LED dots | original, make_stickleds_icon.py |
 | icon-upgrade-n/f.png | System Upgrade | Down arrow into an open tray | original, make_upgrade_icon.py |
@@ -45,11 +46,12 @@ SVG sources in `svg/icon-{slug}.svg`.
 
 ## Layout
 ```
-settingsicons/     48 PNGs (24 n + 24 f)
-svg/               24 SVG sources
+settingsicons/     50 PNGs (25 n + 25 f)
+svg/               25 SVG sources
 make_clock_icon.py renders svg/icon-clock.svg into both pairs
 make_stickleds_icon.py renders svg/icon-stickleds.svg into both pairs
 make_upgrade_icon.py draws svg/icon-upgrade.svg into both pairs
+make_rumble_icon.py draws the Rumble icon into both pairs
 README.md
 preview_settings_v2.png
 ```

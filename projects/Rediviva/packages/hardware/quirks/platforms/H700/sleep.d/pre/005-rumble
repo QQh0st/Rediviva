@@ -1,0 +1,10 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+
+# Pulse once before suspend. --wait holds this hook until the 0.20 s
+# pulse ends, so suspend does not cut the motor off. The helper returns
+# at once when rumble.enabled is 0 or the pad is missing.
+
+if [ -x /usr/bin/rediviva-rumble-pulse ]; then
+  /usr/bin/rediviva-rumble-pulse --wait
+fi
