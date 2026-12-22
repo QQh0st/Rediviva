@@ -59,8 +59,10 @@ need "${CORE}" "arq_n64_pak2" '"none"'
 need "${CORE}" "arq_n64_pak3" '"none"'
 need "${CORE}" "arq_n64_pak4" '"none"'
 
-grep -q 'e30f4bc96bd12dd351088b54990e3a45afa1edfd' "${PKG}/package.mk" || fail "arqN64 commit is not pinned"
-grep -q 'bba251512a00b651696b77c15f46d54abb38c24c' "${PKG}/package.mk" || fail "arqulators commit is not pinned"
+grep -q '88239f407d94553fd067ec7e863e2712631d5125' "${PKG}/package.mk" || fail "arqN64 commit is not pinned"
+grep -q '759487aefd092e8451ccda057ad2dd98f5639a37' "${PKG}/package.mk" || fail "arqulators commit is not pinned"
+grep -q '669cfd0c2067ad6ef12d45dee5e723d3e371c5e0e19a5d67ed3a21e29b8d654e' "${PKG}/package.mk" || fail "arqN64 archive hash is not pinned"
+grep -q '87c53578512ec281c339fd686e4114a9dcbd53dd55ecbc3577a994c14cc2dea5' "${PKG}/package.mk" || fail "arqulators archive hash is not pinned"
 grep -q 'ARQ_N64_APP=ON' "${PKG}/package.mk" || fail "the standalone app is not selected"
 grep -q 'arq_n64-app' "${PKG}/package.mk" || fail "the app target is not the build target"
 grep -q '64DD_IPL' "${PKG}/package.mk" "${START}" "${FRONT}" "${CORE}" && fail "a 64DD IPL is referenced" || true
