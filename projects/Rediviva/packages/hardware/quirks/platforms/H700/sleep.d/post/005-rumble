@@ -1,0 +1,9 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-2.0-only
+
+# Pulse once after wake. The pad driver is back because sleep.sh starts
+# modules before these post hooks. Wake rumble is untested on hardware.
+
+if [ -x /usr/bin/rediviva-rumble-pulse ]; then
+  /usr/bin/rediviva-rumble-pulse --wait
+fi

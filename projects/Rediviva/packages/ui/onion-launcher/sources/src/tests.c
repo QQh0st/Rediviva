@@ -1017,6 +1017,10 @@ static void test_rediviva_pack(void)
     expect(file_exists(path) == 1, "upgrade normal icon ships with Default");
     snprintf(path, sizeof(path), "%s/icons/icon-upgrade-f.png", dir);
     expect(file_exists(path) == 1, "upgrade focused icon ships with Default");
+    snprintf(path, sizeof(path), "%s/icons/icon-rumble-n.png", dir);
+    expect(file_exists(path) == 1, "rumble normal icon ships with Default");
+    snprintf(path, sizeof(path), "%s/icons/icon-rumble-f.png", dir);
+    expect(file_exists(path) == 1, "rumble focused icon ships with Default");
     {
         int clock_w = 0;
         int clock_h = 0;
