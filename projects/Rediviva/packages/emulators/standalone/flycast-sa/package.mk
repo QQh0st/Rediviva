@@ -54,8 +54,10 @@ makeinstall_target() {
   cp -a flycast ${INSTALL}/usr/bin/flycast
   cp -a ${PKG_DIR}/scripts/start_flycast.sh ${INSTALL}/usr/bin
 
-  mkdir -p ${INSTALL}/usr/config/flycast
+  mkdir -p ${INSTALL}/usr/config/flycast/mappings
   cp -a ${PKG_DIR}/config/emu.cfg ${INSTALL}/usr/config/flycast
+  cp -a "${PKG_DIR}/config/mappings/SDL_H700 Gamepad.cfg" \
+    "${INSTALL}/usr/config/flycast/mappings/SDL_H700 Gamepad.cfg"
 
   # Flycast loads gamecontrollerdb.txt from its data directory. The H700
   # Gamepad mapping is installed by gamecontrollerdb into the image at

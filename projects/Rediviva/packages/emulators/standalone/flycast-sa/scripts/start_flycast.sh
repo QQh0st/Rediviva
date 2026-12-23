@@ -21,10 +21,15 @@ else
 	CONF_DIR="${HOME:-/storage}/.config/flycast"
 fi
 mkdir -p "${CONF_DIR}"
+mkdir -p "${CONF_DIR}/mappings"
 
 # First run only. A file the player has already changed is left alone.
 if [ ! -f "${CONF_DIR}/emu.cfg" ]; then
 	cp -f /usr/config/flycast/emu.cfg "${CONF_DIR}/emu.cfg"
+fi
+if [ ! -f "${CONF_DIR}/mappings/SDL_H700 Gamepad.cfg" ]; then
+	cp -f "/usr/config/flycast/mappings/SDL_H700 Gamepad.cfg" \
+		"${CONF_DIR}/mappings/SDL_H700 Gamepad.cfg"
 fi
 
 # BIOS files: Flycast also searches FLYCAST_BIOS_PATH. Dreamcast BIOS

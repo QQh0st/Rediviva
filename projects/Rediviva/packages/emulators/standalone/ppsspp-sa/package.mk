@@ -90,9 +90,10 @@ makeinstall_target() {
   ln -sf /usr/config/SDL-GameControllerDB/gamecontrollerdb.txt \
     ${INSTALL}/usr/share/ppsspp/assets/gamecontrollerdb.txt
 
-  # First-run seed. start_ppsspp.sh copies this into the memstick only
-  # when PSP/SYSTEM/ppsspp.ini is missing. factoryreset restores the
-  # same file after it deletes the memstick.
+  # First-run seed. start_ppsspp.sh copies these into the memstick only
+  # when the matching PSP/SYSTEM file is missing. factoryreset restores
+  # the same files after it deletes the memstick.
   mkdir -p ${INSTALL}/usr/config/ppsspp
   cp -a ${PKG_DIR}/config/ppsspp.ini ${INSTALL}/usr/config/ppsspp
+  cp -a ${PKG_DIR}/config/controls.ini ${INSTALL}/usr/config/ppsspp
 }

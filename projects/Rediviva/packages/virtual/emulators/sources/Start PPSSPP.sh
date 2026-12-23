@@ -16,5 +16,8 @@ mkdir -p "${CONF_DIR}"
 if [ ! -f "${CONF_DIR}/ppsspp.ini" ]; then
   cp -f /usr/config/ppsspp/ppsspp.ini "${CONF_DIR}/ppsspp.ini"
 fi
+if [ ! -f "${CONF_DIR}/controls.ini" ]; then
+  cp -f /usr/config/ppsspp/controls.ini "${CONF_DIR}/controls.ini"
+fi
 
 /usr/bin/ppsspp --memstick="${MEMSTICK}" >/dev/null 2>&1

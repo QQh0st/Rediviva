@@ -32,10 +32,11 @@ need "${FRONT}" "vsync" "true"
 need "${FRONT}" "filter" "0"
 need "${FRONT}" "rewind" "false"
 need "${FRONT}" "quit_twice" "true"
-need "${FRONT}" "quit_hold" "1"
-need "${FRONT}" "hotkeypad" "-2"
+need "${FRONT}" "quit_hold" "0"
+need "${FRONT}" "hotkeypad" "5"
 need "${FRONT}" "hotkeypad_12" "6"
-need "${FRONT}" "swap_face_buttons" "false"
+need "${FRONT}" "swap_face_buttons" "true"
+need "${FRONT}" "show_fps" "false"
 
 need "${CORE}" "arq_n64_accuracy" '"fle"'
 need "${CORE}" "arq_n64_frameskip" '"auto"'

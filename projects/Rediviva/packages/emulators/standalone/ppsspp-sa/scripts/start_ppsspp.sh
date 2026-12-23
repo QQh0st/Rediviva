@@ -24,6 +24,9 @@ mkdir -p "${CONF_DIR}"
 if [ ! -f "${CONF_DIR}/ppsspp.ini" ]; then
 	cp -f /usr/config/ppsspp/ppsspp.ini "${CONF_DIR}/ppsspp.ini"
 fi
+if [ ! -f "${CONF_DIR}/controls.ini" ]; then
+	cp -f /usr/config/ppsspp/controls.ini "${CONF_DIR}/controls.ini"
+fi
 
 # --memstick keeps this process on the memstick above. --pause-menu-exit
 # leaves the app when the game ends, so the launcher comes back. Full

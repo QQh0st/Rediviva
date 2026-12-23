@@ -52,7 +52,7 @@ if grep -q 'usr/config/ppsspp-sa' "${PPSSPP_SA}/package.mk"; then
 fi
 grep -q -- '--memstick=' "${PPSSPP_SA}/scripts/start_ppsspp.sh" || fail "start_ppsspp.sh does not pass --memstick"
 grep -q 'set_kill set "-9 ppsspp"' "${PPSSPP_SA}/scripts/start_ppsspp.sh" || fail "start_ppsspp.sh does not name ppsspp for lid freeze"
-grep -q 'GraphicsBackend = OPENGL' "${PPSSPP_SA}/config/ppsspp.ini" || fail "ppsspp-sa seed is not OpenGL"
+grep -q 'GraphicsBackend = 0 (OPENGL)' "${PPSSPP_SA}/config/ppsspp.ini" || fail "ppsspp-sa seed is not OpenGL"
 grep -q 'ln -sf /usr/config/SDL-GameControllerDB/gamecontrollerdb.txt' "${PPSSPP_SA}/package.mk" || fail "ppsspp-sa does not link the image controller database"
 if grep -q 'SYSROOT_PREFIX}/usr/config' "${PPSSPP_SA}/package.mk"; then
   fail "ppsspp-sa copies a rootfs config file from the sysroot"
