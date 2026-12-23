@@ -1,0 +1,36 @@
+From: Rediviva
+Subject: [PATCH] board_f: skip the device-tree scan before relocation
+
+Reimplemented for Rediviva. The matching H700 boot-speed change in
+PaperPlaneOS/paperplane at commit 4c6443b441287fa84cd9847104084e98eb370b6c
+is chips/h700/loader/patches/2009-no-device-scan-before-relocation.patch.
+
+PaperPlaneOS publishes its repository under GPL-3.0, and that patch file
+has no SPDX identifier. This patch was rewritten against U-Boot v2026.01
+after Rediviva patches 0001 and 0002, rather than copied.
+
+--- a/common/board_f.c
++++ b/common/board_f.c
+@@ -835,9 +835,21 @@
+ 		return 0;
+ 
+ 	bootstage_start(BOOTSTAGE_ID_ACCUM_DM_F, "dm_f");
+-	ret = dm_init_and_scan(true);
++	/*
++	 * Skip the pre-relocation device-tree scan. On this H700 U-Boot
++	 * that scan binds only the root, a simple-bus, fixed clocks and
++	 * psci, and board_f does not use those devices. The console UART
++	 * is bound on demand by serial_check_stdout(). initr_dm() drops
++	 * this tree and scans again after relocation.
++	 */
++	ret = dm_init(CONFIG_IS_ENABLED(OF_LIVE));
+ 	if (ret)
+ 		return ret;
++	if (CONFIG_IS_ENABLED(DM_EVENT)) {
++		ret = event_notify_null(EVT_DM_POST_INIT_F);
++		if (ret)
++			return ret;
++	}
+ 
+ 	ret = dm_autoprobe();
+ 	if (ret)

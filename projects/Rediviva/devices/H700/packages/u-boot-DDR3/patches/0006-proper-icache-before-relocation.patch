@@ -1,0 +1,51 @@
+From: Rediviva
+Subject: [PATCH] arm64: enable the instruction cache before relocation
+
+Reimplemented for Rediviva. The matching H700 boot-speed change in
+PaperPlaneOS/paperplane at commit 4c6443b441287fa84cd9847104084e98eb370b6c
+is chips/h700/loader/patches/2008-proper-icache-before-relocation.patch.
+
+PaperPlaneOS publishes its repository under GPL-3.0, and that patch file
+has no SPDX identifier. This patch was rewritten against U-Boot v2026.01
+after Rediviva patches 0001 and 0002, rather than copied.
+
+--- a/common/board_f.c
++++ b/common/board_f.c
+@@ -1049,6 +1049,16 @@
+ 	gd->flags &= ~GD_FLG_HAVE_CONSOLE;
+ 	gd->boardf = &boardf;
+ 
++#if defined(CONFIG_ARM64) && !CONFIG_IS_ENABLED(SYS_ICACHE_OFF)
++	/*
++	 * TF-A enters U-Boot proper with the caches off, so board_f would
++	 * otherwise fetch every instruction from DRAM. ARMv8 allows SCTLR.I
++	 * with the MMU off. relocate_code() invalidates the I-cache after
++	 * the copy, and initr_caches() enables I-cache and D-cache together.
++	 */
++	icache_enable();
++#endif
++
+ 	initcall_run_f();
+ 
+ #if !defined(CONFIG_ARM) && !defined(CONFIG_SANDBOX) && \
+--- a/arch/arm/lib/relocate_64.S
++++ b/arch/arm/lib/relocate_64.S
+@@ -84,7 +84,17 @@
+ 2:	mrs	x0, sctlr_el2
+ 	b	0f
+ 1:	mrs	x0, sctlr_el1
+-0:	tbz	w0, #2, 5f	/* skip flushing cache if disabled */
++0:	/*
++	 * The I-cache may be on while the D-cache is still off. The copy
++	 * above was written with data stores, so invalidate the I-cache
++	 * whenever it is enabled, then keep the original D-cache flush.
++	 */
++	tbz	w0, #12, 6f	/* i-cache off: nothing to invalidate */
++	dsb	sy
++	ic	iallu
++	dsb	sy
++	isb	sy
++6:	tbz	w0, #2, 5f	/* skip flushing cache if disabled */
+ 	tbz	w0, #12, 4f	/* skip invalidating i-cache if disabled */
+ 	ic	iallu		/* i-cache invalidate all */
+ 	isb	sy

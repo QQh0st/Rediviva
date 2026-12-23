@@ -1,0 +1,100 @@
+#!/bin/bash
+# Host check: H700 U-Boot boot-speed patches stay in DDR3/DDR4 parity,
+# the kernel boot-timing patch keeps its GPL-2.0 SPDX and attribution,
+# and the kernel image target stays uncompressed Image.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "${ROOT}"
+
+fail() {
+  echo "$*" >&2
+  exit 1
+}
+
+DDR3="projects/Rediviva/devices/H700/packages/u-boot-DDR3"
+DDR4="projects/Rediviva/devices/H700/packages/u-boot-DDR4"
+SPEED_PATCHES="
+0003-silent-console.patch
+0004-no-kernel-move.patch
+0005-spl-icache-after-dram.patch
+0006-proper-icache-before-relocation.patch
+0007-no-device-scan-before-relocation.patch
+0008-memmove-backward-in-words.patch
+"
+KEEP_PATCHES="
+0001-Update-dram_sun50i_h616.c.patch
+0002-sunxi-axp717-charge-only-boot.patch
+"
+SILENT_OPTS="
+CONFIG_SILENT_CONSOLE=y
+CONFIG_SILENT_U_BOOT_ONLY=y
+CONFIG_SPL_SILENT_CONSOLE=y
+# CONFIG_SPL_BANNER_PRINT is not set
+"
+
+for pkg in "${DDR3}" "${DDR4}"; do
+  mk="${pkg}/package.mk"
+  [ -f "${mk}" ] || fail "missing ${mk}"
+  grep -q 'PKG_VERSION="v2026.01"' "${mk}" || fail "${mk} is not U-Boot v2026.01"
+  for p in ${KEEP_PATCHES} ${SPEED_PATCHES}; do
+    [ -f "${pkg}/patches/${p}" ] || fail "missing ${pkg}/patches/${p}"
+  done
+  # LZ4 kernel copies and PaperPlane board-specific patches stay out.
+  if ls "${pkg}/patches/"*lz4* >/dev/null 2>&1; then
+    fail "${pkg} has an LZ4 patch"
+  fi
+  for banned in 2005-lz4-word-copies.patch 2013 2014 2015; do
+    if ls "${pkg}/patches/"*"${banned}"* >/dev/null 2>&1; then
+      fail "${pkg} carries ${banned}"
+    fi
+  done
+done
+
+for p in ${KEEP_PATCHES} ${SPEED_PATCHES}; do
+  cmp -s "${DDR3}/patches/${p}" "${DDR4}/patches/${p}" \
+    || fail "DDR3 and DDR4 differ: ${p}"
+done
+
+for p in ${SPEED_PATCHES}; do
+  grep -q '4c6443b441287fa84cd9847104084e98eb370b6c' "${DDR3}/patches/${p}" \
+    || fail "${p} is missing the PaperPlaneOS commit SHA"
+  grep -q 'chips/h700/loader/patches/' "${DDR3}/patches/${p}" \
+    || fail "${p} is missing the PaperPlaneOS source path"
+done
+
+def3="${DDR3}/sources/configs/anbernic_rg35xx_h700_lpddr3_defconfig"
+def4="${DDR4}/sources/configs/anbernic_rg35xx_h700_lpddr4_defconfig"
+[ -f "${def3}" ] || fail "missing ${def3}"
+[ -f "${def4}" ] || fail "missing ${def4}"
+while IFS= read -r opt; do
+  [ -z "${opt}" ] && continue
+  grep -Fqx "${opt}" "${def3}" || fail "LPDDR3 defconfig missing ${opt}"
+  grep -Fqx "${opt}" "${def4}" || fail "LPDDR4 defconfig missing ${opt}"
+done <<< "${SILENT_OPTS}"
+
+# Speed-related defconfig lines must match. DRAM timings stay different.
+speed3="$(grep -E 'SILENT|BOOTDELAY|EFI_LOADER|SPL_BANNER' "${def3}")"
+speed4="$(grep -E 'SILENT|BOOTDELAY|EFI_LOADER|SPL_BANNER' "${def4}")"
+[ "${speed3}" = "${speed4}" ] || fail "DDR3 and DDR4 silent/boot defconfig lines differ"
+
+kpatch="projects/Rediviva/packages/linux/patches/mainline/0001-init-log-arm-counter-at-kernel-start.patch"
+[ -f "${kpatch}" ] || fail "missing ${kpatch}"
+grep -q 'SPDX-License-Identifier: GPL-2.0' "${kpatch}" \
+  || fail "${kpatch} is missing SPDX-License-Identifier: GPL-2.0"
+grep -q '4c6443b441287fa84cd9847104084e98eb370b6c' "${kpatch}" \
+  || fail "${kpatch} is missing the PaperPlaneOS commit SHA"
+grep -q 'packages/linux/patches/0001-init-log-arm-counter-at-kernel-start.patch' "${kpatch}" \
+  || fail "${kpatch} is missing the PaperPlaneOS source path"
+grep -q 'prekernel_ms' "${kpatch}" || fail "${kpatch} is missing prekernel_ms"
+grep -q 'hidden_kernel_ms' "${kpatch}" || fail "${kpatch} is missing hidden_kernel_ms"
+grep -q 'pp_boot:' "${kpatch}" || fail "${kpatch} is missing the pp_boot: prefix"
+
+opts="projects/Rediviva/devices/H700/options"
+grep -q 'KERNEL_TARGET="Image"' "${opts}" \
+  || fail "${opts} no longer sets KERNEL_TARGET=\"Image\""
+if grep -q 'KERNEL_TARGET="Image.lz4"' "${opts}"; then
+  fail "${opts} switched KERNEL_TARGET to LZ4"
+fi
+
+echo "h700 boot-speed checks passed"

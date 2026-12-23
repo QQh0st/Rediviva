@@ -2507,6 +2507,40 @@ static void test_shared_chrome(void)
     expect(onion_footer_top(480) == 454, "footer legend and page share y = 480 - 26");
 }
 
+static void test_ui_ready(const char *root)
+{
+    char path[576];
+    char first[64];
+    char second[64];
+    FILE *fp;
+
+    snprintf(path, sizeof(path), "%s/rediviva-ui-ready", root);
+    setenv("REDIVIVA_UI_READY_PATH", path, 1);
+    note_ui_ready();
+    fp = fopen(path, "r");
+    expect(fp != NULL, "ui ready file is written");
+    if (!fp)
+        return;
+    expect(fgets(first, sizeof(first), fp) != NULL, "ui ready file has uptime");
+    fclose(fp);
+    expect(first[0] >= '0' && first[0] <= '9', "ui ready stamp starts with seconds");
+
+    /* A later call must not replace the first stamp. */
+    fp = fopen(path, "w");
+    if (fp) {
+        fputs("already-written\n", fp);
+        fclose(fp);
+    }
+    note_ui_ready();
+    fp = fopen(path, "r");
+    expect(fp != NULL, "ui ready file stays after the second call");
+    if (!fp)
+        return;
+    expect(fgets(second, sizeof(second), fp) != NULL, "ui ready file still readable");
+    fclose(fp);
+    expect(strcmp(second, "already-written\n") == 0, "ui ready is written once");
+}
+
 int main(void)
 {
     char root[] = "/tmp/onion-launcher-test-XXXXXX";
@@ -2536,6 +2570,7 @@ int main(void)
     test_upgrade();
     test_shared_chrome();
     test_bgm_gapless(root);
+    test_ui_ready(root);
     if (failures) {
         fprintf(stderr, "%d failure(s)\n", failures);
         return 1;

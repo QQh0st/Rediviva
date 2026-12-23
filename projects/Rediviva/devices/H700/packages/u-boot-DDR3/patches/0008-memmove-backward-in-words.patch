@@ -1,0 +1,62 @@
+From: Rediviva
+Subject: [PATCH] lib: copy overlapping memmove backwards in aligned words
+
+Reimplemented for Rediviva. The matching H700 boot-speed change in
+PaperPlaneOS/paperplane at commit 4c6443b441287fa84cd9847104084e98eb370b6c
+is chips/h700/loader/patches/2010-memmove-backward-in-words.patch.
+
+PaperPlaneOS publishes its repository under GPL-3.0, and that patch file
+has no SPDX identifier. This patch was rewritten against U-Boot v2026.01
+after Rediviva patches 0001 and 0002, rather than copied.
+
+--- a/lib/string.c
++++ b/lib/string.c
+@@ -616,6 +616,48 @@
+ 	} else {
+ 		tmp = (char *) dest + count;
+ 		s = (char *) src + count;
++#if !defined(CONFIG_XPL_BUILD)
++		/*
++		 * Backward copy of an overlapping upward move, in aligned
++		 * words when both ends share the same alignment. 8-byte
++		 * words if dest and src match modulo 8, else 4-byte words
++		 * if they match modulo 4. Only aligned accesses are used,
++		 * so this is safe with the MMU off. U-Boot proper only.
++		 */
++		if (!(((ulong)tmp ^ (ulong)s) & (sizeof(ulong) - 1))) {
++			ulong *dl;
++			const ulong *sl;
++
++			while (count && ((ulong)s & (sizeof(ulong) - 1))) {
++				*--tmp = *--s;
++				count--;
++			}
++			dl = (ulong *)tmp;
++			sl = (const ulong *)s;
++			while (count >= sizeof(ulong)) {
++				*--dl = *--sl;
++				count -= sizeof(ulong);
++			}
++			tmp = (char *)dl;
++			s = (char *)sl;
++		} else if (!(((ulong)tmp ^ (ulong)s) & 3)) {
++			u32 *dw;
++			const u32 *sw;
++
++			while (count && ((ulong)s & 3)) {
++				*--tmp = *--s;
++				count--;
++			}
++			dw = (u32 *)tmp;
++			sw = (const u32 *)s;
++			while (count >= 4) {
++				*--dw = *--sw;
++				count -= 4;
++			}
++			tmp = (char *)dw;
++			s = (char *)sw;
++		}
++#endif
+ 		while (count--)
+ 			*--tmp = *--s;
+ 		}
