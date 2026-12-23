@@ -34,8 +34,14 @@ need "${FRONT}" "rewind" "false"
 need "${FRONT}" "quit_twice" "true"
 need "${FRONT}" "quit_hold" "0"
 need "${FRONT}" "hotkeypad" "5"
+need "${FRONT}" "hotkeypad_0" "3"
+need "${FRONT}" "hotkeypad_8" "0"
 need "${FRONT}" "hotkeypad_12" "6"
-need "${FRONT}" "swap_face_buttons" "true"
+need "${FRONT}" "hotkeypad_13" "2"
+need "${FRONT}" "swap_face_buttons" "false"
+need "${FRONT}" "pad_layout" "2"
+need "${FRONT}" "pad_0" "0"
+need "${FRONT}" "pad_1" "2"
 need "${FRONT}" "show_fps" "false"
 
 need "${CORE}" "arq_n64_accuracy" '"fle"'
@@ -78,6 +84,8 @@ if grep -v '^[[:space:]]*#' "${START}" | grep -q -- '--fullscreen'; then
   fail "the launch script forces fullscreen"
 fi
 grep -q 'set_kill set "-9 arq_n64"' "${START}" || fail "the launch script does not name arq_n64 for lid freeze"
+grep -q 'export SDL_GAMECONTROLLERCONFIG_FILE=""' "${START}" || fail "the launch script does not clear the shared controller database"
+grep -q 'a:b0,b:b1,x:b2,y:b3' "${START}" || fail "the launch script does not map H700 face buttons by position"
 
 grep -q 'arq_n64' "${UI}" || fail "the launcher kill list does not name arq_n64"
 

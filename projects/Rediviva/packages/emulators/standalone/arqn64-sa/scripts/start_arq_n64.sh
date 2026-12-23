@@ -36,4 +36,9 @@ fi
 
 # No extra arguments. --fullscreen would force full screen on every
 # launch and undo a later change in the menu.
+# The shared gamecontrollerdb.txt maps H700 Gamepad by Nintendo letters
+# (x:b3,a:b1,b:b0,y:b2). arq_n64 reads SDL GameController positions, so
+# this process overrides that mapping. Other apps keep the shared file.
+export SDL_GAMECONTROLLERCONFIG_FILE=""
+export SDL_GAMECONTROLLERCONFIG="1900f6a24b480000df14000000010000,H700 Gamepad,platform:Linux,a:b0,b:b1,x:b2,y:b3,back:b8,guide:b10,start:b9,dpleft:b15,dpdown:b14,dpright:b16,dpup:b13,leftshoulder:b4,lefttrigger:b6,rightshoulder:b5,righttrigger:b7,leftstick:b11,rightstick:b12,leftx:a0,lefty:a1,rightx:a2,righty:a3,"
 exec /usr/bin/arq_n64 "${1}"
