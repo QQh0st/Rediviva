@@ -5,17 +5,16 @@
 
 source /etc/profile
 
-set_kill set "ppsspp"
+set_kill set "-9 ppsspp"
 
-SOURCE_DIR="/usr/config/ppsspp"
-CONF_DIR="/storage/.config/ppsspp"
+# Same memstick as start_ppsspp.sh. The tools entry opens the PPSSPP
+# menu with no ROM, so this does not pass --pause-menu-exit.
+MEMSTICK="/storage/.config/ppsspp"
+CONF_DIR="${MEMSTICK}/PSP/SYSTEM"
+mkdir -p "${CONF_DIR}"
 
-# Check if conf dir exists
-if [ ! -d "${CONF_DIR}" ]
-then
-  cp -rf ${SOURCE_DIR} ${CONF_DIR}
+if [ ! -f "${CONF_DIR}/ppsspp.ini" ]; then
+  cp -f /usr/config/ppsspp/ppsspp.ini "${CONF_DIR}/ppsspp.ini"
 fi
 
-cp -f /storage/.config/SDL-GameControllerDB/gamecontrollerdb.txt /storage/.config/ppsspp/assets/gamecontrollerdb.txt
-
-/usr/bin/ppsspp >/dev/null 2>&1
+/usr/bin/ppsspp --memstick="${MEMSTICK}" >/dev/null 2>&1

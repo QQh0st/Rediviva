@@ -15,19 +15,17 @@
 set_kill set "-9 ppsspp"
 
 # Standalone PPSSPP keeps its memstick, saves, and ppsspp.ini here.
-# The libretro core uses RetroArch's save and system folders, so the
-# two builds do not share a config directory.
-MEMSTICK="/storage/.config/ppsspp-sa"
+# HOME is /storage, so this is also the default $HOME/.config/ppsspp path.
+MEMSTICK="/storage/.config/ppsspp"
 CONF_DIR="${MEMSTICK}/PSP/SYSTEM"
 mkdir -p "${CONF_DIR}"
 
 # First run only. A file the player has already changed is left alone.
 if [ ! -f "${CONF_DIR}/ppsspp.ini" ]; then
-	cp -f /usr/config/ppsspp-sa/ppsspp.ini "${CONF_DIR}/ppsspp.ini"
+	cp -f /usr/config/ppsspp/ppsspp.ini "${CONF_DIR}/ppsspp.ini"
 fi
 
-# --memstick keeps this process off the default $HOME/.config/ppsspp
-# path. --pause-menu-exit leaves the app when the game ends, so the
-# launcher comes back. Full screen is seeded in ppsspp.ini, not forced
-# on every launch.
+# --memstick keeps this process on the memstick above. --pause-menu-exit
+# leaves the app when the game ends, so the launcher comes back. Full
+# screen is seeded in ppsspp.ini, not forced on every launch.
 exec /usr/bin/ppsspp --pause-menu-exit --memstick="${MEMSTICK}" "${1}"

@@ -19,7 +19,7 @@ PKG_RETROARCH="core-info libretro-database retroarch retroarch-assets retroarch-
 # stays in the build and is assigned only to that system.
 LIBRETRO_CORES="81-lr arduous-lr atari800-lr b2-lr beetle-ngp-lr beetle-pcfx-lr bk-lr beetle-vb-lr \
                 beetle-wswan-lr bluemsx-lr cap32-lr daphne-lr dosbox-pure-lr easyrpg-lr emuscv-lr   \
-                fake08-lr fbneo-lr flycast-lr freechaf-lr freeintv-lr freej2me-lr fuse-lr           \
+                fake08-lr fbneo-lr freechaf-lr freeintv-lr freej2me-lr fuse-lr           \
                 gambatte-lr gearcoleco-lr geargrafx-lr gearlynx-lr genesis-plus-gx-lr gw-lr         \
                 hatari-lr idtech-lr jaxe-lr mame-lr mame2003-plus-lr mgba-lr minivmac-lr            \
                 mojozork-lr mu-lr neocd_lr nestopia-lr np2kai-lr o2em-lr opera-lr \
@@ -30,13 +30,10 @@ LIBRETRO_CORES="81-lr arduous-lr atari800-lr b2-lr beetle-ngp-lr beetle-pcfx-lr 
 
 ### aarch64 packages. The 32-bit userland build (ARCH=arm) does not add these.
 if [ "${ARCH}" = "aarch64" ]; then
-  # ppsspp-lr stays the default PSP core. ppsspp202-lr is the same
-  # libretro frontend at v2.0.2, installed as ppsspp202_libretro.so.
-  LIBRETRO_CORES+=" ppsspp-lr ppsspp202-lr"
-  # arqn64-sa is the standalone N64 app. Its JIT is aarch64, and the
-  # disk image is the aarch64 pass. The other standalone apps are
-  # comparison builds. They are not the default for any system.
-  PKG_EMUS+=" box64 portmaster arqn64-sa flycast-sa arqdc-sa ppsspp-sa"
+  # Standalone apps whose JIT or frontend is aarch64. The disk image is
+  # the aarch64 pass. Dreamcast, Naomi, and Atomiswave use flycast-sa.
+  # PSP and PSP Minis use ppsspp-sa. N64 and N64DD use arqn64-sa.
+  PKG_EMUS+=" box64 portmaster arqn64-sa flycast-sa ppsspp-sa"
 fi
 
 # box86 is the 32-bit userspace helper. gpsp and desmume are not built:
@@ -155,9 +152,9 @@ makeinstall_target() {
   add_es_system atarist
 
   ## Sammy Atomiswave
-  add_emu_core atomiswave retroarch flycast true
-  add_emu_core atomiswave flycast-sa flycast-sa false
-  add_emu_core atomiswave arqdc-sa arq_dc false
+  # Standalone Flycast, not RetroArch. The core name ends in -sa, so
+  # runemu starts /usr/bin/start_flycast.sh.
+  add_emu_core atomiswave flycast-sa flycast-sa true
   add_es_system atomiswave
 
   ### Fairchild Channel F
@@ -208,9 +205,7 @@ makeinstall_target() {
   add_es_system daphne
 
   ### Sega Dreamcast
-  add_emu_core dreamcast retroarch flycast true
-  add_emu_core dreamcast flycast-sa flycast-sa false
-  add_emu_core dreamcast arqdc-sa arq_dc false
+  add_emu_core dreamcast flycast-sa flycast-sa true
   add_es_system dreamcast
 
   ### EasyRPG
@@ -329,9 +324,7 @@ makeinstall_target() {
   add_es_system msx2
 
   ### Sega Naomi
-  add_emu_core naomi retroarch flycast true
-  add_emu_core naomi flycast-sa flycast-sa false
-  add_emu_core naomi arqdc-sa arq_dc false
+  add_emu_core naomi flycast-sa flycast-sa true
   add_es_system naomi
 
   ### SNK NeoGeo
@@ -421,15 +414,13 @@ makeinstall_target() {
   add_es_system psx
 
   ### Sony Playstation Portable
-  add_emu_core psp retroarch ppsspp true
-  add_emu_core psp retroarch ppsspp202 false
-  add_emu_core psp ppsspp-sa ppsspp-sa false
+  # Standalone PPSSPP, not RetroArch. The core name ends in -sa, so
+  # runemu starts /usr/bin/start_ppsspp.sh.
+  add_emu_core psp ppsspp-sa ppsspp-sa true
   add_es_system psp
 
   ### Sony Playstation Portable Minis
-  add_emu_core pspminis retroarch ppsspp true
-  add_emu_core pspminis retroarch ppsspp202 false
-  add_emu_core pspminis ppsspp-sa ppsspp-sa false
+  add_emu_core pspminis ppsspp-sa ppsspp-sa true
   add_es_system pspminis
 
   ### Nintendo Pokemon Mini

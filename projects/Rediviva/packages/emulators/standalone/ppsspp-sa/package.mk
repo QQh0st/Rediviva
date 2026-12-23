@@ -2,8 +2,7 @@
 # Copyright (C) 2026-present Rediviva
 
 PKG_NAME="ppsspp-sa"
-# v2.0.2, the same revision as ppsspp202-lr. The official release tarball
-# already contains the submodules.
+# v2.0.2. The official release tarball already contains the submodules.
 PKG_VERSION="2.0.2"
 PKG_SHA256="e3d26045861453796908c3319fef7e2ffd55ebe8af269b8dfc903f1206849462"
 PKG_LICENSE="GPL-2.0-or-later"
@@ -11,7 +10,7 @@ PKG_SITE="https://github.com/hrydgard/ppsspp"
 PKG_URL="https://github.com/hrydgard/ppsspp/releases/download/v${PKG_VERSION}/ppsspp-${PKG_VERSION}.tar.xz"
 PKG_SOURCE_DIR="ppsspp-${PKG_VERSION}"
 PKG_DEPENDS_TARGET="toolchain SDL3 SDL3_ttf libzip zlib ffmpeg gamecontrollerdb"
-PKG_LONGDESC="Standalone PPSSPP 2.0.2. The libretro cores are separate packages."
+PKG_LONGDESC="Standalone PPSSPP 2.0.2 for PSP and PSP Minis."
 
 if [ "${OPENGL_SUPPORT}" = "yes" ] && [ ! "${PREFER_GLES}" = "yes" ]; then
   PKG_DEPENDS_TARGET+=" ${OPENGL} glu libglvnd glew"
@@ -78,8 +77,7 @@ pre_configure_target() {
 makeinstall_target() {
   mkdir -p ${INSTALL}/usr/bin
   # The SDL frontend target is PPSSPPSDL. The installed name stays ppsspp,
-  # which is already on the launcher kill list. The libretro cores are .so
-  # files, so this binary does not replace them.
+  # which is already on the launcher kill list.
   cp -a PPSSPPSDL ${INSTALL}/usr/bin/ppsspp
   cp -a ${PKG_DIR}/scripts/start_ppsspp.sh ${INSTALL}/usr/bin
 
@@ -92,6 +90,9 @@ makeinstall_target() {
   ln -sf /usr/config/SDL-GameControllerDB/gamecontrollerdb.txt \
     ${INSTALL}/usr/share/ppsspp/assets/gamecontrollerdb.txt
 
-  mkdir -p ${INSTALL}/usr/config/ppsspp-sa
-  cp -a ${PKG_DIR}/config/ppsspp.ini ${INSTALL}/usr/config/ppsspp-sa
+  # First-run seed. start_ppsspp.sh copies this into the memstick only
+  # when PSP/SYSTEM/ppsspp.ini is missing. factoryreset restores the
+  # same file after it deletes the memstick.
+  mkdir -p ${INSTALL}/usr/config/ppsspp
+  cp -a ${PKG_DIR}/config/ppsspp.ini ${INSTALL}/usr/config/ppsspp
 }
