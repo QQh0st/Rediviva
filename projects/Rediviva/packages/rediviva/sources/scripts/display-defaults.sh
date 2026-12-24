@@ -27,11 +27,12 @@ HANDHELD_SYSTEMS=(
 
 # Home consoles whose picture was meant for a 4:3 television.
 # setsettings.sh applies these keys only when the emulator is RetroArch.
-# N64 and N64DD stay in the list so a RetroArch launch of those systems
-# would still get the 4:3 shader, but H700 now starts standalone arqN64
-# for them, and this script is not called on that path. The other systems
-# here launch RetroArch: yabasanshiro on Saturn, flycast on Dreamcast,
-# pcsx_rearmed on PlayStation, and beetle_pcfx on PC-FX.
+# N64, N64DD, and Dreamcast stay in the list so a RetroArch launch of
+# those systems would still get the 4:3 shader, but H700 starts
+# standalone arqN64 for N64 and N64DD, and standalone Flycast for
+# Dreamcast. This script is not called on those paths. The other systems
+# here launch RetroArch: yabasanshiro on Saturn, pcsx_rearmed on
+# PlayStation, and beetle_pcfx on PC-FX.
 #
 # Neo Geo (neogeo) is the AES home console in this catalog. It has no
 # separate AES folder; the carts are the arcade ROM set played by

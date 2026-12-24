@@ -3896,9 +3896,11 @@ static void write_kill_file(void)
        names. The Start scripts overwrite the file with a name that often
        does not match the binary (PortMaster, scummvm). Refreshing it while
        the game runs keeps both aimed at the programs that stay open.
-       arq_n64 is the standalone N64 binary. Menu+Start is that app's own
-       quit, not this kill. */
-    fputs("retroarch retroarch32 ppsspp scummvm PortMaster pugwash gptokeyb pico8 arq_n64\n", file);
+       arq_n64 is the standalone N64 binary. flycast is standalone
+       Flycast for Dreamcast, Naomi, and Atomiswave. ppsspp is
+       standalone PPSSPP. Menu+Start is those apps' own quit, not
+       this kill. */
+    fputs("retroarch retroarch32 ppsspp scummvm PortMaster pugwash gptokeyb pico8 arq_n64 flycast\n", file);
     fclose(file);
 }
 
