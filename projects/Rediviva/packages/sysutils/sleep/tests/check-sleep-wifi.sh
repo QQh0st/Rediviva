@@ -90,6 +90,17 @@ if [ "${quiet_secs}" != "2" ]; then
   fail "power-key quiet window is [${quiet_secs}], want 2"
 fi
 
+bt_secs=$(awk -F= '$1 == "BLUETOOTH_TIMEOUT" { print $2; exit }' "${SCRIPT}")
+case "${bt_secs}" in
+  ''|*[!0-9]*) fail "bluetooth timeout is not a whole number" ;;
+esac
+if [ "${bt_secs}" -lt 1 ] || [ "${bt_secs}" -gt 8 ]; then
+  fail "bluetooth timeout ${bt_secs}s is not a few seconds"
+fi
+if ! grep -q 'timeout -k 2' "${SCRIPT}"; then
+  fail "bluetooth stop/start is not bounded with timeout -k 2"
+fi
+
 # Unblank is the last step in post, after volume, brightness, and quirks.
 # The host has no /usr/lib/autostart, so the quirk itself cannot be installed.
 awk '
@@ -152,6 +163,11 @@ EOF
 cat > "${BIN}/systemctl" <<'EOF'
 #!/bin/sh
 printf '%s\n' "systemctl $*" >> "${SLEEP_WIFI_TRACE}"
+if [ "${SYSTEMCTL_BT_HANG}" = "1" ] && [ "$1" = "stop" ] && [ "$2" = "bluetooth" ]; then
+  echo $$ >> "${SLEEP_WIFI_PIDS}"
+  trap '' TERM
+  exec sleep "${SYSTEMCTL_BT_HANG_SECONDS}"
+fi
 exit 0
 EOF
 
@@ -236,6 +252,13 @@ exit 0
 EOF
 chmod 0755 "${UPPER}/sleep-savestate"
 
+cat > "${UPPER}/rediviva-rumble-pulse" <<'EOF'
+#!/bin/sh
+printf '%s\n' "rediviva-rumble-pulse $*" >> "${SLEEP_WIFI_TRACE}"
+exit 0
+EOF
+chmod 0755 "${UPPER}/rediviva-rumble-pulse"
+
 cat > "${PROFILE}" <<'EOF'
 log() {
   return 0
@@ -243,6 +266,7 @@ log() {
 get_setting() {
   case "$1" in
     wifi.enabled) printf '%s\n' "${WIFI_ENABLED}" ;;
+    controllers.bluetooth.enabled) printf '%s\n' "${BLUETOOTH_ENABLED:-0}" ;;
     audio.volume) printf '%s\n' "${AUDIO_VOLUME:-40}" ;;
     display.brightness) printf '%s\n' "${DISPLAY_BRIGHTNESS:-10}" ;;
   esac
@@ -306,10 +330,13 @@ export AMIXER_CONTROLS="Simple mixer control 'Master',0"
 export AUDIO_VOLUME=40
 export DISPLAY_BRIGHTNESS=10
 export WIFI_ENABLED=0
+export BLUETOOTH_ENABLED=0
 export IWCTL_CONNECTED=0
 export IWCTL_HANG=0
 export IWCTL_FAIL=0
 export IWCTL_HANG_SECONDS=60
+export SYSTEMCTL_BT_HANG=0
+export SYSTEMCTL_BT_HANG_SECONDS=60
 
 run_pre() {
   stop_guard
@@ -466,6 +493,8 @@ snapshot="${STATE}/trace-at-savestate"
 [ -f "${snapshot}" ] || fail "savestate did not record the trace"
 grep -F -x -q "amixer -c 0 -M set Master mute" "${snapshot}" \
   || fail "mute did not run before savestate"
+grep -F -q "rediviva-rumble-pulse --wait" "${snapshot}" \
+  || fail "haptic pulse did not run before savestate"
 grep -F -q "systemd-inhibit --what=handle-power-key:handle-lid-switch --who=sleep --why=sleep transition --mode=block" "${snapshot}" \
   || fail "power-key and lid guard did not start before savestate"
 if grep -F -q -- "--what=sleep" "${snapshot}"; then
@@ -521,5 +550,46 @@ if grep -q 'amixer -c 0 -M set' "${TRACE}"; then
 fi
 DEVICE_AUDIO_MIXER=Master
 AMIXER_CONTROLS="Simple mixer control 'Master',0"
+
+echo "bluetooth enabled, stop and start are bounded"
+WIFI_ENABLED=0
+BLUETOOTH_ENABLED=1
+SYSTEMCTL_BT_HANG=0
+SLEEP_RUN_POST=1
+run_pre
+SLEEP_RUN_POST=0
+has_line "systemctl stop bluetooth" || fail "pre did not stop bluetooth"
+has_line "systemctl start bluetooth" || fail "post did not start bluetooth"
+has_line "rediviva-rumble-pulse --wait" || fail "pulse helper did not run"
+BLUETOOTH_ENABLED=0
+
+echo "hanging bluetooth stop is cut off"
+WIFI_ENABLED=0
+BLUETOOTH_ENABLED=1
+SYSTEMCTL_BT_HANG=1
+start=$(date +%s)
+run_pre
+elapsed=$(( $(date +%s) - start ))
+SYSTEMCTL_BT_HANG=0
+BLUETOOTH_ENABLED=0
+# timeout, plus kill-after 2s, plus slack for the rest of pre.
+limit=$((bt_secs + 10))
+if [ "${elapsed}" -ge "${limit}" ]; then
+  fail "hanging bluetooth stop ran for ${elapsed}s (bound ${limit}s)"
+fi
+has_line "systemctl stop input" || fail "pre did not continue after bluetooth timeout"
+if ! grep -F -x -q -- "bluetooth stop failed or timed out" "${LOGGER}"; then
+  fail "bluetooth timeout was not logged"
+fi
+if [ -s "${PIDS}" ]; then
+  while read -r pid; do
+    [ -n "${pid}" ] || continue
+    if kill -0 "${pid}" 2>/dev/null; then
+      fail "hanging bluetooth pid ${pid} is still running"
+    fi
+  done < "${PIDS}"
+else
+  fail "hanging bluetooth stop never started"
+fi
 
 echo "sleep hook checks ok"

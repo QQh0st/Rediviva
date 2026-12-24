@@ -25,6 +25,14 @@ BACKLIGHT_WAKE_FLOOR=175
 # The kill-after second is the hard stop if the process ignores TERM.
 WIFI_DISCONNECT_TIMEOUT=3
 
+# Seconds to wait for bluetooth.service stop or start. A stalled unit
+# must not leave the panel blank before suspend, or hold wake.
+BLUETOOTH_TIMEOUT=5
+
+# Seconds to wait for the sleep haptic pulse. The helper itself waits
+# 0.20 s. A stuck motor must not hold suspend or wake.
+RUMBLE_PULSE_TIMEOUT=1
+
 # Seconds at the end of post, still blanked, during which a power press
 # or a lid close is ignored. pre takes long enough that a second press
 # is common, and the press that woke the device is delivered to logind
@@ -56,7 +64,32 @@ powerstate() {
 bluetooth() {
   if [ "$(get_setting controllers.bluetooth.enabled)" == "1" ]; then
     log $0 "Bluetooth: ${1}"
-    systemctl ${1} bluetooth >>${EVENTLOG} 2>&1
+    # Same bound as the Wi-Fi disconnect: TERM, then KILL after 2 s.
+    if command -v timeout >/dev/null 2>&1; then
+      if ! timeout -k 2 "${BLUETOOTH_TIMEOUT}" \
+          systemctl ${1} bluetooth >>${EVENTLOG} 2>&1; then
+        logger -t sleep "bluetooth ${1} failed or timed out"
+      fi
+    else
+      systemctl ${1} bluetooth >>${EVENTLOG} 2>&1
+    fi
+  fi
+}
+
+# Short pulse on the H700 pad. The helper talks to /dev/input and the
+# platform rumble_enable node. modules.bad only unloads USB gadget and
+# Wi-Fi modules, so the joypad stays loaded across suspend. timeout
+# keeps a stuck motor from holding pre or post.
+pulse_haptic() {
+  if [ ! -x /usr/bin/rediviva-rumble-pulse ]; then
+    return 0
+  fi
+  log $0 "Haptic pulse."
+  if command -v timeout >/dev/null 2>&1; then
+    timeout -k 1 "${RUMBLE_PULSE_TIMEOUT}" \
+      /usr/bin/rediviva-rumble-pulse --wait >>${EVENTLOG} 2>&1 || true
+  else
+    /usr/bin/rediviva-rumble-pulse --wait >>${EVENTLOG} 2>&1 || true
   fi
 }
 
@@ -287,10 +320,11 @@ case $1 in
     : >"${EVENTLOG}" 2>/dev/null || true
 
     # The guard is forked and returns at once, so it does not delay the
-    # blank. Blank and mute are the first visible steps, before savestate,
-    # Wi-Fi, and the rest. A second press or a lid close during those
-    # steps must not start another suspend or cancel this one.
+    # blank. Pulse, blank, and mute are the first visible steps, before
+    # savestate, Wi-Fi, and the rest. A second press or a lid close during
+    # those steps must not start another suspend or cancel this one.
     arm_power_key_guard
+    pulse_haptic
     log $0 "Blanking the panel."
     blank_panel
     log $0 "Muting audio."
@@ -326,6 +360,8 @@ case $1 in
     raise_backlight_for_suspend
     ;;
   post)
+    # Pulse as soon as userspace is back, before modules and services.
+    pulse_haptic
     ledcontrol
     modules start
     powerstate start
