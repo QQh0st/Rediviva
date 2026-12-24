@@ -1,0 +1,50 @@
+From: Rediviva
+Subject: [PATCH] sunxi: load the ARM64 Image on a 2 MiB boundary
+
+Reimplemented for Rediviva. The matching H700 boot-speed change in
+PaperPlaneOS/paperplane at commit 4c6443b441287fa84cd9847104084e98eb370b6c
+is chips/h700/loader/patches/2004-no-kernel-move.patch.
+
+PaperPlaneOS publishes its repository under GPL-3.0, and that patch file
+has no SPDX identifier. This patch was rewritten against U-Boot v2026.01
+after Rediviva patches 0001 and 0002, rather than copied.
+
+Rediviva's extlinux.conf names LINUX /KERNEL and does not set a load
+address, so booti uses kernel_addr_r. KERNEL_TARGET remains uncompressed
+Image. FDT_ADDR_R stays at 0x4fa00000, which leaves room above 0x40200000.
+
+--- a/cmd/booti.c
++++ b/cmd/booti.c
+@@ -69,8 +69,13 @@
+ 				 decomp_len, &dest_end);
+ 		if (ret)
+ 			return ret;
+-		/* dest_end contains the uncompressed Image size */
+-		memmove((void *) ld, (void *)dest, dest_end);
++		/*
++		 * Run a compressed Image where it was unpacked. kernel_comp_addr_r
++		 * is on a 2 MiB boundary, so booti_setup() does not move it.
++		 * Rediviva still boots an uncompressed Image; this path is unused
++		 * unless a compressed kernel is loaded by hand.
++		 */
++		ld = dest;
+ 	}
+ 	unmap_sysmem((void *)ld);
+ 
+--- a/include/configs/sunxi-common.h
++++ b/include/configs/sunxi-common.h
+@@ -78,7 +78,13 @@
+  * Scripts, PXE and DTBs should go afterwards, leaving the rest for the initrd.
+  */
+ #define BOOTM_SIZE        __stringify(0xa000000)
+-#define KERNEL_ADDR_R     __stringify(SDRAM_OFFSET(0080000))
++/*
++ * Place the kernel on a 2 MiB boundary. booti runs an ARM64 Image whose
++ * header allows any 2 MiB-aligned base (flags bit 3). The previous
++ * 0x40080000 load address made booti memmove the whole Image up to
++ * 0x40200000 one byte at a time.
++ */
++#define KERNEL_ADDR_R     __stringify(SDRAM_OFFSET(0200000))
+ #define KERNEL_COMP_ADDR_R __stringify(SDRAM_OFFSET(4000000))
+ #define KERNEL_COMP_SIZE  __stringify(0xb000000)
+ #define FDT_ADDR_R        __stringify(SDRAM_OFFSET(FA00000))

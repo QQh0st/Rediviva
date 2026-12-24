@@ -1,0 +1,62 @@
+From: Rediviva
+Subject: [PATCH] sunxi: silent SPL and U-Boot console
+
+Reimplemented for Rediviva. The matching H700 boot-speed change in
+PaperPlaneOS/paperplane at commit 4c6443b441287fa84cd9847104084e98eb370b6c
+is chips/h700/loader/patches/2003-silent-console.patch.
+
+PaperPlaneOS publishes its repository under GPL-3.0, and that patch file
+has no SPDX identifier. This patch was rewritten against U-Boot v2026.01
+after Rediviva patches 0001 and 0002, rather than copied.
+
+The H700 boards in this firmware are not used with a UART debug cable.
+CONFIG_SILENT_CONSOLE, CONFIG_SILENT_U_BOOT_ONLY and
+CONFIG_SPL_SILENT_CONSOLE are set in the LPDDR3 and LPDDR4 defconfigs.
+CONFIG_SILENT_U_BOOT_ONLY leaves the kernel command line unchanged.
+
+--- a/arch/arm/mach-sunxi/board.c
++++ b/arch/arm/mach-sunxi/board.c
+@@ -29,6 +29,12 @@
+ 
+ #include <linux/compiler.h>
+ 
++#if CONFIG_IS_ENABLED(SILENT_CONSOLE)
++#include <asm/global_data.h>
++
++DECLARE_GLOBAL_DATA_PTR;
++#endif
++
+ struct fel_stash {
+ 	uint32_t sp;
+ 	uint32_t lr;
+@@ -481,6 +487,13 @@
+ 	gpio_init();
+ 
+ 	spl_init();
++#if CONFIG_IS_ENABLED(SILENT_CONSOLE)
++	/*
++	 * Drop SPL console output, including the DRAM line. The UART is
++	 * still initialised so later firmware can print with its own driver.
++	 */
++	gd->flags |= GD_FLG_SILENT;
++#endif
+ 	preloader_console_init();
+ 
+ #if CONFIG_IS_ENABLED(I2C) && CONFIG_IS_ENABLED(SYS_I2C_LEGACY)
+--- a/include/configs/sunxi-common.h
++++ b/include/configs/sunxi-common.h
+@@ -286,7 +286,14 @@
+ #define FDTFILE CONFIG_DEFAULT_DEVICE_TREE ".dtb"
+ #endif
+ 
++#ifdef CONFIG_SILENT_CONSOLE
++#define SILENT_ENV_SETTINGS "silent=1\0"
++#else
++#define SILENT_ENV_SETTINGS
++#endif
++
+ #define CFG_EXTRA_ENV_SETTINGS \
++	SILENT_ENV_SETTINGS \
+ 	CONSOLE_ENV_SETTINGS \
+ 	MEM_LAYOUT_ENV_SETTINGS \
+ 	MEM_LAYOUT_ENV_EXTRA_SETTINGS \

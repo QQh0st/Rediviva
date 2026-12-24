@@ -8311,6 +8311,8 @@ int ui_run(void)
         if (dirty && running) {
             draw_list(&app);
             SDL_RenderPresent(app.renderer);
+            /* First real home/system frame, after load and present. */
+            note_ui_ready();
             note_visible_status(&app, &shown);
             dirty = 0;
         }

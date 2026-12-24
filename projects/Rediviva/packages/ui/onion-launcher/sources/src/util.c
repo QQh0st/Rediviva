@@ -1,11 +1,13 @@
 #include "util.h"
 
 #include <ctype.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <limits.h>
+#include <unistd.h>
 
 int grid_page_scroll(int selected, int scroll, int page, int cols)
 {
@@ -282,4 +284,49 @@ int path_stamp_equal(const FileStamp *a, const FileStamp *b)
     if (!a || !b)
         return 0;
     return a->sec == b->sec && a->nsec == b->nsec && a->size == b->size;
+}
+
+void note_ui_ready(void)
+{
+    static int done;
+    const char *path;
+    FILE *uptime;
+    FILE *out;
+    char uptime_line[64];
+    char kmsg_line[96];
+    int kmsg;
+
+    if (done)
+        return;
+    done = 1;
+
+    path = getenv("REDIVIVA_UI_READY_PATH");
+    if (!path || !path[0])
+        path = "/run/rediviva-ui-ready";
+
+    uptime = fopen("/proc/uptime", "r");
+    if (!uptime)
+        return;
+    if (!fgets(uptime_line, sizeof(uptime_line), uptime)) {
+        fclose(uptime);
+        return;
+    }
+    fclose(uptime);
+
+    out = fopen(path, "w");
+    if (out) {
+        fputs(uptime_line, out);
+        fclose(out);
+    }
+
+    /* Optional journal line. Ignore a missing or unwritable /dev/kmsg. */
+    kmsg = open("/dev/kmsg", O_WRONLY | O_CLOEXEC);
+    if (kmsg >= 0) {
+        snprintf(kmsg_line, sizeof(kmsg_line), "rediviva_boot: ui_ready %s",
+                 uptime_line);
+        if (write(kmsg, kmsg_line, strlen(kmsg_line)) < 0) {
+            /* ignored */
+        }
+        close(kmsg);
+    }
 }

@@ -57,4 +57,9 @@ int dir_exists(const char *path);
 int path_stamp(const char *path, FileStamp *out);
 int path_stamp_equal(const FileStamp *a, const FileStamp *b);
 
+/* Write /proc/uptime once, after the first interactive launcher frame.
+   Path is REDIVIVA_UI_READY_PATH, or /run/rediviva-ui-ready. Failures
+   are ignored so host tests stay safe when /run is not writable. */
+void note_ui_ready(void);
+
 #endif
