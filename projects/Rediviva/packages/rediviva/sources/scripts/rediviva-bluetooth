@@ -29,6 +29,11 @@
 # scan prints the same shape with state "seen", and only devices that
 # answered during that scan. It does not turn the radio on when the
 # user has Bluetooth disabled, and it does not reprint stale cache rows.
+# Device metadata for list and scan comes from one bluetoothctl session,
+# not a new bluetoothctl process per MAC. scan then drops unnamed
+# MAC-only beacons whose type is other. A real name, or an audio or
+# input/controller classification, keeps the row even when Name has
+# not resolved yet.
 #
 # pair, connect, disconnect, and forget take one MAC. pair and connect
 # start bluetoothd and the agent. pair scans for a few seconds first,
@@ -52,7 +57,9 @@
 # start cannot bring a forgotten device back. This script never deletes
 # the cache directory itself.
 #
-# Every bluetoothctl and pactl call sits behind timeout.
+# Every bluetoothctl, pactl, and systemctl call sits behind timeout.
+# GNU timeout returns 124 when the timer fires, or 137 when the child
+# ignores SIGTERM and timeout has to SIGKILL it. Both are exit 3.
 
 # shellcheck disable=SC1091
 [ -r /etc/profile ] && . /etc/profile
@@ -97,11 +104,17 @@ norm_mac() {
   printf '%s' "${_mac}"
 }
 
-# Hard stop for bluetoothctl and pactl. 124 means the timer fired.
+# Hard stop for bluetoothctl, pactl, and systemctl. 124 means the
+# timer fired and the child took SIGTERM. 137 means timeout had to
+# SIGKILL a child that ignored SIGTERM (-k 2).
 run_to() {
   _secs=$1
   shift
   timeout -k 2 "${_secs}" "$@"
+}
+
+is_timeout() {
+  [ "${1:-0}" -eq 124 ] || [ "${1:-0}" -eq 137 ]
 }
 
 setting_get() {
@@ -174,12 +187,69 @@ agent_ready() {
 
 service_up() {
   command -v systemctl >/dev/null 2>&1 || return 1
-  systemctl is-active --quiet bluetooth 2>/dev/null
+  run_to 2 systemctl is-active --quiet bluetooth 2>/dev/null
+}
+
+# bluetoothd and the agent should start in a few seconds. A wedged
+# systemd must not hang enable, scan, pair, or disable forever.
+sys_start() {
+  run_to 5 systemctl start "$1" >/dev/null 2>&1 || true
+}
+
+sys_stop() {
+  run_to 5 systemctl stop "$1" >/dev/null 2>&1 || true
 }
 
 info_text() {
   _mac=$1
   run_to 8 bluetoothctl -- info "${_mac}" 2>/dev/null | strip_ctl || true
+}
+
+# Pull one Device block out of a batched bluetoothctl info session.
+# bluetoothctl prints "Device MAC" or "Device MAC (public)".
+info_from_batch() {
+  _want=$1
+  _file=$2
+  awk -v want="${_want}" '
+    BEGIN { keep = 0 }
+    $1 == "Device" {
+      mac = toupper($2)
+      sub(/[^0-9A-F:].*/, "", mac)
+      keep = (mac == want)
+    }
+    keep { print }
+  ' "${_file}"
+}
+
+# One bluetoothctl process for every MAC in the file. Forking
+# bluetoothctl -- info once per address cost about 4 seconds after a
+# 12 second scan in a room with 22 nearby devices.
+load_info_batch() {
+  _macfile=$1
+  _infofile=$2
+  _cmdfile=""
+  : > "${_infofile}"
+  [ -s "${_macfile}" ] || return 0
+  _cmdfile=$(mktemp)
+  while IFS= read -r _mac; do
+    [ -n "${_mac}" ] || continue
+    printf 'info %s\n' "${_mac}"
+  done < "${_macfile}" > "${_cmdfile}"
+  printf 'quit\n' >> "${_cmdfile}"
+  run_to 12 bluetoothctl < "${_cmdfile}" 2>/dev/null | strip_ctl > "${_infofile}" || true
+  rm -f "${_cmdfile}"
+}
+
+# Prefer the batched block. Fall back to a single info call when the
+# session missed that MAC, so a parse miss does not hide a device.
+info_for_mac() {
+  _mac=$1
+  _batch=$2
+  _text=$(info_from_batch "${_mac}" "${_batch}")
+  if [ -z "${_text}" ]; then
+    _text=$(info_text "${_mac}")
+  fi
+  printf '%s\n' "${_text}"
 }
 
 info_field() {
@@ -288,6 +358,50 @@ name_of_info() {
   one_line "${_name}"
 }
 
+# BlueZ uses the MAC, with colons or dashes, when Name has not arrived.
+name_is_mac() {
+  _label=$(printf '%s' "${1-}" | tr 'a-f' 'A-F' | tr '-' ':' | tr -d '[:space:]')
+  [ -n "${_label}" ] && [ "${_label}" = "$2" ]
+}
+
+# A real name is a Name or Alias that is not just the MAC.
+has_real_name() {
+  _text=$1
+  _mac=$2
+  _name=$(info_field Name "${_text}")
+  _alias=$(info_field Alias "${_text}")
+  if [ -n "${_name}" ] && ! name_is_mac "${_name}" "${_mac}"; then
+    return 0
+  fi
+  if [ -n "${_alias}" ] && ! name_is_mac "${_alias}" "${_mac}"; then
+    return 0
+  fi
+  return 1
+}
+
+# Scan filter. Drop a discovered device when it has no real Name
+# (MAC-only alias) AND its classified type is other. Keep any device
+# that has a real name, or that is audio or a controller/input device,
+# even if the name has not resolved yet. Unnamed "other" rows are
+# phones, watches, and BLE advertisements the user cannot pair here.
+scan_keep() {
+  _text=$1
+  _mac=$2
+  _type=$3
+  _icon=""
+  if has_real_name "${_text}" "${_mac}"; then
+    return 0
+  fi
+  case "${_type}" in
+    audio|gamepad) return 0 ;;
+  esac
+  _icon=$(info_field Icon "${_text}")
+  case "${_icon}" in
+    input-*) return 0 ;;
+  esac
+  return 1
+}
+
 # Start bluetoothd, wait until the agent has registered, and power the
 # adapter. Used by enable, pair, and connect. Scan does not call this
 # when the user has Bluetooth turned off.
@@ -298,12 +412,12 @@ stack_up() {
   _name=$(adapter_name) || exit 2
   setting_set 1
   if command -v rfkill >/dev/null 2>&1; then
-    rfkill unblock bluetooth >/dev/null 2>&1 || true
+    run_to 3 rfkill unblock bluetooth >/dev/null 2>&1 || true
   fi
   if ! command -v systemctl >/dev/null 2>&1; then
     exit 4
   fi
-  systemctl start bluetooth >/dev/null 2>&1 || true
+  sys_start bluetooth
   _n=0
   while [ "${_n}" -lt 10 ]; do
     if service_up; then
@@ -313,9 +427,11 @@ stack_up() {
     _n=$((_n + 1))
   done
   service_up || exit 4
-  systemctl start bluetooth-agent >/dev/null 2>&1 || true
+  sys_start bluetooth-agent
+  # The agent waits up to 10 seconds for an adapter, then registers.
+  # bluetooth-agent.service RestartSec=2, so this wait covers one retry.
   _n=0
-  while [ "${_n}" -lt 10 ]; do
+  while [ "${_n}" -lt 20 ]; do
     if agent_ready; then
       break
     fi
@@ -325,7 +441,7 @@ stack_up() {
   agent_ready || exit 4
   run_to 4 bluetoothctl -- power on >/dev/null 2>&1
   _rc=$?
-  if [ "${_rc}" -eq 124 ]; then
+  if is_timeout "${_rc}"; then
     exit 3
   fi
   if [ "${_rc}" -ne 0 ]; then
@@ -372,7 +488,7 @@ cmd_status() {
   if [ "${_service}" = "running" ] && [ -n "${_name}" ]; then
     _show=$(run_to 8 bluetoothctl -- show 2>/dev/null) || _rc=$?
     _show=$(printf '%s\n' "${_show}" | strip_ctl)
-    if [ "${_rc}" -eq 124 ]; then
+    if is_timeout "${_rc}"; then
       _powered=""
     else
       _powered=$(info_field Powered "${_show}")
@@ -395,6 +511,9 @@ cmd_status() {
 }
 
 # Paired and trusted devices. Connected rows sort first, then by name.
+# One bluetoothctl session lists Connected, Paired, and Trusted. A
+# second session loads info for every MAC. That replaces three list
+# forks plus one info fork per device.
 cmd_list() {
   _name=""
   _mac=""
@@ -406,17 +525,18 @@ cmd_list() {
   _key=""
   _rows=""
   _sort=""
+  _info=""
+  _cmds=""
   adapter_name >/dev/null || exit 2
   if ! service_up; then
     exit 0
   fi
   _rows=$(mktemp)
   _sort=$(mktemp)
-  {
-    run_to 8 bluetoothctl -- devices Connected 2>/dev/null || true
-    run_to 8 bluetoothctl -- devices Paired 2>/dev/null || true
-    run_to 8 bluetoothctl -- devices Trusted 2>/dev/null || true
-  } | strip_ctl | while IFS= read -r _line; do
+  _info=$(mktemp)
+  _cmds=$(mktemp)
+  printf 'devices Connected\ndevices Paired\ndevices Trusted\nquit\n' > "${_cmds}"
+  run_to 8 bluetoothctl < "${_cmds}" 2>/dev/null | strip_ctl | while IFS= read -r _line; do
     case "${_line}" in
       "Device "*) ;;
       *) continue ;;
@@ -425,10 +545,12 @@ cmd_list() {
     _mac=$(norm_mac "${_mac}") || continue
     printf '%s\n' "${_mac}"
   done | awk '!seen[$0]++' > "${_rows}"
+  rm -f "${_cmds}"
+  load_info_batch "${_rows}" "${_info}"
 
   while IFS= read -r _mac; do
     [ -n "${_mac}" ] || continue
-    _text=$(info_text "${_mac}")
+    _text=$(info_for_mac "${_mac}" "${_info}")
     _devname=$(name_of_info "${_text}" "${_mac}")
     _type=$(device_type \
       "$(info_field Icon "${_text}")" \
@@ -451,7 +573,7 @@ cmd_list() {
     [ -n "${_mac}" ] || continue
     printf '%s %s %s %s\n' "${_state}" "${_type}" "${_mac}" "${_devname}"
   done < "${_sort}"
-  rm -f "${_rows}" "${_sort}"
+  rm -f "${_rows}" "${_sort}" "${_info}"
   exit 0
 }
 
@@ -494,6 +616,7 @@ cmd_scan() {
   _type=""
   _rows=""
   _sort=""
+  _info=""
   case "${_sec}" in
     ""|*[!0-9]*) exit 1 ;;
   esac
@@ -506,28 +629,33 @@ cmd_scan() {
     exit 1
   fi
   if ! service_up; then
-    systemctl start bluetooth >/dev/null 2>&1 || true
+    sys_start bluetooth
     sleep 0.5
   fi
   service_up || exit 4
-  run_to 8 bluetoothctl -- power on >/dev/null 2>&1 || _rc=$?
-  if [ "${_rc}" -eq 124 ]; then
+  run_to 4 bluetoothctl -- power on >/dev/null 2>&1 || _rc=$?
+  if is_timeout "${_rc}"; then
     exit 3
   fi
-  _out=$(run_to $((_sec + 3)) bluetoothctl --timeout "${_sec}" scan on 2>&1) || _rc=$?
+  # bluetoothctl --timeout already stops discovery. Two extra seconds
+  # cover process startup. The old +3 plus per-MAC info forks overran
+  # the launcher scan budget.
+  _out=$(run_to $((_sec + 2)) bluetoothctl --timeout "${_sec}" scan on 2>&1) || _rc=$?
   _out=$(printf '%s\n' "${_out}" | strip_ctl)
-  if [ "${_rc}" -eq 124 ]; then
+  if is_timeout "${_rc}"; then
     exit 3
   fi
   _rows=$(mktemp)
   _sort=$(mktemp)
+  _info=$(mktemp)
   printf '%s\n' "${_out}" | while IFS= read -r _line; do
     scan_seen_macs "${_line}" || true
   done | awk '!seen[$0]++' > "${_rows}"
+  load_info_batch "${_rows}" "${_info}"
 
   while IFS= read -r _mac; do
     [ -n "${_mac}" ] || continue
-    _text=$(info_text "${_mac}")
+    _text=$(info_for_mac "${_mac}" "${_info}")
     if [ "$(info_field Paired "${_text}")" = "yes" ] || [ "$(info_field Trusted "${_text}")" = "yes" ]; then
       continue
     fi
@@ -537,6 +665,7 @@ cmd_scan() {
       "$(info_field Appearance "${_text}")" \
       "$(info_field Class "${_text}")" \
       "$(printf '%s\n' "${_text}" | sed -n 's/^[[:space:]]*UUID:[[:space:]]*//p' | tr '\n' ' ')")
+    scan_keep "${_text}" "${_mac}" "${_type}" || continue
     printf '%s\t%s\t%s\t%s\n' "${_devname}" "${_type}" "${_mac}" "seen"
   done < "${_rows}" | sort -t "$(printf '\t')" -k1,1 > "${_sort}"
 
@@ -544,7 +673,7 @@ cmd_scan() {
     [ -n "${_mac}" ] || continue
     printf '%s %s %s %s\n' "${_state}" "${_type}" "${_mac}" "${_devname}"
   done < "${_sort}"
-  rm -f "${_rows}" "${_sort}"
+  rm -f "${_rows}" "${_sort}" "${_info}"
   exit 0
 }
 
@@ -558,7 +687,7 @@ remove_half() {
 # True when this MAC's bluez_output sink is in the PipeWire graph.
 sink_ready() {
   _under=$(printf '%s' "$1" | tr ':' '_')
-  run_to 5 pactl list short sinks 2>/dev/null | grep -i -F "bluez_output.${_under}" >/dev/null 2>&1
+  run_to 2 pactl list short sinks 2>/dev/null | grep -i -F "bluez_output.${_under}" >/dev/null 2>&1
 }
 
 # Audio devices need a sink. Other devices are done once Connected is yes.
@@ -600,22 +729,22 @@ cmd_pair() {
   # Discovery has to still be running, or BlueZ answers "not available"
   # for an address it saw a moment ago. The pair command itself stays
   # on a 12 second limit.
-  run_to 9 bluetoothctl --timeout 6 scan on >/dev/null 2>&1 || true
+  run_to 7 bluetoothctl --timeout 6 scan on >/dev/null 2>&1 || true
   run_to 12 bluetoothctl -- pair "${_mac}" >/dev/null 2>&1 || _rc=$?
-  if [ "${_rc}" -eq 124 ]; then
+  if is_timeout "${_rc}"; then
     if [ "${_paired_before}" != "yes" ] || [ "${_connected_before}" != "yes" ]; then
       remove_half "${_mac}"
     fi
     exit 3
   fi
   run_to 8 bluetoothctl -- trust "${_mac}" >/dev/null 2>&1 || _rc=$?
-  if [ "${_rc}" -eq 124 ]; then
+  if is_timeout "${_rc}"; then
     remove_half "${_mac}"
     exit 3
   fi
   _rc=0
   run_to 12 bluetoothctl -- connect "${_mac}" >/dev/null 2>&1 || _rc=$?
-  if [ "${_rc}" -eq 124 ]; then
+  if is_timeout "${_rc}"; then
     if [ "${_paired_before}" != "yes" ] || [ "${_connected_before}" != "yes" ]; then
       remove_half "${_mac}"
     fi
@@ -642,7 +771,7 @@ cmd_connect() {
   stack_up
   run_to 8 bluetoothctl -- trust "${_mac}" >/dev/null 2>&1 || true
   run_to 12 bluetoothctl -- connect "${_mac}" >/dev/null 2>&1 || _rc=$?
-  if [ "${_rc}" -eq 124 ]; then
+  if is_timeout "${_rc}"; then
     exit 3
   fi
   if ! confirm_link "${_mac}"; then
@@ -669,7 +798,7 @@ cmd_disconnect() {
     exit 0
   fi
   run_to 10 bluetoothctl -- disconnect "${_mac}" >/dev/null 2>&1 || _rc=$?
-  if [ "${_rc}" -eq 124 ]; then
+  if is_timeout "${_rc}"; then
     exit 3
   fi
   _text=$(info_text "${_mac}")
@@ -712,12 +841,12 @@ cmd_forget() {
   _mac=$(norm_mac "${1-}") || exit 1
   adapter_name >/dev/null || exit 2
   if ! service_up; then
-    systemctl start bluetooth >/dev/null 2>&1 || true
+    sys_start bluetooth
     sleep 0.5
   fi
   service_up || exit 4
   run_to 6 bluetoothctl -- remove "${_mac}" >/dev/null 2>&1 || _rc=$?
-  if [ "${_rc}" -eq 124 ]; then
+  if is_timeout "${_rc}"; then
     exit 3
   fi
   _text=$(info_text "${_mac}")
@@ -740,7 +869,7 @@ cmd_disable() {
   # Stopping bluetoothd stops the agent through BindsTo. Stopping the
   # agent by itself would just make Upholds start it again.
   if command -v systemctl >/dev/null 2>&1; then
-    systemctl stop bluetooth >/dev/null 2>&1 || true
+    sys_stop bluetooth
   fi
   while [ "${_i}" -lt 10 ]; do
     if ! service_up && ! agent_ready; then
@@ -827,14 +956,14 @@ cmd_audio_list() {
   _rows=""
   _line=""
   _out=$(run_to 8 pactl list sinks 2>/dev/null) || _rc=$?
-  if [ "${_rc}" -eq 124 ]; then
+  if is_timeout "${_rc}"; then
     exit 3
   fi
   if [ "${_rc}" -ne 0 ]; then
     exit 1
   fi
   _default=$(run_to 8 pactl get-default-sink 2>/dev/null) || _rc=$?
-  if [ "${_rc}" -eq 124 ]; then
+  if is_timeout "${_rc}"; then
     exit 3
   fi
   _default=$(one_line "${_default}")
@@ -852,7 +981,13 @@ cmd_audio_list() {
 
 cmd_audio_get() {
   _line=""
-  _line=$(cmd_audio_list_capture | awk '$1 == "active" { print; exit }')
+  _text=""
+  _rc=0
+  _text=$(cmd_audio_list_capture) || _rc=$?
+  if [ "${_rc}" -eq 3 ]; then
+    exit 3
+  fi
+  _line=$(printf '%s\n' "${_text}" | awk '$1 == "active" { print; exit }')
   if [ -z "${_line}" ]; then
     exit 1
   fi
@@ -861,14 +996,23 @@ cmd_audio_get() {
 }
 
 # list's stdout without exiting, so get and the launcher share one parser.
+# Return 3 when pactl hits the timeout wrapper.
 cmd_audio_list_capture() {
   _out=""
   _default=""
   _rc=0
   _rows=""
   _out=$(run_to 8 pactl list sinks 2>/dev/null) || _rc=$?
+  if is_timeout "${_rc}"; then
+    return 3
+  fi
   [ "${_rc}" -eq 0 ] || return 1
-  _default=$(run_to 8 pactl get-default-sink 2>/dev/null) || return 1
+  _rc=0
+  _default=$(run_to 8 pactl get-default-sink 2>/dev/null) || _rc=$?
+  if is_timeout "${_rc}"; then
+    return 3
+  fi
+  [ "${_rc}" -eq 0 ] || return 1
   _default=$(one_line "${_default}")
   _rows=$(mktemp)
   _raw=$(mktemp)
@@ -890,9 +1034,14 @@ cmd_audio_set() {
   if [ -z "${_sink}" ]; then
     exit 1
   fi
-  _known=$(cmd_audio_list_capture | awk -v sink="${_sink}" '$3 == sink { found = 1 } END { exit !found }') || exit 1
+  _known=$(cmd_audio_list_capture) || _rc=$?
+  if [ "${_rc}" -eq 3 ]; then
+    exit 3
+  fi
+  printf '%s\n' "${_known}" | awk -v sink="${_sink}" '$3 == sink { found = 1 } END { exit !found }' || exit 1
+  _rc=0
   run_to 8 pactl set-default-sink "${_sink}" >/dev/null 2>&1 || _rc=$?
-  if [ "${_rc}" -eq 124 ]; then
+  if is_timeout "${_rc}"; then
     exit 3
   fi
   if [ "${_rc}" -ne 0 ]; then
@@ -903,7 +1052,7 @@ cmd_audio_set() {
     run_to 8 pactl move-sink-input "${_id}" "${_sink}" >/dev/null 2>&1 || true
   done
   _current=$(run_to 8 pactl get-default-sink 2>/dev/null) || _rc=$?
-  if [ "${_rc}" -eq 124 ]; then
+  if is_timeout "${_rc}"; then
     exit 3
   fi
   _current=$(one_line "${_current}")

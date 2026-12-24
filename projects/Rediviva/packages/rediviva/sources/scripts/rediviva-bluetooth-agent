@@ -125,7 +125,10 @@ async def find_adapter(bus):
 
 async def wait_for_adapter(bus):
     # bluetoothd can accept the bus name before the UART adapter appears.
-    for _attempt in range(30):
+    # stack_up waits 10 seconds for /run/bt_agent_status, so this loop
+    # stays inside that window. A longer wait made enable fail with
+    # exit 4 while the agent was still polling.
+    for _attempt in range(10):
         path = await find_adapter(bus)
         if path:
             return path
