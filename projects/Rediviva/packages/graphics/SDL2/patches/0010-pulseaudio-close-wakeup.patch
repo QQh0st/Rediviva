@@ -1,0 +1,144 @@
+From: Rediviva
+Subject: [PATCH] pulseaudio: wake playback wait when a device closes
+
+PlayDevice can sit in pa_threaded_mainloop_wait after a Bluetooth sink
+disappears or WirePlumber restarts. Check shutdown in WaitDevice and
+PlayDevice, and wake the threaded mainloop when the device unlocks for
+close and again in CloseDevice, so SDL_CloseAudioDevice does not block
+forever.
+
+--- a/src/audio/pulseaudio/SDL_pulseaudio.c	2026-12-24 20:27:34.743052736 +0000
++++ b/src/audio/pulseaudio/SDL_pulseaudio.c	2026-12-24 20:28:01.795240351 +0000
+@@ -368,10 +368,38 @@
+     return -1;
+ }
+ 
+-/* This function waits until it is possible to write a full sound buffer */
++/* Playback still waits in PlayDevice. Return at once when this device is
++   already closing or has been marked disconnected, so a later close is not
++   left behind a wait that a dead sink will never finish. */
+ static void PULSEAUDIO_WaitDevice(_THIS)
+ {
+-    /* this is a no-op; we wait in PULSEAUDIO_PlayDevice now. */
++    if (!this) {
++        return;
++    }
++    if (SDL_AtomicGet(&this->shutdown) || !SDL_AtomicGet(&this->enabled)) {
++        return;
++    }
++}
++
++/* True when SDL has asked this device to stop, or a disconnect already
++   cleared enabled. PlayDevice checks this before and after a mainloop wait. */
++static SDL_bool PULSEAUDIO_DeviceClosing(_THIS)
++{
++    if (!this) {
++        return SDL_TRUE;
++    }
++    return (SDL_AtomicGet(&this->shutdown) || !SDL_AtomicGet(&this->enabled)) ? SDL_TRUE : SDL_FALSE;
++}
++
++/* Wake a PlayDevice or capture wait that is blocked on the threaded
++   mainloop. A Bluetooth sink that disappeared, or a WirePlumber restart,
++   may never fire the write callback that would otherwise end that wait.
++   The caller holds the mainloop lock. */
++static void PULSEAUDIO_WakeMainloop(void)
++{
++    if (pulseaudio_threaded_mainloop) {
++        PULSEAUDIO_pa_threaded_mainloop_signal(pulseaudio_threaded_mainloop, 0);
++    }
+ }
+ 
+ static void WriteCallback(pa_stream *p, size_t nbytes, void *userdata)
+@@ -393,7 +421,7 @@
+ 
+     PULSEAUDIO_pa_threaded_mainloop_lock(pulseaudio_threaded_mainloop);
+ 
+-    while (SDL_AtomicGet(&this->enabled) && (available > 0)) {
++    while (!PULSEAUDIO_DeviceClosing(this) && (available > 0)) {
+         cpy = SDL_min(h->bytes_requested, available);
+         if (cpy) {
+             if (PULSEAUDIO_pa_stream_write(h->stream, h->mixbuf + written, cpy, NULL, 0LL, PA_SEEK_RELATIVE) < 0) {
+@@ -411,6 +439,12 @@
+             /*printf("PULSEAUDIO WAIT IN PLAYDEVICE!\n");*/
+             PULSEAUDIO_pa_threaded_mainloop_wait(pulseaudio_threaded_mainloop);
+ 
++            /* Close sets shutdown and wakes this wait. Leave without
++               writing more, even if the sink never asked for data. */
++            if (PULSEAUDIO_DeviceClosing(this)) {
++                break;
++            }
++
+             if ((PULSEAUDIO_pa_context_get_state(pulseaudio_context) != PA_CONTEXT_READY) || (PULSEAUDIO_pa_stream_get_state(h->stream) != PA_STREAM_READY)) {
+                 /*printf("PULSEAUDIO DEVICE FAILURE IN PLAYDEVICE!\n");*/
+                 SDL_OpenedAudioDeviceDisconnected(this);
+@@ -527,21 +561,51 @@
+ 
+ static void PULSEAUDIO_CloseDevice(_THIS)
+ {
+-    PULSEAUDIO_pa_threaded_mainloop_lock(pulseaudio_threaded_mainloop);
++    /* close_audio_device waits for the audio thread before this runs.
++       UnlockDevice already woke a wait that started before shutdown.
++       Signal again in case that wait began after the unlock, then drop
++       the stream so a dead Bluetooth sink cannot keep the close blocked. */
++    if (pulseaudio_threaded_mainloop) {
++        PULSEAUDIO_pa_threaded_mainloop_lock(pulseaudio_threaded_mainloop);
++        PULSEAUDIO_WakeMainloop();
+ 
+-    if (this->hidden->stream) {
+-        if (this->hidden->capturebuf) {
+-            PULSEAUDIO_pa_stream_drop(this->hidden->stream);
++        if (this->hidden && this->hidden->stream) {
++            if (this->hidden->capturebuf) {
++                PULSEAUDIO_pa_stream_drop(this->hidden->stream);
++            }
++            PULSEAUDIO_pa_stream_disconnect(this->hidden->stream);
++            PULSEAUDIO_pa_stream_unref(this->hidden->stream);
++            this->hidden->stream = NULL;
+         }
+-        PULSEAUDIO_pa_stream_disconnect(this->hidden->stream);
+-        PULSEAUDIO_pa_stream_unref(this->hidden->stream);
++
++        PULSEAUDIO_pa_threaded_mainloop_unlock(pulseaudio_threaded_mainloop);
+     }
+ 
+-    PULSEAUDIO_pa_threaded_mainloop_unlock(pulseaudio_threaded_mainloop);
++    if (this->hidden) {
++        SDL_free(this->hidden->mixbuf);
++        SDL_free(this->hidden->device_name);
++        SDL_free(this->hidden);
++        this->hidden = NULL;
++    }
++}
+ 
+-    SDL_free(this->hidden->mixbuf);
+-    SDL_free(this->hidden->device_name);
+-    SDL_free(this->hidden);
++/* close_audio_device sets shutdown, unlocks, then waits for the audio
++   thread. PlayDevice may already be inside pa_threaded_mainloop_wait.
++   Wake that wait here so the thread can see shutdown before CloseDevice. */
++static void PULSEAUDIO_UnlockDevice(_THIS)
++{
++    if (!this || !this->thread || (SDL_ThreadID() != this->threadid)) {
++        if (this && this->mixer_lock) {
++            SDL_UnlockMutex(this->mixer_lock);
++        }
++    }
++    /* Hold the mainloop lock so this signal cannot land between
++       PlayDevice checking shutdown and entering wait. */
++    if (this && SDL_AtomicGet(&this->shutdown) && pulseaudio_threaded_mainloop) {
++        PULSEAUDIO_pa_threaded_mainloop_lock(pulseaudio_threaded_mainloop);
++        PULSEAUDIO_WakeMainloop();
++        PULSEAUDIO_pa_threaded_mainloop_unlock(pulseaudio_threaded_mainloop);
++    }
+ }
+ 
+ static void SinkDeviceNameCallback(pa_context *c, const pa_sink_info *i, int is_last, void *data)
+@@ -980,6 +1044,7 @@
+     impl->WaitDevice = PULSEAUDIO_WaitDevice;
+     impl->GetDeviceBuf = PULSEAUDIO_GetDeviceBuf;
+     impl->CloseDevice = PULSEAUDIO_CloseDevice;
++    impl->UnlockDevice = PULSEAUDIO_UnlockDevice;
+     impl->Deinitialize = PULSEAUDIO_Deinitialize;
+     impl->CaptureFromDevice = PULSEAUDIO_CaptureFromDevice;
+     impl->FlushCapture = PULSEAUDIO_FlushCapture;

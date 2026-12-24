@@ -208,6 +208,10 @@ typedef struct App {
     TexCache cache[96];
     SDL_AudioDeviceID audio_dev;
     int audio_ready;
+    /* Set when a playback device disappears. The main loop closes the
+       stale stream and opens the current default sink. */
+    int audio_reopen;
+    Uint32 audio_retry_ms;
     Sint16 *bgm_pcm;
     int bgm_frames;
     int bgm_pos;
@@ -754,6 +758,8 @@ static void select_label(App *app, const char *label);
 static int find_file_ci(const char *dir, const char *name, char *dst, size_t dst_len);
 static void close_menu_audio(App *app);
 static void open_menu_audio(App *app);
+static void recover_menu_audio(App *app);
+static void poll_menu_audio(App *app);
 static void load_theme_bgm(App *app);
 static void apply_brightness(App *app);
 static void open_services(App *app);
@@ -1697,9 +1703,7 @@ static void app_shutdown(App *app)
         TTF_CloseFont(app->font_title);
     if (app->font_battery)
         TTF_CloseFont(app->font_battery);
-    if (app->audio_ready)
-        SDL_CloseAudioDevice(app->audio_dev);
-    app->audio_ready = 0;
+    close_menu_audio(app);
     free(app->bgm_pcm);
     app->bgm_pcm = NULL;
     catalog_free(&app->catalog);
@@ -3936,7 +3940,9 @@ static void launch_command(App *app, const char *command, const ListEntry *entry
     direct = catalog_direct_launch(command, program, sizeof(program));
     launch_locale();
     /* Release the output before the game starts, or the track keeps the
-       device and the emulator opens silent. */
+       device and the emulator opens silent. A Bluetooth sink that already
+       disappeared still leaves audio_ready set, so close that stale device
+       here even when GetAudioDeviceStatus is STOPPED. */
     close_menu_audio(app);
     if (pipe(note) != 0) {
         open_menu_audio(app);
@@ -3999,7 +4005,11 @@ static void launch_command(App *app, const char *command, const ListEntry *entry
     }
     SDL_Delay(60);
     drain_input();
+    /* Headphones may have dropped while the game ran. Open the current
+       default sink, and recover if that first open lands on a stream
+       WirePlumber has not finished moving. */
     open_menu_audio(app);
+    poll_menu_audio(app);
     if (entry && entry->rompath[0]) {
         gamelist_push_front(&app->recents, entry);
         gamelist_save(&app->recents);
@@ -5150,11 +5160,24 @@ static void note_controller_hotplug(const SDL_Event *event)
         poll_controllers();
 }
 
+/* drain_input drops the rest of the queue while a game is running.
+   Remember a playback removal so the menu can reopen on the speakers
+   after the game, even if that event never reaches handle_event. */
+static int audio_output_removed;
+
+static void note_audio_hotplug(const SDL_Event *event)
+{
+    if (event->type == SDL_AUDIODEVICEREMOVED && event->adevice.iscapture == 0)
+        audio_output_removed = 1;
+}
+
 static void drain_input(void)
 {
     SDL_Event event;
-    while (SDL_PollEvent(&event))
+    while (SDL_PollEvent(&event)) {
         note_controller_hotplug(&event);
+        note_audio_hotplug(&event);
+    }
 }
 
 /* Expose, size, and focus are the window events that can leave the
@@ -7529,11 +7552,20 @@ static int theme_bgm_path(const App *app, char *dst, size_t dst_len)
 
 static void close_menu_audio(App *app)
 {
-    if (!app || !app->audio_ready)
+    SDL_AudioDeviceID dev;
+
+    if (!app)
         return;
-    SDL_CloseAudioDevice(app->audio_dev);
+    /* Close whenever a device id is still held. A disconnected Bluetooth
+       sink leaves audio_ready set and GetAudioDeviceStatus STOPPED, and
+       skipping the close would keep that dead stream around. */
+    if (!app->audio_ready && app->audio_dev == 0)
+        return;
+    dev = app->audio_dev;
     app->audio_dev = 0;
     app->audio_ready = 0;
+    if (dev != 0)
+        SDL_CloseAudioDevice(dev);
 }
 
 static int open_audio_once(App *app)
@@ -7570,6 +7602,7 @@ static int open_audio_once(App *app)
 static void open_menu_audio(App *app)
 {
     const char *saved;
+    int attempt;
     if (!app || app->dump_mode || app->audio_ready)
         return;
     /* SDL_PauseAudioDevice keeps the PulseAudio stream open, so
@@ -7580,8 +7613,13 @@ static void open_menu_audio(App *app)
         return;
     if (!app->bgm_pcm || app->bgm_frames <= 0)
         return;
-    if (open_audio_once(app))
-        return;
+    /* WirePlumber may still be moving the default sink after a headset
+       drops. A few short waits are enough for the speakers to appear. */
+    for (attempt = 0; attempt < 4; attempt++) {
+        if (open_audio_once(app))
+            return;
+        SDL_Delay(80 * (attempt + 1));
+    }
     saved = getenv("SDL_AUDIODRIVER");
     if (saved && strcmp(saved, "alsa") == 0)
         return;
@@ -7593,6 +7631,50 @@ static void open_menu_audio(App *app)
     setenv("AUDIODEV", "pipewire", 1);
     if (!open_audio_once(app) && saved)
         setenv("SDL_AUDIODRIVER", saved, 1);
+}
+
+/* Tear down a stream that is still marked open after the sink went
+   away, then open the current default output. */
+static void recover_menu_audio(App *app)
+{
+    if (!app || app->dump_mode)
+        return;
+    close_menu_audio(app);
+    app->audio_reopen = 0;
+    audio_output_removed = 0;
+    open_menu_audio(app);
+    if (!app->audio_ready)
+        app->audio_retry_ms = SDL_GetTicks() + 500;
+}
+
+/* Called from the main loop. A removed Bluetooth sink, a STOPPED
+   device, or a pending reopen all take the same path back to the
+   current default sink. */
+static void poll_menu_audio(App *app)
+{
+    SDL_AudioStatus status;
+
+    if (!app || app->dump_mode)
+        return;
+    if (app->menu_volume <= 0)
+        return;
+    if (audio_output_removed || app->audio_reopen) {
+        recover_menu_audio(app);
+        return;
+    }
+    if (!app->audio_ready || app->audio_dev == 0) {
+        /* The first reopen can miss while WirePlumber is still switching.
+           Try again on a short interval without blocking every frame. */
+        if (app->bgm_pcm && app->bgm_frames > 0 &&
+            (app->audio_retry_ms == 0 || SDL_TICKS_PASSED(SDL_GetTicks(), app->audio_retry_ms))) {
+            open_audio_once(app);
+            app->audio_retry_ms = SDL_GetTicks() + 500;
+        }
+        return;
+    }
+    status = SDL_GetAudioDeviceStatus(app->audio_dev);
+    if (status != SDL_AUDIO_PLAYING)
+        recover_menu_audio(app);
 }
 
 /* Close at 0/20. Open when the volume is raised, or when a theme
@@ -7820,6 +7902,9 @@ static int sdl_start(App *app)
         fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
         return -1;
     }
+    /* Playback removal is how a Bluetooth headset drop reaches the menu. */
+    SDL_EventState(SDL_AUDIODEVICEREMOVED, SDL_ENABLE);
+    SDL_EventState(SDL_AUDIODEVICEADDED, SDL_ENABLE);
     if (TTF_Init() != 0) {
         fprintf(stderr, "TTF_Init: %s\n", TTF_GetError());
         return -1;
@@ -8202,6 +8287,13 @@ static int handle_event(App *app, const SDL_Event *event, int *running, Uint32 *
         note_controller_hotplug(event);
         return 0;
     }
+    if (event->type == SDL_AUDIODEVICEREMOVED || event->type == SDL_AUDIODEVICEADDED) {
+        note_audio_hotplug(event);
+        if (event->type == SDL_AUDIODEVICEADDED && event->adevice.iscapture == 0 &&
+            app->menu_volume > 0 && !app->audio_ready)
+            app->audio_reopen = 1;
+        return 0;
+    }
     if (event->type == SDL_KEYDOWN) {
         SDL_Keycode key = event->key.keysym.sym;
         if (key == SDLK_ESCAPE) {
@@ -8420,6 +8512,7 @@ int ui_run(void)
             if (refresh_idle_status(&app, &shown, &next_battery))
                 dirty = 1;
         }
+        poll_menu_audio(&app);
         if (app.quit_after)
             running = 0;
         if (dirty && running) {

@@ -89,11 +89,31 @@ grep -q '^global.rewind=0$' \
     "${REPO}/projects/Rediviva/packages/rediviva/config/system/configs/system.cfg" \
     || fail "global.rewind default changed"
 
-PRE="${REPO}/projects/Rediviva/packages/hardware/quirks/platforms/H700/sleep.d/pre/005-rumble"
-POST="${REPO}/projects/Rediviva/packages/hardware/quirks/platforms/H700/sleep.d/post/005-rumble"
-[ -x "${PRE}" ] || fail "sleep pre rumble hook is not executable"
-[ -x "${POST}" ] || fail "sleep post rumble hook is not executable"
-grep -q 'rediviva-rumble-pulse --wait' "${PRE}" || fail "sleep pre does not wait for the pulse"
-grep -q 'rediviva-rumble-pulse --wait' "${POST}" || fail "sleep post does not call the pulse helper"
+SLEEP="${REPO}/projects/Rediviva/packages/sysutils/sleep/sources/sleep.sh"
+PRE_HOOK="${REPO}/projects/Rediviva/packages/hardware/quirks/platforms/H700/sleep.d/pre/005-rumble"
+POST_HOOK="${REPO}/projects/Rediviva/packages/hardware/quirks/platforms/H700/sleep.d/post/005-rumble"
+bash -n "${SLEEP}"
+grep -q 'rediviva-rumble-pulse --wait' "${SLEEP}" || fail "sleep.sh does not wait for the pulse"
+grep -q 'pulse_haptic' "${SLEEP}" || fail "sleep.sh has no pulse_haptic"
+# The old sleep.d hooks ran after savestate and after modules start.
+# Leaving them would pulse twice.
+[ ! -e "${PRE_HOOK}" ] || fail "sleep.d pre still has 005-rumble"
+[ ! -e "${POST_HOOK}" ] || fail "sleep.d post still has 005-rumble"
+# Pulse has to run before savestate on the way down, and before modules
+# start on the way up.
+awk '
+  /^  pre\)/ { inpre = 1; next }
+  inpre && /^[[:space:]]*;;/ { exit }
+  inpre && /pulse_haptic/ { pulse = NR }
+  inpre && /sleep-savestate/ { save = NR }
+  END { if (pulse == 0 || save == 0 || pulse >= save) exit 1 }
+' "${SLEEP}" || fail "pre pulse is not before savestate"
+awk '
+  /^  post\)/ { inpost = 1; next }
+  inpost && /^[[:space:]]*;;/ { exit }
+  inpost && /pulse_haptic/ { pulse = NR }
+  inpost && /modules start/ { mods = NR }
+  END { if (pulse == 0 || mods == 0 || pulse >= mods) exit 1 }
+' "${SLEEP}" || fail "post pulse is not before modules start"
 
 echo "rumble pulse checks ok"
