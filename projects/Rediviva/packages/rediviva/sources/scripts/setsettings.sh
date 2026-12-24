@@ -998,22 +998,12 @@ function set_saturnopts() {
 }
 
 function set_dreamcastopts() {
+    # H700 launches Dreamcast, Naomi, and Atomiswave with standalone
+    # Flycast. That app reads emu.cfg, not RetroArch Flycast.opt.
+    # setsettings.sh itself runs only on the RetroArch path, so this
+    # function is a no-op for the shipping default. The dreamcast boost
+    # clock is applied in cpu-clock.sh from the platform name.
     log "Set up Dreamcast..."
-    if [ "${CORE}" = "flycast" ]
-    then
-        local FLYCASTDIR="${RETROARCH_PATH}/config/Flycast"
-        if [ ! -d "${FLYCASTDIR}" ]
-        then
-            mkdir -p "${FLYCASTDIR}"
-        fi
-
-        if [ ! -f "${FLYCASTDIR}/Flycast.opt" ]
-        then
-            cp "/usr/config/retroarch/Flycast.opt" "${FLYCASTDIR}/Flycast.opt"
-        fi
-        local FRAME_SKIP="$(game_setting frame_skip)"
-        sed -i '/flycast_auto_skip_frame = /c\flycast_auto_skip_frame = "'${FRAME_SKIP}'"' "${FLYCASTDIR}/Flycast.opt"
-    fi
 }
 
 function set_atari() {

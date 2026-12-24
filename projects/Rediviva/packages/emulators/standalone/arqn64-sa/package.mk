@@ -2,12 +2,10 @@
 # Copyright (C) 2026-present Rediviva
 
 PKG_NAME="arqn64-sa"
-# v1.7, the latest tagged release. It includes the fallback that lets the
-# GL renderer start on a device with no Vulkan driver. Later main is a
-# nightly described as untested, and its new work is a Vulkan path this
-# image does not build.
-PKG_VERSION="e30f4bc96bd12dd351088b54990e3a45afa1edfd"
-PKG_SHA256="36df6d5158598907ab01ce294b62bbe563bc7186004d9c1edc9a770357a14dd9"
+# v1.9.3. The annotated tag peels to this commit. The GL renderer still
+# starts on a device with no Vulkan driver.
+PKG_VERSION="88239f407d94553fd067ec7e863e2712631d5125"
+PKG_SHA256="669cfd0c2067ad6ef12d45dee5e723d3e371c5e0e19a5d67ed3a21e29b8d654e"
 PKG_LICENSE="GPL-2.0-or-later"
 PKG_SITE="https://github.com/Arqulation/arqN64"
 PKG_URL="${PKG_SITE}/archive/${PKG_VERSION}.tar.gz"
@@ -16,10 +14,10 @@ PKG_DEPENDS_TARGET="toolchain SDL2 zlib"
 PKG_LONGDESC="Standalone arqN64. The libretro core is not installed."
 PKG_TOOLCHAIN="cmake"
 
-# The GitHub archive does not contain git submodules. v1.7 records this
+# The GitHub archive does not contain git submodules. v1.9.3 records this
 # arqulators commit, and the app will not configure without it.
-ARQULATORS_VERSION="bba251512a00b651696b77c15f46d54abb38c24c"
-ARQULATORS_SHA256="a4861b2bc1681d3d7f126b06e01b4b7f5986b2c0a8a7c551f6ca038bc547e9d9"
+ARQULATORS_VERSION="759487aefd092e8451ccda057ad2dd98f5639a37"
+ARQULATORS_SHA256="87c53578512ec281c339fd686e4114a9dcbd53dd55ecbc3577a994c14cc2dea5"
 ARQULATORS_URL="https://github.com/Arqulation/Arqulators/archive/${ARQULATORS_VERSION}.tar.gz"
 
 # ARQ_N64_TUNE would add -mtune=cortex-a55. The H700 toolchain already

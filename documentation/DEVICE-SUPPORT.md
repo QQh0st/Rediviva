@@ -104,7 +104,6 @@ These standalone trees are back in the source for a later restoration. The H700 
 - `projects/Rediviva/packages/emulators/standalone/dsperate-sa/config/H700`
 - `projects/Rediviva/packages/emulators/standalone/mupen64plus-sa/mupen64plus-sa-core/config/H700`
 - `projects/Rediviva/packages/emulators/standalone/mupen64plus-sa/mupen64plus-sa-input-sdl/config/H700`
-- `projects/Rediviva/packages/emulators/standalone/ppsspp-sa/sources/H700`
 - `projects/Rediviva/packages/emulators/standalone/yabasanshiro-sa`
 - `projects/Rediviva/packages/emulators/standalone/openbor`
 - `projects/Rediviva/packages/emulators/standalone/hypseus-singe`

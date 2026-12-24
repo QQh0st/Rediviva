@@ -175,7 +175,7 @@ roms/gb/Tetris.srm
 roms/savestates/gb/Tetris.state
 ```
 
-PSP is the exception worth knowing. Its memory-stick saves are under `roms/psp/PSP/SAVEDATA`. RetroArch states for the PPSSPP core are under `roms/savestates/psp/`.
+PSP is the exception worth knowing. Standalone PPSSPP keeps the memory stick under `/storage/.config/ppsspp`. In-game saves are in `PSP/SAVEDATA` there, and save states are in `PSP/PPSSPP_STATE`. Dreamcast, Naomi, and Atomiswave launch standalone Flycast, which keeps its own files under `/storage/.config/flycast`. N64 and N64DD launch standalone arqN64.
 
 Use the same access as for ROMs:
 

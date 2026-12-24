@@ -17,8 +17,17 @@ case "${1}" in
     rm -rf /storage/.config/openbor
     cp -rf /usr/config/openbor /storage/.config/
 
+    # Standalone PPSSPP stores the memstick at /storage/.config/ppsspp.
+    # The image seed is ppsspp.ini and controls.ini. start_ppsspp.sh
+    # copies a missing file into PSP/SYSTEM on the next launch.
     rm -rf /storage/.config/ppsspp
-    cp -rf /usr/config/ppsspp /storage/.config/
+    mkdir -p /storage/.config/ppsspp/PSP/SYSTEM
+    if [ -f /usr/config/ppsspp/ppsspp.ini ]; then
+      cp -f /usr/config/ppsspp/ppsspp.ini /storage/.config/ppsspp/PSP/SYSTEM/ppsspp.ini
+    fi
+    if [ -f /usr/config/ppsspp/controls.ini ]; then
+      cp -f /usr/config/ppsspp/controls.ini /storage/.config/ppsspp/PSP/SYSTEM/controls.ini
+    fi
   ;;
   "portmaster")
     rm -rf /storage/.config/PortMaster
