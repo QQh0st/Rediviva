@@ -52,6 +52,23 @@ _Static_assert(ONION_LIST_LIMIT - ONION_LIST_TOP == 360, "list art max height is
 /* The time zone picker is one row per zone. zone.tab is a bit over 400. */
 #define UI_MAX_ITEMS 640
 
+/* Bluetooth helper worst-case waits, plus headroom. run_progress adds
+   3000 ms of grace before SIGTERM. enable covers stack_up: bounded
+   systemctl start, 5 s for bluetoothd, 10 s for the agent, 4 s power
+   on. scan 12 covers power on, the 12 s discovery, and one metadata
+   session. pair/connect cover stack_up, the 6 s pre-scan, pair, trust,
+   connect, and the 10 s audio-sink wait. */
+#define BT_MS_ENABLE 40000
+#define BT_MS_DISABLE 15000
+#define BT_MS_SCAN 40000
+#define BT_MS_PAIR 90000
+#define BT_MS_DISCONNECT 30000
+#define BT_MS_FORGET 25000
+#define BT_MS_AUDIO_SET 30000
+#define BT_MS_STATUS 12000
+#define BT_MS_LIST 15000
+#define BT_MS_AUDIO_LIST 20000
+
 /* Onion's sleep row steps through these. 0 is Off. Left and right clamp. */
 static const int SLEEP_CHOICES[] = {0, 1, 2, 5, 10, 15, 30};
 static const int SLEEP_CHOICE_COUNT = 7;
@@ -721,6 +738,7 @@ static int rediviva_get(const char *key, char *dst, size_t dst_len);
 static void refresh_adjust_badges(App *app);
 static void apply_rumble(App *app);
 static int run_wait(char *const argv[]);
+static int run_capture_rc_to(char *const argv[], char *dst, size_t dst_len, int budget_ms);
 static void refresh_sync_text(App *app);
 static void refresh_clock_rows(App *app);
 static int wifi_row_forgettable(const App *app);
@@ -4156,6 +4174,87 @@ static int run_capture_rc(char *const argv[], char *dst, size_t dst_len)
     return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
 }
 
+/* Same capture as run_capture_rc, but a wedged helper cannot freeze
+   the launcher. status, list, and audio-output list/get used to wait
+   forever on bluetoothctl or pactl. */
+static int run_capture_rc_to(char *const argv[], char *dst, size_t dst_len, int budget_ms)
+{
+    int fds[2];
+    pid_t pid;
+    size_t used = 0;
+    int status = 0;
+    Uint32 start;
+    int timed_out = 0;
+    if (!dst || dst_len == 0)
+        return -1;
+    dst[0] = '\0';
+    if (pipe(fds) != 0)
+        return -1;
+    pid = fork();
+    if (pid < 0) {
+        close(fds[0]);
+        close(fds[1]);
+        return -1;
+    }
+    if (pid == 0) {
+        dup2(fds[1], STDOUT_FILENO);
+        dup2(fds[1], STDERR_FILENO);
+        close(fds[0]);
+        close(fds[1]);
+        execvp(argv[0], argv);
+        _exit(127);
+    }
+    close(fds[1]);
+    fcntl(fds[0], F_SETFL, O_NONBLOCK);
+    start = SDL_GetTicks();
+    for (;;) {
+        ssize_t n;
+        int done;
+        if (used + 1 < dst_len) {
+            n = read(fds[0], dst + used, dst_len - 1 - used);
+            if (n > 0) {
+                used += (size_t)n;
+                dst[used] = '\0';
+            }
+        } else {
+            char discard[256];
+            while (read(fds[0], discard, sizeof(discard)) > 0)
+                ;
+        }
+        done = waitpid(pid, &status, WNOHANG);
+        if (done == pid || (done < 0 && errno != EINTR))
+            break;
+        if (budget_ms > 0 && (int)(SDL_GetTicks() - start) > budget_ms) {
+            int waited;
+            timed_out = 1;
+            kill(pid, SIGTERM);
+            for (waited = 0; waited < 50; waited++) {
+                if (waitpid(pid, &status, WNOHANG) == pid)
+                    break;
+                SDL_Delay(40);
+            }
+            if (waited >= 50) {
+                kill(pid, SIGKILL);
+                while (waitpid(pid, &status, 0) < 0 && errno == EINTR)
+                    ;
+            }
+            break;
+        }
+        SDL_Delay(40);
+    }
+    while (used + 1 < dst_len) {
+        ssize_t n = read(fds[0], dst + used, dst_len - 1 - used);
+        if (n <= 0)
+            break;
+        used += (size_t)n;
+    }
+    dst[used] = '\0';
+    close(fds[0]);
+    if (timed_out)
+        return 3;
+    return WIFEXITED(status) ? WEXITSTATUS(status) : -1;
+}
+
 static void rediviva_set(const char *key, const char *value)
 {
     char *argv[] = {"sh", "-c", ". /etc/profile >/dev/null 2>&1; set_setting \"$1\" \"$2\"", "set", NULL, NULL, NULL};
@@ -4806,7 +4905,7 @@ static void open_bluetooth(App *app)
     add_net(app, "Bluetooth Details", "bt-info", "");
     add_net(app, "Audio Output", "bt-audio", "");
     add_net(app, "Scan for Devices", "bt-scan", "");
-    rc = run_capture_rc(argv, buf, sizeof(buf));
+    rc = run_capture_rc_to(argv, buf, sizeof(buf), BT_MS_LIST);
     if (rc != 2)
         bt_apply_text(app, buf);
     if (rc != 2)
@@ -4830,7 +4929,7 @@ static void open_btinfo(App *app)
     char *argv[] = {"rediviva-bluetooth", "status", NULL};
     bt_keep_mac[0] = '\0';
     state[0] = adapter[0] = address[0] = agent[0] = service[0] = powered[0] = '\0';
-    run_capture_rc(argv, buf, sizeof(buf));
+    run_capture_rc_to(argv, buf, sizeof(buf), BT_MS_STATUS);
     status_field(buf, "state", state, sizeof(state));
     status_field(buf, "adapter", adapter, sizeof(adapter));
     status_field(buf, "address", address, sizeof(address));
@@ -4901,7 +5000,7 @@ static void open_btaudio(App *app)
     app->item_count = 0;
     app->open_system = NULL;
     str_copy(app->title, sizeof(app->title), "Audio Output");
-    if (run_capture_rc(argv, buf, sizeof(buf)) == 0)
+    if (run_capture_rc_to(argv, buf, sizeof(buf), BT_MS_AUDIO_LIST) == 0)
         bt_apply_sinks(app, buf);
     if (bt_sink_rows(app) == 0)
         add_item(app, KIND_INFO, "No audio outputs.", -1, NULL);
@@ -5159,8 +5258,18 @@ static int run_progress(App *app, char *const argv[], const char *stdin_text, ch
         if (done == pid || (done < 0 && errno != EINTR))
             break;
         if ((int)elapsed > budget_ms + 3000) {
+            int waited;
             kill(pid, SIGTERM);
-            waitpid(pid, &status, 0);
+            for (waited = 0; waited < 50; waited++) {
+                if (waitpid(pid, &status, WNOHANG) == pid)
+                    break;
+                SDL_Delay(40);
+            }
+            if (waited >= 50) {
+                kill(pid, SIGKILL);
+                while (waitpid(pid, &status, 0) < 0 && errno == EINTR)
+                    ;
+            }
             if (used + 24 < dst_len)
                 strcat(dst, "\nTimed Out.");
             break;
@@ -5379,7 +5488,7 @@ static void bt_enable(App *app)
 {
     char buf[64];
     char *argv[] = {"rediviva-bluetooth", "enable", NULL};
-    int rc = run_progress(app, argv, NULL, buf, sizeof(buf), 8000, "Enabling Bluetooth");
+    int rc = run_progress(app, argv, NULL, buf, sizeof(buf), BT_MS_ENABLE, "Enabling Bluetooth");
     bt_finish(app, rc, "Bluetooth On", "Bluetooth is on.", "Bluetooth Could Not Start", "Bluetooth did not turn on.");
     select_stem(app, "bt-on");
 }
@@ -5388,7 +5497,7 @@ static void bt_disable(App *app)
 {
     char buf[64];
     char *argv[] = {"rediviva-bluetooth", "disable", NULL};
-    int rc = run_progress(app, argv, NULL, buf, sizeof(buf), 8000, "Disabling Bluetooth");
+    int rc = run_progress(app, argv, NULL, buf, sizeof(buf), BT_MS_DISABLE, "Disabling Bluetooth");
     if (rc == 0)
         bt_seen[0] = '\0';
     bt_finish(app, rc, "Bluetooth Off", "Bluetooth is off.", "Bluetooth Could Not Stop", "Bluetooth did not turn off.");
@@ -5419,7 +5528,12 @@ static void bluetooth_scan(App *app)
     char *scan[] = {"rediviva-bluetooth", "scan", "12", NULL};
     int rc;
     state[0] = '\0';
-    rc = run_capture_rc(status, status_buf, sizeof(status_buf));
+    rc = run_capture_rc_to(status, status_buf, sizeof(status_buf), BT_MS_STATUS);
+    if (rc == 3 || rc < 0) {
+        bt_finish(app, 3, "", "", "Scan Failed", "The scan did not finish.");
+        select_stem(app, "bt-scan");
+        return;
+    }
     status_field(status_buf, "state", state, sizeof(state));
     if (strcmp(state, "disabled") == 0) {
         wait_dismiss(app, "Bluetooth Is Off", "Enable Bluetooth, then scan again.", 0);
@@ -5432,7 +5546,7 @@ static void bluetooth_scan(App *app)
         select_stem(app, "bt-scan");
         return;
     }
-    rc = run_progress(app, scan, NULL, buf, sizeof(buf), 15000, "Scanning");
+    rc = run_progress(app, scan, NULL, buf, sizeof(buf), BT_MS_SCAN, "Scanning");
     if (rc != 0) {
         bt_finish(app, rc, "", "", "Scan Failed", "The scan did not finish.");
         select_stem(app, "bt-scan");
@@ -5480,7 +5594,7 @@ static void bt_pair_or_connect(App *app, const Item *item)
     argv[3] = NULL;
     bt_ok_text(type, connecting, title, sizeof(title), body, sizeof(body));
     bt_fail_text(type, !connecting, fail_title, sizeof(fail_title), fail_body, sizeof(fail_body));
-    rc = run_progress(app, argv, NULL, buf, sizeof(buf), 45000, connecting ? "Connecting" : "Pairing");
+    rc = run_progress(app, argv, NULL, buf, sizeof(buf), BT_MS_PAIR, connecting ? "Connecting" : "Pairing");
     if (rc == 0 || rc == 5)
         bt_seen_drop(mac);
     bt_finish(app, rc, title, body, fail_title, fail_body);
@@ -5515,7 +5629,7 @@ static void bt_audio_fallback(char *title, size_t title_n)
     char *friendly;
     char *nl;
     buf[0] = '\0';
-    if (run_capture_rc(argv, buf, sizeof(buf)) != 0)
+    if (run_capture_rc_to(argv, buf, sizeof(buf), BT_MS_AUDIO_LIST) != 0)
         return;
     str_copy(line, sizeof(line), buf);
     nl = strchr(line, '\n');
@@ -5553,7 +5667,7 @@ static void bt_disconnect_selected(App *app)
     argv[1] = "disconnect";
     argv[2] = mac;
     argv[3] = NULL;
-    rc = run_progress(app, argv, NULL, buf, sizeof(buf), 10000, "Disconnecting");
+    rc = run_progress(app, argv, NULL, buf, sizeof(buf), BT_MS_DISCONNECT, "Disconnecting");
     bt_disconnect_copy(type, title, sizeof(title), body, sizeof(body));
     if (rc == 0 && strcmp(type, "audio") == 0)
         bt_audio_fallback(title, sizeof(title));
@@ -5603,7 +5717,7 @@ static void bt_forget_selected(App *app)
     argv[1] = "forget";
     argv[2] = mac;
     argv[3] = NULL;
-    rc = run_progress(app, argv, NULL, buf, sizeof(buf), 10000, "Forgetting");
+    rc = run_progress(app, argv, NULL, buf, sizeof(buf), BT_MS_FORGET, "Forgetting");
     if (rc == 0)
         bt_seen_drop(mac);
     bt_forget_copy(type, title, sizeof(title), body, sizeof(body));
@@ -5633,7 +5747,7 @@ static void bt_switch_output(App *app)
     str_copy(friendly, sizeof(friendly), item->label);
     str_copy(sink_arg, sizeof(sink_arg), sink);
     snprintf(body, sizeof(body), "Playing through %s.", friendly[0] ? friendly : "the selected output");
-    rc = run_progress(app, argv, NULL, buf, sizeof(buf), 10000, "Switching Audio");
+    rc = run_progress(app, argv, NULL, buf, sizeof(buf), BT_MS_AUDIO_SET, "Switching Audio");
     if (rc == 0)
         wait_dismiss(app, "Audio Output", body, 1);
     else if (rc == 3 || rc < 0)

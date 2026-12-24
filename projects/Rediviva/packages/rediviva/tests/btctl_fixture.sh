@@ -33,7 +33,106 @@ printf '%s\n' 'AA:BB:CC:DD:EE:11' > "${sys}/hci0/address"
 
 cat > "${bin}/bluetoothctl" <<'EOF'
 #!/bin/sh
+printf 'invoke %s\n' "$*" >> "${BTCTL_STUB_STATE}/log"
 printf '%s\n' "$*" >> "${BTCTL_STUB_STATE}/log"
+
+run_cmd() {
+  cmd="${1:-}"
+  mac=$(printf '%s' "${2:-}" | tr 'a-f' 'A-F')
+  devdir="${BTCTL_STUB_STATE}/dev/${mac}"
+
+  emit_info() {
+    name=$(cat "${devdir}/name" 2>/dev/null || echo "${mac}")
+    printf 'Device %s\n' "${mac}"
+    printf '\tName: %s\n' "${name}"
+    printf '\tAlias: %s\n' "${name}"
+    if [ -f "${devdir}/class" ]; then
+      printf '\tClass: %s\n' "$(cat "${devdir}/class")"
+    fi
+    if [ -f "${devdir}/icon" ]; then
+      printf '\tIcon: %s\n' "$(cat "${devdir}/icon")"
+    fi
+    if [ -f "${devdir}/appearance" ]; then
+      printf '\tAppearance: %s\n' "$(cat "${devdir}/appearance")"
+    fi
+    printf '\tPaired: %s\n' "$(cat "${devdir}/paired" 2>/dev/null || echo no)"
+    printf '\tTrusted: %s\n' "$(cat "${devdir}/trusted" 2>/dev/null || echo no)"
+    printf '\tConnected: %s\n' "$(cat "${devdir}/connected" 2>/dev/null || echo no)"
+    if [ -f "${devdir}/uuid" ]; then
+      printf '\tUUID: Audio (%s)\n' "$(cat "${devdir}/uuid")"
+    fi
+  }
+
+  list_flag() {
+    flag="$1"
+    for dir in "${BTCTL_STUB_STATE}/dev"/*; do
+      [ -d "${dir}" ] || continue
+      if [ "$(cat "${dir}/${flag}" 2>/dev/null)" = "yes" ]; then
+        id=$(basename "${dir}")
+        printf 'Device %s %s\n' "${id}" "$(cat "${dir}/name")"
+      fi
+    done
+  }
+
+  case "${cmd}" in
+    show)
+      printf '\033[0;94mController AA:BB:CC:DD:EE:11\033[0m\n'
+      printf '\033[0;92m\tPowered: %s\033[0m\n' "$(cat "${BTCTL_STUB_STATE}/powered" 2>/dev/null || echo yes)"
+      ;;
+    power)
+      printf '%s\n' "${2:-}" > "${BTCTL_STUB_STATE}/powered"
+      ;;
+    info)
+      [ -d "${devdir}" ] || return 1
+      emit_info
+      ;;
+    devices)
+      case "${2:-}" in
+        Paired) list_flag paired ;;
+        Trusted) list_flag trusted ;;
+        Connected) list_flag connected ;;
+        *) list_flag paired; list_flag trusted ;;
+      esac
+      ;;
+    scan)
+      cat "${BTCTL_STUB_STATE}/scan"
+      ;;
+    pair)
+      if [ -f "${BTCTL_STUB_STATE}/pair_rc" ]; then
+        return "$(cat "${BTCTL_STUB_STATE}/pair_rc")"
+      fi
+      mkdir -p "${devdir}"
+      printf 'yes\n' > "${devdir}/paired"
+      ;;
+    trust)
+      mkdir -p "${devdir}"
+      printf 'yes\n' > "${devdir}/trusted"
+      ;;
+    connect)
+      if [ "$(cat "${devdir}/paired" 2>/dev/null)" != "yes" ]; then
+        return 1
+      fi
+      printf 'yes\n' > "${devdir}/connected"
+      ;;
+    disconnect)
+      printf 'no\n' > "${devdir}/connected"
+      ;;
+    remove)
+      rm -rf "${devdir}"
+      if [ -n "${BTCTL_CACHE:-}" ]; then
+        find "${BTCTL_CACHE}/bluetooth" -type d -name "${mac}" -exec rm -rf {} + 2>/dev/null || true
+      fi
+      ;;
+    quit|exit)
+      return 0
+      ;;
+    *)
+      return 1
+      ;;
+  esac
+  return 0
+}
+
 while [ $# -gt 0 ]; do
   case "$1" in
     --timeout)
@@ -47,98 +146,21 @@ while [ $# -gt 0 ]; do
       ;;
   esac
 done
-cmd="${1:-}"
-mac=$(printf '%s' "${2:-}" | tr 'a-f' 'A-F')
-devdir="${BTCTL_STUB_STATE}/dev/${mac}"
 
-emit_info() {
-  name=$(cat "${devdir}/name" 2>/dev/null || echo "${mac}")
-  printf 'Device %s\n' "${mac}"
-  printf '\tName: %s\n' "${name}"
-  printf '\tAlias: %s\n' "${name}"
-  if [ -f "${devdir}/class" ]; then
-    printf '\tClass: %s\n' "$(cat "${devdir}/class")"
-  fi
-  if [ -f "${devdir}/icon" ]; then
-    printf '\tIcon: %s\n' "$(cat "${devdir}/icon")"
-  fi
-  if [ -f "${devdir}/appearance" ]; then
-    printf '\tAppearance: %s\n' "$(cat "${devdir}/appearance")"
-  fi
-  printf '\tPaired: %s\n' "$(cat "${devdir}/paired" 2>/dev/null || echo no)"
-  printf '\tTrusted: %s\n' "$(cat "${devdir}/trusted" 2>/dev/null || echo no)"
-  printf '\tConnected: %s\n' "$(cat "${devdir}/connected" 2>/dev/null || echo no)"
-  if [ -f "${devdir}/uuid" ]; then
-    printf '\tUUID: Audio (%s)\n' "$(cat "${devdir}/uuid")"
-  fi
-}
-
-list_flag() {
-  flag="$1"
-  for dir in "${BTCTL_STUB_STATE}/dev"/*; do
-    [ -d "${dir}" ] || continue
-    if [ "$(cat "${dir}/${flag}" 2>/dev/null)" = "yes" ]; then
-      id=$(basename "${dir}")
-      printf 'Device %s %s\n' "${id}" "$(cat "${dir}/name")"
-    fi
+if [ $# -eq 0 ]; then
+  # One session for list and scan metadata. Commands arrive on stdin.
+  rc=0
+  while IFS= read -r line; do
+    printf '%s\n' "${line}" >> "${BTCTL_STUB_STATE}/log"
+    set -- ${line}
+    [ "${1:-}" = "quit" ] || [ "${1:-}" = "exit" ] && break
+    run_cmd "$@" || rc=$?
   done
-}
+  exit 0
+fi
 
-case "${cmd}" in
-  show)
-    # BlueZ colors the controller line. status has to read the MAC anyway.
-    printf '\033[0;94mController AA:BB:CC:DD:EE:11\033[0m\n'
-    printf '\033[0;92m\tPowered: %s\033[0m\n' "$(cat "${BTCTL_STUB_STATE}/powered" 2>/dev/null || echo yes)"
-    ;;
-  power)
-    printf '%s\n' "${2:-}" > "${BTCTL_STUB_STATE}/powered"
-    ;;
-  info)
-    [ -d "${devdir}" ] || exit 1
-    emit_info
-    ;;
-  devices)
-    case "${2:-}" in
-      Paired) list_flag paired ;;
-      Trusted) list_flag trusted ;;
-      Connected) list_flag connected ;;
-      *) list_flag paired; list_flag trusted ;;
-    esac
-    ;;
-  scan)
-    cat "${BTCTL_STUB_STATE}/scan"
-    ;;
-  pair)
-    if [ -f "${BTCTL_STUB_STATE}/pair_rc" ]; then
-      exit "$(cat "${BTCTL_STUB_STATE}/pair_rc")"
-    fi
-    mkdir -p "${devdir}"
-    printf 'yes\n' > "${devdir}/paired"
-    ;;
-  trust)
-    mkdir -p "${devdir}"
-    printf 'yes\n' > "${devdir}/trusted"
-    ;;
-  connect)
-    if [ "$(cat "${devdir}/paired" 2>/dev/null)" != "yes" ]; then
-      exit 1
-    fi
-    printf 'yes\n' > "${devdir}/connected"
-    ;;
-  disconnect)
-    printf 'no\n' > "${devdir}/connected"
-    ;;
-  remove)
-    rm -rf "${devdir}"
-    if [ -n "${BTCTL_CACHE:-}" ]; then
-      find "${BTCTL_CACHE}/bluetooth" -type d -name "${mac}" -exec rm -rf {} + 2>/dev/null || true
-    fi
-    ;;
-  *)
-    exit 1
-    ;;
-esac
-exit 0
+run_cmd "$@"
+exit $?
 EOF
 
 cat > "${bin}/pactl" <<'EOF'
@@ -367,6 +389,18 @@ saved other AA:BB:CC:DD:EE:03 Desk Keyboard
 saved audio AA:BB:CC:DD:EE:02 Room Buds
 EOF
 cmp -s "${out}" "${work}/expect" || { echo "list mismatch"; cat "${out}"; exit 1; }
+: > "${state}/log"
+run_bt list > "${out}" 2> "${err}"
+if grep -q -- '-- info ' "${state}/log"; then
+  echo "list forked bluetoothctl -- info per device"
+  cat "${state}/log"
+  exit 1
+fi
+if grep -q -- '-- devices ' "${state}/log"; then
+  echo "list forked bluetoothctl -- devices per filter"
+  cat "${state}/log"
+  exit 1
+fi
 
 : > "${state}/log"
 printf '%s\n' '0' > "${state}/setting"
@@ -386,6 +420,16 @@ EOF
 cmp -s "${out}" "${work}/expect" || { echo "scan mismatch"; cat "${out}"; exit 1; }
 if ! grep -q 'scan on' "${state}/log"; then
   echo "scan did not run"
+  exit 1
+fi
+if grep -q -- '-- info ' "${state}/log"; then
+  echo "scan forked bluetoothctl -- info per device"
+  cat "${state}/log"
+  exit 1
+fi
+if [ "$(grep -c '^invoke' "${state}/log")" -gt 4 ]; then
+  echo "scan started too many bluetoothctl processes"
+  cat "${state}/log"
   exit 1
 fi
 
@@ -459,6 +503,11 @@ fi
 printf '%s\n' '124' > "${state}/pair_rc"
 add_dev "AA:BB:CC:DD:EE:23" "Slow Pad" no no no "" "" "0x000508"
 expect_rc 3 run_bt pair "AA:BB:CC:DD:EE:23"
+
+# timeout -k 2 reports 137 when bluetoothctl ignores SIGTERM.
+printf '%s\n' '137' > "${state}/pair_rc"
+add_dev "AA:BB:CC:DD:EE:26" "Stuck Pad" no no no "" "" "0x000508"
+expect_rc 3 run_bt pair "AA:BB:CC:DD:EE:26"
 
 rm -f "${state}/pair_rc"
 add_dev "AA:BB:CC:DD:EE:24" "Quiet Buds" no no no "audio-headphones"
@@ -581,5 +630,53 @@ if [ "$(cat "${cache}/bluetooth/marker")" != "marker" ]; then
 fi
 
 expect_rc 1 run_bt pair 'not-a-mac'
+
+# Unnamed MAC-only other beacons stay off the scan list. A real name,
+# or an audio / controller classification, keeps the row.
+add_dev "AA:BB:CC:DD:EE:08" "AA:BB:CC:DD:EE:08" no no no
+add_dev "AA:BB:CC:DD:EE:09" "AA-BB-CC-DD-EE-09" no no no "" "" "0x03c4"
+add_dev "AA:BB:CC:DD:EE:0A" "AA:BB:CC:DD:EE:0A" no no no "audio-headphones"
+add_dev "AA:BB:CC:DD:EE:0B" "Named Beacon" no no no
+add_dev "AA:BB:CC:DD:EE:0C" "AA:BB:CC:DD:EE:0C" no no no "input-keyboard"
+cat > "${state}/scan" <<'EOF'
+[NEW] Device AA:BB:CC:DD:EE:08 AA:BB:CC:DD:EE:08
+[NEW] Device AA:BB:CC:DD:EE:09 AA-BB-CC-DD-EE-09
+[NEW] Device AA:BB:CC:DD:EE:0A AA:BB:CC:DD:EE:0A
+[NEW] Device AA:BB:CC:DD:EE:0B Named Beacon
+[NEW] Device AA:BB:CC:DD:EE:0C AA:BB:CC:DD:EE:0C
+EOF
+run_bt scan 2 > "${out}" 2> "${err}"
+if grep -q 'AA:BB:CC:DD:EE:08' "${out}"; then
+  echo "scan kept an unnamed other beacon"
+  cat "${out}"
+  exit 1
+fi
+if ! grep -q 'seen gamepad AA:BB:CC:DD:EE:09' "${out}"; then
+  echo "scan dropped an unnamed controller"
+  cat "${out}"
+  exit 1
+fi
+if ! grep -q 'seen audio AA:BB:CC:DD:EE:0A' "${out}"; then
+  echo "scan dropped unnamed audio"
+  cat "${out}"
+  exit 1
+fi
+if ! grep -q 'seen other AA:BB:CC:DD:EE:0B Named Beacon' "${out}"; then
+  echo "scan dropped a named other device"
+  cat "${out}"
+  exit 1
+fi
+if ! grep -q 'seen other AA:BB:CC:DD:EE:0C' "${out}"; then
+  echo "scan dropped an unnamed keyboard"
+  cat "${out}"
+  exit 1
+fi
+
+# The fixture grep at the top already requires timeout around
+# bluetoothctl. systemctl start and stop have to be bounded too.
+if grep -n 'systemctl start\|systemctl stop' "${btctl}" | grep -v -E 'run_to|#'; then
+  echo "systemctl start or stop is not behind timeout"
+  exit 1
+fi
 
 echo "rediviva-bluetooth fixture ok"
