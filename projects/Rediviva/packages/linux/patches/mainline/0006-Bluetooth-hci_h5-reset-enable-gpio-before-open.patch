@@ -1,0 +1,69 @@
+From: Rediviva
+Subject: [PATCH] Bluetooth: hci_h5: reset enable GPIO before open
+
+RTL8821CS Bluetooth on H700 can bind serial0-0 to hci_uart_h5 and stay in
+HCI_UART_INIT_PENDING with no hci0 until the serdev is unbound and bound
+again, or the handheld suspends and resumes. h5_open() sets
+HCI_UART_INIT_PENDING and only registers hci0 after the H5 handshake, so
+a controller that never answers leaves the adapter missing.
+
+Linux 7.3.9 already drops enable and device-wake in h5_btrtl_open() and
+waits 100 ms, then raises both lines and waits 500 ms.
+h5_serdev_probe() requests those optional GPIOs with GPIOD_OUT_LOW.
+This patch runs that reset pulse only when enable_gpio is present:
+device-wake and enable go low, the lines stay low for 100 ms so the
+RTL8821CS Bluetooth core discharges rather than seeing a short glitch
+between probe and open, then enable and device-wake go high. The
+existing 500 ms wakeup delay stays. Boards with no enable GPIO keep
+the previous sequence. h5_btrtl_suspend() and h5_btrtl_resume() are
+unchanged.
+
+---
+ drivers/bluetooth/hci_h5.c | 29 ++++++++++++++++++++++++-----
+ 1 file changed, 24 insertions(+), 5 deletions(-)
+
+diff --git a/drivers/bluetooth/hci_h5.c b/drivers/bluetooth/hci_h5.c
+--- a/drivers/bluetooth/hci_h5.c
++++ b/drivers/bluetooth/hci_h5.c
+@@ -1010,14 +1010,33 @@ static void h5_btrtl_open(struct h5 *h5)
+ 		pm_runtime_enable(&h5->hu->serdev->dev);
+ 	}
+ 
+-	/* The controller needs reset to startup */
+-	gpiod_set_value_cansleep(h5->enable_gpio, 0);
+-	gpiod_set_value_cansleep(h5->device_wake_gpio, 0);
+-	msleep(100);
++	/*
++	 * Boards that wire enable-gpios need a full reset pulse before the
++	 * H5 handshake. h5_serdev_probe() already requests enable and
++	 * device-wake with GPIOD_OUT_LOW. Hold both lines low for 100 ms
++	 * so the RTL8821CS Bluetooth core discharges, rather than seeing
++	 * only a short glitch between probe and open, then drive enable
++	 * and device-wake high. Boards with no enable GPIO keep the
++	 * existing reset and wakeup sequence.
++	 */
++	if (h5->enable_gpio) {
++		gpiod_set_value_cansleep(h5->device_wake_gpio, 0);
++		gpiod_set_value_cansleep(h5->enable_gpio, 0);
++		msleep(100);
++
++		gpiod_set_value_cansleep(h5->enable_gpio, 1);
++		gpiod_set_value_cansleep(h5->device_wake_gpio, 1);
++	} else {
++		/* The controller needs reset to startup */
++		gpiod_set_value_cansleep(h5->enable_gpio, 0);
++		gpiod_set_value_cansleep(h5->device_wake_gpio, 0);
++		msleep(100);
++
++		gpiod_set_value_cansleep(h5->enable_gpio, 1);
++		gpiod_set_value_cansleep(h5->device_wake_gpio, 1);
++	}
+ 
+ 	/* The controller needs up to 500ms to wakeup */
+-	gpiod_set_value_cansleep(h5->enable_gpio, 1);
+-	gpiod_set_value_cansleep(h5->device_wake_gpio, 1);
+ 	msleep(500);
+ }
+ 
+-- 
+2.43.0
