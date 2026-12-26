@@ -3,6 +3,7 @@
 #include "bgm.h"
 #include "catalog.h"
 #include "clock.h"
+#include "dsperate.h"
 #include "eslist.h"
 #include "lists.h"
 #include "ratings.h"
@@ -3926,6 +3927,57 @@ static void write_kill_file(void)
     fclose(file);
 }
 
+static int event_is_a(const SDL_Event *event);
+static int event_is_b(const SDL_Event *event);
+static int event_is_x(const SDL_Event *event);
+static int event_is_y(const SDL_Event *event);
+static void draw_upgrade_notice(App *app, const char *title, const char *body, const char *footer);
+
+/* One-time DSperate version popup. Returns 1 when the game should start. */
+static int dsperate_confirm_launch(App *app, const char *command, const ListEntry *entry)
+{
+    const char *system = entry ? entry->system : "";
+    int choice = DSPERATE_CHOICE_IGNORE;
+
+    if (!dsperate_is_nds_launch(system, command))
+        return 1;
+    if (dsperate_prepare_launch() != DSPERATE_PREPARE_PROMPT)
+        return 1;
+
+    drain_input();
+    for (;;) {
+        SDL_Event event;
+        int button = -1;
+        draw_upgrade_notice(app, "DSperate",
+                            "We found old save states from a prior\n"
+                            "version of DSperate. These will not\n"
+                            "work on the newer version. Do you want\n"
+                            "to continue using the older version so\n"
+                            "these still work?",
+                            "X Older  |  Y Newer  |  B Cancel");
+        if (!SDL_WaitEvent(&event))
+            continue;
+        note_controller_hotplug(&event);
+        if (event_is_a(&event))
+            button = DSPERATE_BUTTON_A;
+        else if (event_is_b(&event))
+            button = DSPERATE_BUTTON_B;
+        else if (event_is_x(&event))
+            button = DSPERATE_BUTTON_X;
+        else if (event_is_y(&event))
+            button = DSPERATE_BUTTON_Y;
+        if (button < 0)
+            continue;
+        choice = dsperate_prompt_choice(button);
+        if (choice == DSPERATE_CHOICE_IGNORE)
+            continue;
+        if (choice == DSPERATE_CHOICE_CANCEL)
+            return 0;
+        dsperate_apply_choice(choice);
+        return 1;
+    }
+}
+
 static void launch_command(App *app, const char *command, const ListEntry *entry)
 {
     pid_t pid;
@@ -3936,6 +3988,8 @@ static void launch_command(App *app, const char *command, const ListEntry *entry
     char marked = 0;
     char program[768];
     if (!command || !command[0])
+        return;
+    if (!dsperate_confirm_launch(app, command, entry))
         return;
     direct = catalog_direct_launch(command, program, sizeof(program));
     launch_locale();
@@ -6080,6 +6134,25 @@ static int event_is_b(const SDL_Event *event)
     }
     if (event->type == SDL_CONTROLLERBUTTONDOWN)
         return event->cbutton.button == SDL_CONTROLLER_BUTTON_B;
+    return 0;
+}
+
+/* Printed X is SDL X. Printed Y is SDL Y. */
+static int event_is_x(const SDL_Event *event)
+{
+    if (event->type == SDL_KEYDOWN && !event->key.repeat)
+        return event->key.keysym.sym == SDLK_x;
+    if (event->type == SDL_CONTROLLERBUTTONDOWN)
+        return event->cbutton.button == SDL_CONTROLLER_BUTTON_X;
+    return 0;
+}
+
+static int event_is_y(const SDL_Event *event)
+{
+    if (event->type == SDL_KEYDOWN && !event->key.repeat)
+        return event->key.keysym.sym == SDLK_y;
+    if (event->type == SDL_CONTROLLERBUTTONDOWN)
+        return event->cbutton.button == SDL_CONTROLLER_BUTTON_Y;
     return 0;
 }
 

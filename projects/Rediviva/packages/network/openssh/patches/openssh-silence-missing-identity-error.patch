@@ -1,8 +1,6 @@
-diff --git a/sshconnect2.c b/sshconnect2.c
-index d6af0b9..22c0aa6 100644
---- a/sshconnect2.c
-+++ b/sshconnect2.c
-@@ -1524,9 +1524,7 @@
+--- a/sshconnect2.c	2026-11-04 23:57:26.000000000 +0000
++++ b/sshconnect2.c	2026-12-25 16:27:49.613256078 +0000
+@@ -1539,9 +1539,7 @@
  	struct stat st;
  
  	if (stat(id->filename, &st) == -1) {

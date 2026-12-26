@@ -8,7 +8,8 @@ PKG_SECTION="emulation" # Do not change to virtual or makeinstall_target will no
 PKG_LONGDESC="Emulation metapackage."
 PKG_TOOLCHAIN="manual"
 
-PKG_EMUS="pico-8 scummvm-sa dsperate-sa"
+# dsperate-legacy-sa is the 2.1.1 binary. It is not a second NDS core.
+PKG_EMUS="pico-8 scummvm-sa dsperate-sa dsperate-legacy-sa"
 
 EMUS_32BIT=""
 

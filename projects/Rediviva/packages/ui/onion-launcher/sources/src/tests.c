@@ -1,6 +1,7 @@
 #include "bgm.h"
 #include "catalog.h"
 #include "clock.h"
+#include "dsperate.h"
 #include "eslist.h"
 #include "json.h"
 #include "lists.h"
@@ -2541,6 +2542,88 @@ static void test_ui_ready(const char *root)
     expect(strcmp(second, "already-written\n") == 0, "ui ready is written once");
 }
 
+static void test_dsperate_version(const char *root)
+{
+    char version[512];
+    char states[512];
+    char state_file[576];
+    char text[32];
+    FILE *fp;
+
+    snprintf(version, sizeof(version), "%s/dsperate/version", root);
+    snprintf(states, sizeof(states), "%s/savestates-nds", root);
+    mkdir(states, 0755);
+    setenv("ONION_DSPERATE_VERSION", version, 1);
+    setenv("ONION_DSPERATE_STATES", states, 1);
+
+    expect(dsperate_is_nds_launch("nds", NULL), "nds system is an NDS launch");
+    expect(dsperate_is_nds_launch("ndsiware", NULL), "ndsiware system is an NDS launch");
+    expect(dsperate_is_nds_launch("", "/usr/bin/runemu.sh game.nds -Pnds --core=dsperate"),
+           "nds platform on the command is an NDS launch");
+    expect(!dsperate_is_nds_launch("gba", "/usr/bin/runemu.sh game.gba -Pgba"),
+           "gba is not an NDS launch");
+
+    unlink(version);
+    expect(dsperate_prepare_launch() == DSPERATE_PREPARE_LAUNCH,
+           "no version and no old states launches");
+    fp = fopen(version, "r");
+    expect(fp != NULL, "silent latest writes the version file");
+    if (fp) {
+        expect(fgets(text, sizeof(text), fp) != NULL, "silent latest version is readable");
+        fclose(fp);
+        expect(strcmp(text, "latest\n") == 0, "silent latest writes latest");
+    }
+
+    unlink(version);
+    snprintf(state_file, sizeof(state_file), "%s/ABCD.0.dss", states);
+    write_text(state_file, "old-state");
+    expect(dsperate_prepare_launch() == DSPERATE_PREPARE_PROMPT,
+           "no version and an old .dss state prompts");
+    expect(!file_exists(version), "prompt does not write the version file");
+
+    expect(dsperate_prompt_choice(DSPERATE_BUTTON_A) == DSPERATE_CHOICE_IGNORE,
+           "printed A is ignored on the DSperate popup");
+    expect(dsperate_apply_choice(DSPERATE_CHOICE_IGNORE) == 0, "ignored A writes nothing");
+    expect(!file_exists(version), "ignored A leaves the version file missing");
+
+    expect(dsperate_prompt_choice(DSPERATE_BUTTON_B) == DSPERATE_CHOICE_CANCEL,
+           "printed B cancels the DSperate popup");
+    expect(dsperate_apply_choice(DSPERATE_CHOICE_CANCEL) == 0, "cancel writes nothing");
+    expect(!file_exists(version), "cancel leaves the version file missing");
+
+    expect(dsperate_prompt_choice(DSPERATE_BUTTON_X) == DSPERATE_CHOICE_LEGACY,
+           "printed X keeps the older DSperate");
+    expect(dsperate_apply_choice(DSPERATE_CHOICE_LEGACY) == 0, "X writes the version file");
+    fp = fopen(version, "r");
+    expect(fp != NULL, "legacy version file exists");
+    if (fp) {
+        expect(fgets(text, sizeof(text), fp) != NULL, "legacy version is readable");
+        fclose(fp);
+        expect(strcmp(text, "legacy\n") == 0, "X writes legacy");
+    }
+    expect(dsperate_prepare_launch() == DSPERATE_PREPARE_LAUNCH,
+           "saved legacy skips the prompt");
+
+    write_text(version, "latest\n");
+    expect(dsperate_prepare_launch() == DSPERATE_PREPARE_LAUNCH,
+           "saved latest skips the prompt");
+
+    unlink(version);
+    expect(dsperate_prompt_choice(DSPERATE_BUTTON_Y) == DSPERATE_CHOICE_LATEST,
+           "printed Y uses the newer DSperate");
+    expect(dsperate_apply_choice(DSPERATE_CHOICE_LATEST) == 0, "Y writes the version file");
+    fp = fopen(version, "r");
+    expect(fp != NULL, "latest version file exists after Y");
+    if (fp) {
+        expect(fgets(text, sizeof(text), fp) != NULL, "Y version is readable");
+        fclose(fp);
+        expect(strcmp(text, "latest\n") == 0, "Y writes latest");
+    }
+
+    unsetenv("ONION_DSPERATE_VERSION");
+    unsetenv("ONION_DSPERATE_STATES");
+}
+
 int main(void)
 {
     char root[] = "/tmp/onion-launcher-test-XXXXXX";
@@ -2571,6 +2654,7 @@ int main(void)
     test_shared_chrome();
     test_bgm_gapless(root);
     test_ui_ready(root);
+    test_dsperate_version(root);
     if (failures) {
         fprintf(stderr, "%d failure(s)\n", failures);
         return 1;
