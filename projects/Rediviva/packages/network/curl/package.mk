@@ -13,8 +13,13 @@ PKG_TOOLCHAIN="configure"
 
 # Flycast standalone links libcurl. This image has no HTTP/2, PSL, or
 # compression libraries for curl, so those stay off. OpenSSL is already
-# in the image, and its CA bundle is what curl uses for HTTPS.
+# in the image. Cross-compilation skips curl's CA path detection, so the
+# target CA bundle is set here to /etc/ssl/cacert.pem. That path is the
+# runtime symlink to /run/rediviva/cacert.pem. --without-ca-path keeps
+# curl from looking for hashed certificates in a CA directory.
 PKG_CONFIGURE_OPTS_TARGET="--with-openssl=${SYSROOT_PREFIX}/usr \
+                           --with-ca-bundle=/etc/ssl/cacert.pem \
+                           --without-ca-path \
                            --without-libpsl \
                            --without-nghttp2 \
                            --without-nghttp3 \
