@@ -6019,7 +6019,8 @@ static void keypad_move(App *app, int dx, int dy)
 
 static void open_services(App *app)
 {
-    char password[64];
+    /* Local settings value for the Root Password row. */
+    char shown[64];
     int i;
     app->view = VIEW_SERVICES;
     app->back_view = VIEW_SETTINGS;
@@ -6048,11 +6049,11 @@ static void open_services(App *app)
             add_item(app, KIND_USB_TRANSFER, label, -1, id);
         }
     }
-    password[0] = '\0';
+    shown[0] = '\0';
     if (!app->dump_mode)
-        rediviva_get("root.password", password, sizeof(password));
+        rediviva_get("root.password", shown, sizeof(shown));
     add_net(app, "Generate New Password", "rootpass-new", "");
-    add_info(app, "Root Password", password[0] ? password : "Not Set");
+    add_info(app, "Root Password", shown[0] ? shown : "Not Set");
     reset_selection(app);
 }
 
