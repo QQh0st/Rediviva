@@ -26,6 +26,7 @@ check: onion-launcher-tests onion-launcher
 	python3 tests/check_redrawn_tiles.py
 	./tests/check_ratings.sh
 	python3 tests/check_ink_theme.py
+	python3 tests/check_showcase_themes.py
 
 check-nav: onion-launcher
 	./tests/check_nav.sh
@@ -114,6 +115,28 @@ install: onion-launcher
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/ink/icons/icon-shutdown-n.png
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/ink/icons/rating-great.png
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/ink/sound/bgm.mp3
+	# Minimalist and Dot Matrix are extra showcase themes. A fresh flash
+	# still loads Default. Each ships its own fonts, chrome, and icons.
+	install -d $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/minimalist
+	cp -a themes/minimalist/. $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/minimalist/
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/minimalist/theme.json
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/minimalist/fonts/Inter-Bold.ttf
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/minimalist/fonts/OFL.txt
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/minimalist/icons/gb.png
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/minimalist/icons/icon-shutdown-n.png
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/minimalist/backgrounds/list-row.png
+	test ! -e $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/minimalist/sound
+	test ! -e $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/minimalist/sound/bgm.mp3
+	install -d $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/dot-matrix
+	cp -a themes/dot-matrix/. $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/dot-matrix/
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/dot-matrix/theme.json
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/dot-matrix/fonts/IBMPlexMono-SemiBold.ttf
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/dot-matrix/fonts/OFL.txt
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/dot-matrix/icons/gb.png
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/dot-matrix/icons/icon-shutdown-n.png
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/dot-matrix/background.png
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/dot-matrix/sound/bgm.mp3
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/dot-matrix/LICENSE-BGM.txt
 	# Exo 2 stays for themes that name it. Roboto static faces are the Default UI.
 	install -m 0644 fonts/Exo2-Bold.ttf fonts/OFL.txt \
 		fonts/Roboto-Regular.ttf fonts/Roboto-Medium.ttf fonts/Roboto-Bold.ttf \

@@ -1,0 +1,58 @@
+{
+  "format": 1,
+  "name": "Dot Matrix",
+  "author": "Dan Tappan",
+  "screen": { "w": 640, "h": 480 },
+  "colors": {
+    "background": "#BACA84",
+    "highlight": "#0F380F",
+    "led": "#6B8E23",
+    "list": "#0F380F",
+    "title": "#0F380F",
+    "hint": "#306230",
+    "page": "#306230",
+    "total": "#306230",
+    "battery": "#306230",
+    "batteryGreen": "#0F380F",
+    "batteryAmber": "#306230",
+    "batteryRed": "#306230",
+    "grid": "#0F380F",
+    "gridSelected": "#C8D892",
+    "icon": "#306230"
+  },
+  "osd": {
+    "fill": "#BACA84",
+    "track": "#8BA556",
+    "border": "#0F380F",
+    "text": "#0F380F",
+    "icon": "#0F380F",
+    "opacity": 96
+  },
+  "fonts": {
+    "title": { "file": "IBMPlexMono-SemiBold.ttf", "size": 22, "bold": false, "outline": 0 },
+    "list":  { "file": "IBMPlexMono-SemiBold.ttf", "size": 19, "bold": false, "outline": 0 },
+    "hint":  { "file": "IBMPlexMono-Regular.ttf", "size": 13, "bold": false, "outline": 0 },
+    "battery": { "file": "IBMPlexMono-Regular.ttf", "size": 13, "bold": false, "outline": 0 },
+    "grid": { "file": "IBMPlexMono-Regular.ttf", "size": 16, "bold": false, "outline": 0 }
+  },
+  "battery": { "visible": true },
+  "layout": {
+    "listRowH": 44,
+    "listTextPadX": 24,
+    "homeIconSlots": 4,
+    "systemsCols": 4,
+    "systemsRows": 2,
+    "footerY": 450,
+    "grid1x4": 16,
+    "grid3x4": 14
+  },
+  "hideLabels": { "icons": false, "hints": false },
+  "assets": {
+    "background": "background.png",
+    "listRow": "backgrounds/list-row.png",
+    "listRowLarge": "backgrounds/list-row-large.png",
+    "topbar": "backgrounds/topbar.png",
+    "previewFrame": "backgrounds/preview-frame.png",
+    "footer": "backgrounds/footer.png"
+  }
+}

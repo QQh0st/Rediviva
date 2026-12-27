@@ -1,0 +1,8 @@
+Minimalist theme fonts
+
+Inter Regular, Medium, and Bold (fonts/Inter-Regular.ttf,
+fonts/Inter-Medium.ttf, fonts/Inter-Bold.ttf) are from Inter 4.1,
+https://github.com/rsms/inter/releases/tag/v4.1
+Copyright (c) 2016 The Inter Project Authors.
+
+The SIL Open Font License 1.1 text is fonts/OFL.txt.

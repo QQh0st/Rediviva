@@ -1,0 +1,23 @@
+Minimalist theme pictures
+
+System tiles, home pictures, and settings icons for the Minimalist
+launcher theme. packs/Rediviva-minimalist-art/scripts/convert.py writes
+them. The image build installs the PNGs already under icons/. It does
+not run the script.
+
+System and home pictures are tonal conversions of the Rediviva Default
+and Ink art:
+  Rediviva system and home-screen artwork, Rediviva project,
+  https://github.com/QQh0st/Rediviva, CC BY 4.0.
+
+Settings icons are recolors of the CC0 settings set in
+packs/Rediviva-icon-source/. Idle glyphs are #EAEAEA. Focused glyphs
+are #000000 so they read on the white selection pill.
+
+Rating badges are the Default emoji pills, linked from this theme.
+
+These pictures are generic hardware shapes. Names, logos, and trademarks
+on the hardware belong to their owners. CC BY 4.0 does not license that
+trade dress.
+
+The legal texts are CC-BY-4.0.txt and CC0-1.0.txt beside this file.

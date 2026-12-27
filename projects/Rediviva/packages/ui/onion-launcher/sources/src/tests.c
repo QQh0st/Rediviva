@@ -1785,6 +1785,33 @@ static void test_bgm_gapless(const char *root)
         }
         free(ship.samples);
     }
+
+    /* Dot Matrix menu track. 44.1 kHz stereo, about 18.46 s at 104 BPM.
+       Gapless length is the generator's 814154 frames. */
+    {
+        BgmPcm ship;
+        const char *shipped = "themes/dot-matrix/sound/bgm.mp3";
+        memset(&ship, 0, sizeof(ship));
+        expect(bgm_decode_native(shipped, &ship) == 0, "decode the Dot Matrix menu track");
+        if (ship.samples) {
+            expect(ship.rate == 44100 && ship.channels == 2, "Dot Matrix track is 44.1 kHz stereo");
+            expect(ship.gapless == 1, "Dot Matrix track has a LAME/Xing header");
+            expect(ship.frames == 814154, "Dot Matrix track trims to the 8-bar loop");
+            expect_max(seam_silence(ship.samples, ship.frames, 2, 2048, 8), 8,
+                       "Dot Matrix native seam has no silence run");
+            play = bgm_resample_loop(ship.samples, ship.frames, ship.channels, ship.rate, &play_frames);
+            expect(play && play_frames == ship.frames, "Dot Matrix 44.1 kHz loop is not resampled");
+            if (play) {
+                expect_max(seam_silence(play, play_frames, BGM_CH, 2048, 8), 8,
+                           "Dot Matrix playback seam has no silence run");
+                expect_max(seam_step(play, play_frames, BGM_CH),
+                           seam_step(ship.samples, ship.frames, 2) + 200,
+                           "Dot Matrix resampling does not add a click at the wrap");
+            }
+            free(play);
+        }
+        free(ship.samples);
+    }
 }
 
 static void expect_label(int has, float rating, const char *want, const char *message)
