@@ -1,0 +1,28 @@
+Menu music license
+
+"Dot Matrix" (sound/bgm.mp3) by the Rediviva project
+(https://github.com/QQh0st/Rediviva), CC BY 4.0.
+
+The legal text is CC-BY-4.0.txt in this folder. It is the unmodified
+plaintext from
+https://creativecommons.org/licenses/by/4.0/legalcode.txt
+This note is not part of that legal text.
+
+Covered
+
+sound/bgm.mp3, installed with Dot Matrix at
+/usr/share/onion-launcher/themes/dot-matrix/sound/bgm.mp3.
+The composition notes beside the file are sound/README-bgm.md.
+
+Not installed from this folder
+
+The generator and a second copy of the legal text live in
+packs/Rediviva-audio-source/dot-matrix/.
+There is no master WAV in this repository.
+
+How it was made
+
+The track was composed and rendered by procedural synthesis in numpy,
+using a 4-channel DMG-style pulse, wave, and noise model. No samples,
+soundfonts, or borrowed melodies were used. sound/README-bgm.md is the
+record of the form, the measurements, and the attribution line.
