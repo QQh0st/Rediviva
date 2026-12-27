@@ -755,6 +755,7 @@ static void open_timezones(App *app);
 static void list_page(App *app, int direction);
 static void page_action(App *app, int direction);
 static void move_selection(App *app, int delta);
+static int item_skippable_cb(int index, void *user);
 static void select_label(App *app, const char *label);
 static int find_file_ci(const char *dir, const char *name, char *dst, size_t dst_len);
 static void close_menu_audio(App *app);
@@ -827,6 +828,9 @@ static void ensure_visible(App *app)
         app->scroll = app->selected - page + 1;
     if (layout_grid(app))
         app->scroll = grid_page_scroll(app->selected, app->scroll, page, GRID_COLS);
+    else
+        list_reveal_trailing(app->selected, &app->scroll, app->item_count, page,
+                             item_skippable_cb, app);
 }
 
 static void add_item(App *app, ItemKind kind, const char *label, int system_index, const char *icon)
@@ -2531,6 +2535,17 @@ static int use_onion_text_list(const App *app)
     return 1;
 }
 
+/* Wi-Fi, Bluetooth, and Services rows are actions and names, not icon
+   stems with matching PNGs. A missing texture must not fall back to the
+   2-letter glyph box, and the label must not keep that box's padding. */
+static int list_allows_glyph(const App *app)
+{
+    if (!app)
+        return 0;
+    return app->view != VIEW_WIFI && app->view != VIEW_BLUETOOTH &&
+           app->view != VIEW_SERVICES;
+}
+
 /* Every titled screen uses this. Title face and title color, placed by
    onion_title_rect(). A long name is ellipsized so it stays clear of the clock. */
 static void draw_onion_title(App *app)
@@ -3103,7 +3118,7 @@ static void draw_onion_text_list(App *app)
             blit_asset(app, app->theme.asset_list_row, 0, row_y, NULL, NULL);
         icon_path_for_item(app, item, index == app->selected, icon, sizeof(icon));
         texture = cached_texture(app, icon);
-        if (texture || item->icon_stem[0]) {
+        if (texture || (item->icon_stem[0] && list_allows_glyph(app))) {
             SDL_Rect dest;
             dest.w = 40;
             dest.h = 40;
@@ -3577,7 +3592,10 @@ static void draw_info(App *app)
     desc_top = y + 8;
     if (art_bottom + 8 > desc_top)
         desc_top = art_bottom + 8;
-    desc_bottom = onion_footer_top(SCREEN_H) - 8;
+    /* Footer chrome is blitted at y=420. onion_footer_top() is the legend
+       baseline (454), which sits below that rule. Clip the description
+       above the divider with 8 px of air so the line cannot cut a glyph. */
+    desc_bottom = ONION_LIST_LIMIT - 8;
     app->info_can_scroll = 0;
     app->info_visible = 0;
     if (meta->desc && meta->desc[0] && font && desc_bottom - desc_top >= line_h) {
@@ -4683,7 +4701,12 @@ static void open_wifi(App *app)
     add_net(app, "Disable Wi-Fi", "wifi-off", "");
     add_net(app, "Network Details", "wifi-status", "");
     add_net(app, "Search for Wi-Fi Networks", "wifi-scan", "");
-    rc = run_capture_rc(argv, buf, sizeof(buf));
+    /* Offscreen dumps must not list the host's networks. */
+    buf[0] = '\0';
+    if (app->dump_mode)
+        rc = 0;
+    else
+        rc = run_capture_rc(argv, buf, sizeof(buf));
     if (rc == 2) {
         add_item(app, KIND_INFO, "No Wi-Fi Adapter", -1, NULL);
     } else {
@@ -4969,10 +4992,16 @@ static void open_bluetooth(App *app)
     add_net(app, "Bluetooth Details", "bt-info", "");
     add_net(app, "Audio Output", "bt-audio", "");
     add_net(app, "Scan for Devices", "bt-scan", "");
-    rc = run_capture_rc_to(argv, buf, sizeof(buf), BT_MS_LIST);
+    /* Offscreen dumps must not list the host's adapters or devices. */
+    if (app->dump_mode) {
+        rc = 0;
+        buf[0] = '\0';
+    } else {
+        rc = run_capture_rc_to(argv, buf, sizeof(buf), BT_MS_LIST);
+    }
     if (rc != 2)
         bt_apply_text(app, buf);
-    if (rc != 2)
+    if (rc != 2 && !app->dump_mode)
         bt_apply_text(app, bt_seen);
     if (rc == 2)
         add_item(app, KIND_INFO, "No Bluetooth Adapter.", -1, NULL);
@@ -6009,7 +6038,8 @@ static void open_services(App *app)
             if (!def)
                 continue;
             value[0] = '\0';
-            rediviva_get(def->setting, value, sizeof(value));
+            if (!app->dump_mode)
+                rediviva_get(def->setting, value, sizeof(value));
             add_item(app, KIND_SERVICE, label, -1, id);
             item = &app->items[app->item_count - 1];
             str_copy(item->badge, sizeof(item->badge), service_badge(service_setting_enabled(value)));
@@ -6018,7 +6048,9 @@ static void open_services(App *app)
             add_item(app, KIND_USB_TRANSFER, label, -1, id);
         }
     }
-    rediviva_get("root.password", password, sizeof(password));
+    password[0] = '\0';
+    if (!app->dump_mode)
+        rediviva_get("root.password", password, sizeof(password));
     add_net(app, "Generate New Password", "rootpass-new", "");
     add_info(app, "Root Password", password[0] ? password : "Not Set");
     reset_selection(app);
@@ -6898,6 +6930,9 @@ static void list_page(App *app, int direction)
         return;
     list_page_move(&app->selected, &app->scroll, app->item_count, page_size(app),
                    direction > 0 ? 1 : -1, item_skippable_cb, app);
+    /* Paging does not call move_selection. Reveal a trailing info row
+       when the landing spot is the last selectable item. */
+    ensure_visible(app);
 }
 
 static void page_action(App *app, int direction)
@@ -8853,6 +8888,72 @@ static int frame_shows_text(const SDL_Surface *frame, TTF_Font *font, const char
     return frame_shows_text_span(frame, font, text, color, 460);
 }
 
+/* Same glyph match as frame_shows_text_span, but the search covers the
+   list band instead of only the footer. */
+static int frame_shows_text_band(const SDL_Surface *frame, TTF_Font *font, const char *text,
+                                 SDL_Color color, int y0, int y1)
+{
+    SDL_Surface *glyph;
+    SDL_Surface *rgba;
+    int x;
+    int y;
+    int opaque = 0;
+    int gy;
+    int gx;
+    if (!frame || !font || !text || !text[0])
+        return 0;
+    glyph = TTF_RenderUTF8_Blended(font, text, color);
+    if (!glyph)
+        return 0;
+    rgba = SDL_ConvertSurfaceFormat(glyph, SDL_PIXELFORMAT_RGBA32, 0);
+    SDL_FreeSurface(glyph);
+    if (!rgba)
+        return 0;
+    for (gy = 0; gy < rgba->h; gy++) {
+        for (gx = 0; gx < rgba->w; gx++) {
+            Uint32 pix = *(Uint32 *)((unsigned char *)rgba->pixels + gy * rgba->pitch + gx * 4);
+            Uint8 r, g, b, a;
+            SDL_GetRGBA(pix, rgba->format, &r, &g, &b, &a);
+            if (a >= 200)
+                opaque++;
+        }
+    }
+    if (opaque < 8) {
+        SDL_FreeSurface(rgba);
+        return 0;
+    }
+    if (y0 < 0)
+        y0 = 0;
+    if (y1 > frame->h)
+        y1 = frame->h;
+    for (y = y0; y + rgba->h <= y1; y++) {
+        for (x = 0; x + rgba->w <= frame->w; x++) {
+            int hits = 0;
+            int need = 0;
+            for (gy = 0; gy < rgba->h; gy++) {
+                for (gx = 0; gx < rgba->w; gx++) {
+                    Uint32 pix = *(Uint32 *)((unsigned char *)rgba->pixels + gy * rgba->pitch + gx * 4);
+                    Uint8 r, g, b, a;
+                    SDL_Color screen;
+                    SDL_GetRGBA(pix, rgba->format, &r, &g, &b, &a);
+                    if (a < 200)
+                        continue;
+                    need++;
+                    frame_pixel(frame, x + gx, y + gy, &screen);
+                    if (abs((int)screen.r - (int)r) + abs((int)screen.g - (int)g) + abs((int)screen.b - (int)b) <= 90)
+                        hits++;
+                }
+            }
+            if (need > 0 && hits * 100 >= need * 65) {
+                SDL_FreeSurface(rgba);
+                return 1;
+            }
+        }
+    }
+    SDL_FreeSurface(rgba);
+    return 0;
+}
+
 static int expect_phrase(const SDL_Surface *frame, TTF_Font *font, const char *text, SDL_Color color, int present)
 {
     int found = frame_shows_text(frame, font, text, color);
@@ -10134,6 +10235,148 @@ int ui_dump_navigation(const char *dir)
         rc = 1;
 
 done:
+    SDL_FreeSurface(frame);
+    app_shutdown(&app);
+    TTF_Quit();
+    IMG_Quit();
+    SDL_Quit();
+    return rc;
+}
+
+/* Unselected onion-list row 1. A leftover 2-letter glyph paints a 40 px
+   box at x=16. After the fix that column is the page, not icon ink. */
+static int check_no_list_glyph(App *app, const SDL_Surface *frame, const char *screen)
+{
+    int row_y;
+    int box_y;
+    int hits;
+    SDL_Color ink = icon_ink(app);
+    if (use_onion_text_list(app)) {
+        row_y = ONION_LIST_TOP + ONION_LIST_ROW;
+        box_y = row_y + (ONION_LIST_ROW - 40) / 2;
+    } else {
+        row_y = TOP_H + LIST_ROW;
+        box_y = row_y + 4;
+    }
+    /* Labels start at x=28 when no icon is drawn. Stay left of that so
+       anti-aliased letter edges are not counted as a glyph ring. */
+    hits = count_near(frame, 16, box_y, 27, box_y + 40, ink, 28);
+    if (hits > 8) {
+        fprintf(stderr, "%s still draws a fallback glyph (%d icon pixels)\n", screen, hits);
+        return -1;
+    }
+    return 0;
+}
+
+int ui_dump_lists(const char *dir)
+{
+    App app;
+    SDL_Surface *frame = NULL;
+    SDL_Color list_ink;
+    SDL_Color hint_ink;
+    int rc = 0;
+    int i;
+    int last_sel;
+    static const char long_desc[] =
+        "A long description has to wrap across several lines so the last "
+        "visible line sits just above the footer rule. The old clip used "
+        "the legend baseline, which let that rule cut through the words. "
+        "This paragraph is long enough to fill the description band on a "
+        "640 by 480 screen and still leave more lines below the fold. "
+        "Scroll stays available, and the footer divider stays clear.";
+
+    if (!dir || !dir[0])
+        return 1;
+    if (app_init(&app, 1) != 0)
+        return 1;
+    if (sdl_start(&app) != 0) {
+        app_shutdown(&app);
+        SDL_Quit();
+        return 1;
+    }
+    open_fonts(&app);
+    list_ink = color_of(app.theme.list_color, 0xF4, 0xEB, 0xDD);
+    hint_ink = color_of(app.theme.hint_color, 0xD8, 0xBC, 0x7E);
+
+    open_wifi(&app);
+    if (draw_save(&app, dir, "wifi.ppm", &frame) != 0)
+        rc = 1;
+    else if (check_no_list_glyph(&app, frame, "wifi") != 0)
+        rc = 1;
+    else if (!frame_shows_text_band(frame, app.font, "Disable Wi-Fi", list_ink, 40, 420)) {
+        fprintf(stderr, "wifi list is missing Disable Wi-Fi\n");
+        rc = 1;
+    }
+
+    open_bluetooth(&app);
+    if (draw_save(&app, dir, "bluetooth.ppm", &frame) != 0)
+        rc = 1;
+    else if (check_no_list_glyph(&app, frame, "bluetooth") != 0)
+        rc = 1;
+
+    open_services(&app);
+    last_sel = skip_info(&app, app.item_count - 1, -1);
+    app.selected = last_sel;
+    ensure_visible(&app);
+    if (app.item_count != 7) {
+        fprintf(stderr, "services has %d rows, expected 7\n", app.item_count);
+        rc = 1;
+    }
+    if (draw_save(&app, dir, "services.ppm", &frame) != 0)
+        rc = 1;
+    else if (check_no_list_glyph(&app, frame, "services") != 0)
+        rc = 1;
+    else if (!frame_shows_text_band(frame, app.font, "Root Password", hint_ink, 40, 420) &&
+             !frame_shows_text_band(frame, app.font, "Root Password", list_ink, 40, 420)) {
+        fprintf(stderr, "Root Password is not visible on Services\n");
+        rc = 1;
+    }
+
+    rebuild_home(&app);
+    for (i = 0; i < app.item_count; i++) {
+        if (app.items[i].kind == KIND_GAMES) {
+            app.selected = i;
+            activate(&app);
+            break;
+        }
+    }
+    if (app.view == VIEW_SYSTEMS && app.item_count > 0) {
+        app.selected = 0;
+        activate(&app);
+    }
+    if (app.view != VIEW_GAMES || app.item_count < 1) {
+        fprintf(stderr, "dump-lists could not open a game list\n");
+        rc = 1;
+    } else {
+        app.selected = 0;
+        open_info(&app);
+        if (app.view != VIEW_INFO) {
+            fprintf(stderr, "dump-lists could not open Game Info\n");
+            rc = 1;
+        } else {
+            free(app.info_game.desc);
+            app.info_game.desc = strdup(long_desc);
+            app.info_scroll = 0;
+            info_clear_lines(&app);
+            if (draw_save(&app, dir, "info.ppm", &frame) != 0)
+                rc = 1;
+            else {
+                int below = count_near(frame, 16, ONION_LIST_LIMIT - 8, SCREEN_W - 16,
+                                       ONION_LIST_LIMIT, list_ink, 28);
+                int above = count_near(frame, 16, 200, SCREEN_W - 16, ONION_LIST_LIMIT - 8,
+                                       list_ink, 28);
+                if (above < 40) {
+                    fprintf(stderr, "info description ink is missing above the footer (%d)\n", above);
+                    rc = 1;
+                }
+                if (below > 12) {
+                    fprintf(stderr, "info description crosses the footer rule (%d pixels)\n", below);
+                    rc = 1;
+                }
+            }
+        }
+    }
+
     SDL_FreeSurface(frame);
     app_shutdown(&app);
     TTF_Quit();

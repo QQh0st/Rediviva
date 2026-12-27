@@ -20,6 +20,8 @@ import sys
 import tempfile
 from pathlib import Path
 
+from PIL import Image
+
 SOURCES = Path(__file__).resolve().parents[1]
 DEFAULT = SOURCES / "themes" / "default"
 PACKS = SOURCES.parent / "packs"
@@ -310,6 +312,14 @@ def check_theme(slug, spec):
         header = png_ihdr(bg) if bg.is_file() else None
         if header is None or header[0] != 640 or header[1] != 480:
             fail("dot-matrix background.png is not 640x480")
+        topbar = theme_dir / "backgrounds" / "topbar.png"
+        if not topbar.is_file():
+            fail("dot-matrix topbar.png is missing")
+        else:
+            image = Image.open(topbar).convert("RGBA")
+            opaque = sum(1 for pixel in image.getdata() if pixel[3] > 0)
+            if opaque:
+                fail(f"dot-matrix topbar.png still has {opaque} opaque pixels")
 
     sound = theme_dir / "sound"
     if spec["silent"]:
@@ -333,6 +343,24 @@ def check_theme(slug, spec):
             )
             if probe.returncode != 0 or "mp3,44100,2" not in probe.stdout.replace(" ", ""):
                 fail(f"{slug} bgm.mp3 is not 44.1 kHz stereo MP3: {probe.stdout.strip()}")
+            loud = subprocess.run(
+                ["ffmpeg", "-i", str(bgm), "-af", "ebur128", "-f", "null", "-"],
+                capture_output=True,
+                text=True,
+            )
+            integrated = None
+            for line in (loud.stderr or "").splitlines():
+                if "I:" in line and "LUFS" in line:
+                    parts = line.replace("I:", " ").replace("LUFS", " ").split()
+                    for part in parts:
+                        try:
+                            integrated = float(part)
+                        except ValueError:
+                            continue
+            if integrated is None:
+                fail(f"{slug} bgm.mp3 ebur128 integrated loudness was not measured")
+            elif abs(integrated - (-20.0)) > 0.5:
+                fail(f"{slug} bgm.mp3 is {integrated:.1f} LUFS, expected -20.0 +/- 0.5")
         if not (theme_dir / "LICENSE-BGM.txt").is_file():
             fail(f"{slug} LICENSE-BGM.txt is missing")
         if not (sound / "README-bgm.md").is_file():

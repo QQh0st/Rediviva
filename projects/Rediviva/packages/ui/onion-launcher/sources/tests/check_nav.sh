@@ -168,4 +168,29 @@ if custom_focus != bytes((0x33, 0xCC, 0x66)):
 print("nav frames ok")
 PY
 
+# Onion text lists (Minimalist, Dot Matrix) used to draw 2-letter glyphs
+# on Wi-Fi, Bluetooth, and Services, and hid Root Password off the page.
+# dump-nav may have written current-theme, so pin Default first.
+printf '%s\n' "$share/themes/default" > "$root/state/current-theme"
+lists="$root/lists"
+mkdir -p "$lists"
+ONION_SYSTEMS="$root/es_systems.cfg" \
+ONION_ROM_PREFIX="$root/roms" \
+ONION_STATE_DIR="$root/state" \
+ONION_SHARE="$share" \
+SDL_VIDEODRIVER=offscreen \
+  ./onion-launcher --dump-lists "$lists"
+
+for theme in minimalist dot-matrix; do
+  printf '%s\n' "$share/themes/$theme" > "$root/state/current-theme"
+  theme_lists="$root/lists-$theme"
+  mkdir -p "$theme_lists"
+  ONION_SYSTEMS="$root/es_systems.cfg" \
+  ONION_ROM_PREFIX="$root/roms" \
+  ONION_STATE_DIR="$root/state" \
+  ONION_SHARE="$share" \
+  SDL_VIDEODRIVER=offscreen \
+    ./onion-launcher --dump-lists "$theme_lists"
+done
+
 echo "navigation checks passed"

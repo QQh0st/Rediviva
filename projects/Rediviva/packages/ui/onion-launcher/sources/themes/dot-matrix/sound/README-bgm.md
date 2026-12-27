@@ -16,15 +16,14 @@ The license note is `themes/dot-matrix/LICENSE-BGM.txt`.
   32-sample 4-bit wave bass, 7-bit LFSR noise ticks.
 - Melody is the C-major / A-minor contour listed in the generator.
 - Harmony, one chord per bar: Cmaj7, Am7, Fmaj7, G, Cmaj7, Em7, Fmaj7, G7.
-- Output gain 0.62 after DMG sample-and-hold, 4-bit DAC mix, and speaker
-  bandpass. That gain is the preview that was kept as-is.
+- Output gain 0.290 after DMG sample-and-hold, 4-bit DAC mix, and speaker
+  bandpass. That gain puts the shipped MP3 near -20.0 LUFS.
 
 ## Measurements
 Host decode of `bgm.mp3` with `bgm_decode_native` trims the LAME/Xing tag
 to 814154 stereo frames at 44.1 kHz (about 18.46 s). ffmpeg ebur128 on
-the shipped MP3 measured integrated loudness -13.4 LUFS and true peak
--4.6 dBFS. That is louder than the Default menu track. The gain was not
-lowered after the preview.
+the shipped MP3 measured integrated loudness -20.0 LUFS. ffmpeg
+volumedetect measured mean -23.5 dB and max -11.2 dB.
 
 ## Attribution
 > "Dot Matrix" (Rediviva Dot Matrix theme music) by the Rediviva project,

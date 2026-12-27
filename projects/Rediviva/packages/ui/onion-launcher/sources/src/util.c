@@ -168,6 +168,39 @@ void list_page_move(int *selected, int *scroll, int count, int page, int directi
         *scroll = count - 1;
 }
 
+void list_reveal_trailing(int selected, int *scroll, int count, int page,
+                          int (*skippable)(int index, void *user), void *user)
+{
+    int last;
+    int last_sel;
+    int i;
+    if (!scroll || count <= 0)
+        return;
+    if (page < 1)
+        page = 1;
+    last = count - 1;
+    last_sel = last;
+    if (skippable) {
+        last_sel = -1;
+        for (i = last; i >= 0; i--) {
+            if (!skippable(i, user)) {
+                last_sel = i;
+                break;
+            }
+        }
+    }
+    /* Nothing selectable, or the cursor is not on the last choosable row. */
+    if (last_sel < 0 || selected != last_sel)
+        return;
+    if (last < *scroll + page)
+        return;
+    *scroll = last - page + 1;
+    if (*scroll < 0)
+        *scroll = 0;
+    if (selected < *scroll)
+        *scroll = selected;
+}
+
 void str_copy(char *dst, size_t dst_len, const char *src)
 {
     size_t i;

@@ -49,6 +49,12 @@ void recents_page(int count, int selected, int *scroll, int *page, int *pages);
    back. Grids do not use this. */
 void list_page_move(int *selected, int *scroll, int count, int page, int direction,
                     int (*skippable)(int index, void *user), void *user);
+
+/* After the selected row is on screen, slide further when that row is the
+   last selectable one and later rows cannot be chosen. Services uses this
+   so Root Password, a trailing info row, is visible on a 6-row page. */
+void list_reveal_trailing(int selected, int *scroll, int count, int page,
+                          int (*skippable)(int index, void *user), void *user);
 char *read_file(const char *path, size_t *out_len);
 int file_exists(const char *path);
 int dir_exists(const char *path);

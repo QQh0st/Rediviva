@@ -18,7 +18,7 @@ DMG-01 grit after the mix:
   14.7 kHz sample-and-hold (every 3 samples at 44.1 kHz),
   tanh(x * 1.45) blended with 4-bit DAC quantization (0.65 * quant4 + 0.35 * s),
   speaker bandpass near 220 Hz high-pass and 4.5 kHz low-pass,
-  output gain 0.62.
+  output gain 0.290 so the shipped MP3 sits near -20.0 LUFS.
 
 Seamless loop: every note is written into a buffer exactly one loop long,
 with the sample index taken modulo the loop length, so tails wrap. Filters
@@ -44,7 +44,8 @@ BEATS = 32  # 8 bars of 4/4
 # 32 * 60 / 104 seconds. Rounded so the WAV has an integer sample count.
 N = int(round(BEATS * 60.0 / BPM * SR))
 SIXTEENTH = N / 128.0  # 8 bars * 16 sixteenth notes
-GAIN = 0.62
+# Peak-normalized grit is scaled so the encoded MP3 measures about -20 LUFS.
+GAIN = 0.290
 
 # Channel 1 melody: (start_16th, midi, duration_16ths). C major / A minor.
 MELODY = [

@@ -24,7 +24,8 @@ with the theme is
 - Channel 3: 32-sample 4-bit wave bass, root then fifth each bar.
 - Channel 4: 7-bit LFSR noise, soft offbeat tick.
 - DMG grit: 14.7 kHz sample-and-hold, tanh soft clip mixed with 4-bit
-  quantization, speaker bandpass, output gain 0.62.
+  quantization, speaker bandpass, output gain 0.290 so the MP3 is
+  about -20.0 LUFS.
 
 ## Rebuild
 ```

@@ -953,6 +953,22 @@ static void test_clock_and_paging(void)
     scroll = 0;
     list_page_move(&selected, &scroll, 6, 7, 1, page_skip, flags);
     expect(selected == 4 && scroll == 0, "short list skips an unselectable last row");
+
+    /* Services: 7 rows, 6 fit, last row is Root Password (info). */
+    memset(flags, 0, sizeof(flags));
+    flags[6] = 1;
+    selected = 0;
+    scroll = 0;
+    list_reveal_trailing(selected, &scroll, 7, 6, page_skip, flags);
+    expect(scroll == 0, "services first row keeps the trailing info row hidden");
+    selected = 5;
+    scroll = 0;
+    list_reveal_trailing(selected, &scroll, 7, 6, page_skip, flags);
+    expect(scroll == 1, "last selectable services row reveals Root Password");
+    selected = 5;
+    scroll = 0;
+    list_reveal_trailing(selected, &scroll, 6, 6, NULL, NULL);
+    expect(scroll == 0, "a full page of selectable rows does not slide");
 }
 
 static void test_rediviva_pack(void)
