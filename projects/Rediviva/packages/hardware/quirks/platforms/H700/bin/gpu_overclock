@@ -1,22 +1,75 @@
 #!/bin/sh
-# SPDX-License-Identifier: GPL-2.0
+# SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2024 ROCKNIX (https://github.com/ROCKNIX)
+# Copyright (C) 2026-present Rediviva
 
-# Minimal OS variable loading for performance
-. /etc/profile.d/001-functions
+# Cap the H700 GPU max_freq.
+#
+# disable  caps at 600 MHz and stores enable.gpu-overclock 0
+# enable   caps at 816 MHz and stores enable.gpu-overclock 1
+# 600, 648, 756, 816
+#          set that cap for a live SSH test. The stored setting is
+#          left alone, so the next boot still follows enable.gpu-overclock.
+#
+# This does not touch the CPU clock or enable.turbo-mode.
 
-if [ -z "${GPU_FREQ}" ]; then
-  . /etc/profile
+usage() {
+  echo "usage: gpu_overclock disable|enable|600|648|756|816" >&2
+}
+
+# Host checks stub set_setting. The device loads it from the profile.
+if ! command -v set_setting >/dev/null 2>&1; then
+  if [ -f /etc/profile.d/001-functions ]; then
+    # shellcheck disable=SC1091
+    . /etc/profile.d/001-functions
+  fi
 fi
 
-# Set max gpu freq
-case $1 in
+if [ -z "${GPU_FREQ:-}" ]; then
+  if [ -f /etc/profile ]; then
+    # shellcheck disable=SC1091
+    . /etc/profile
+  fi
+fi
+
+# GPU_FREQ is a one-element array on the device. The first field is the path.
+gpu_dir="${GPU_FREQ:-}"
+if [ -z "${gpu_dir}" ] || [ ! -e "${gpu_dir}/max_freq" ]; then
+  echo "gpu_overclock: GPU max_freq is not available" >&2
+  exit 1
+fi
+
+set_max() {
+  echo "$1" > "${gpu_dir}/max_freq"
+}
+
+case "${1:-}" in
   disable)
-    echo 600000000 > $GPU_FREQ/max_freq
-    set_setting enable.gpu-overclock 0
-  ;;
+    set_max 600000000
+    if command -v set_setting >/dev/null 2>&1; then
+      set_setting enable.gpu-overclock 0
+    fi
+    ;;
   enable)
-    echo 648000000 > $GPU_FREQ/max_freq
-    set_setting enable.gpu-overclock 1
-  ;;
+    set_max 816000000
+    if command -v set_setting >/dev/null 2>&1; then
+      set_setting enable.gpu-overclock 1
+    fi
+    ;;
+  600)
+    set_max 600000000
+    ;;
+  648)
+    set_max 648000000
+    ;;
+  756)
+    set_max 756000000
+    ;;
+  816)
+    set_max 816000000
+    ;;
+  *)
+    usage
+    exit 1
+    ;;
 esac
