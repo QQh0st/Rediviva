@@ -31,6 +31,14 @@ if [ -f "${_REDIVIVA_CPU_CLOCK}" ]; then
 fi
 unset _REDIVIVA_CPU_CLOCK
 
+# GPU max_freq is independent of the CPU boost clock. See gpu-clock.sh.
+_REDIVIVA_GPU_CLOCK="$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/gpu-clock.sh"
+if [ -f "${_REDIVIVA_GPU_CLOCK}" ]; then
+  # shellcheck disable=SC1090
+  . "${_REDIVIVA_GPU_CLOCK}"
+fi
+unset _REDIVIVA_GPU_CLOCK
+
 # Command line schema
 # $1 = Game/Port
 # $2 = Platform
@@ -134,6 +142,10 @@ function quit() {
                 if [ -n "${DEVICE_CPU_GOVERNOR}" ]; then
                         ${DEVICE_CPU_GOVERNOR}
                 fi
+        fi
+        # GPU max_freq from before this game. Independent of the CPU restore.
+        if declare -F rediviva_gpu_restore >/dev/null 2>&1; then
+                rediviva_gpu_restore || true
         fi
         exit $1
 }
@@ -410,6 +422,11 @@ fi
 ### Governor and boost clock, immediately before the emulator starts.
 if declare -F rediviva_cpu_launch >/dev/null 2>&1; then
   rediviva_cpu_launch "${PLATFORM}" "${ROMNAME##*/}"
+fi
+
+### Per-system GPU cap, independent of the CPU boost clock.
+if declare -F rediviva_gpu_launch >/dev/null 2>&1; then
+  rediviva_gpu_launch "${PLATFORM}" "${ROMNAME##*/}"
 fi
 
 ### Check whether MangoHud is supported and enabled

@@ -2,10 +2,14 @@
 
 # SPDX-License-Identifier: GPL-2.0-or-later
 # Copyright (C) 2024-present ROCKNIX (https://github.com/ROCKNIX)
+# Copyright (C) 2026-present Rediviva
 
 # Minimal OS variable loading for performance
 . /etc/profile.d/001-functions
 
+# Boot leaves the GPU at 600 MHz unless enable.gpu-overclock is 1.
+# That stored flag is independent of the CPU turbo setting. Per-system
+# maxgpuclock lines are applied later by gpu-clock.sh for one game.
 # Get GPU overclock state
 GPU_OC_STATE=$(get_setting "enable.gpu-overclock")
 if [ ! -n "${GPU_OC_STATE}" ]; then

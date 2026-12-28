@@ -83,10 +83,10 @@ function get_setting() {
   return
 }
 
-# Lock release, and the CPU-clock restore when this shell defined it.
-# runemu.sh sources cpu-clock.sh. SIGTERM and EXIT then put the clocks
-# back. SIGKILL cannot be caught; the snapshot file is the backup.
-# Other scripts do not define rediviva_cpu_restore, so this is a no-op.
+# Lock release, and the CPU/GPU clock restore when this shell defined it.
+# runemu.sh sources cpu-clock.sh and gpu-clock.sh. SIGTERM and EXIT then
+# put the clocks back. SIGKILL cannot be caught; the snapshot file is
+# the backup. Other scripts do not define these restores, so this is a no-op.
 function rediviva_exit_trap() {
   local rc=$?
   if [ "$(cat "${J_CONF_LOCK}" 2>/dev/null)" = "$$" ]; then
@@ -94,6 +94,9 @@ function rediviva_exit_trap() {
   fi
   if command -v rediviva_cpu_restore >/dev/null 2>&1; then
     rediviva_cpu_restore || true
+  fi
+  if command -v rediviva_gpu_restore >/dev/null 2>&1; then
+    rediviva_gpu_restore || true
   fi
   exit "${rc}"
 }
