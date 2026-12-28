@@ -1,0 +1,90 @@
+From: Dan Tappan <72893244+QQh0st@users.noreply.github.com>
+Subject: [PATCH] arm64: dts: allwinner: h616: add H700 CPU cooling-maps
+
+Mainline sun50i-h616.dtsi defines CPU passive trips and CPU
+#cooling-cells, but the CPU thermal zone has no cooling-maps. The
+passive trips therefore never throttle the CPU or GPU, and the SoC
+runs until the 110 C critical shutdown.
+
+Add cooling-maps that bind the shared cpu0 cpufreq policy and the
+GPU. Give the GPU node #cooling-cells so the cooling-device phandle
+parses. Raise the passive trips from 60 C / 70 C to 75 C / 85 C,
+matching muOS sunxi.dtb, and keep the 110 C critical trip.
+---
+--- a/arch/arm64/boot/dts/allwinner/sun50i-h616.dtsi
++++ b/arch/arm64/boot/dts/allwinner/sun50i-h616.dtsi
+@@ -245,6 +245,14 @@
+ 			clock-names = "core", "bus";
+ 			power-domains = <&prcm_ppu 2>;
+ 			resets = <&ccu RST_BUS_GPU>;
++			/*
++			 * Panfrost registers a devfreq cooling device on this
++			 * node. cooling-maps parse #cooling-cells, so the GPU
++			 * needs the same two-cell specifier the CPUs already
++			 * expose. Without it the CPU thermal zone cannot bind
++			 * the GPU as a cooling device.
++			 */
++			#cooling-cells = <2>;
+ 			status = "disabled";
+ 		};
+ 
+@@ -1541,22 +1549,57 @@
+ 			sustainable-power = <1000>;
+ 
+ 			trips {
++				/*
++				 * First passive trip. Mainline used 60 C, which
++				 * is below a typical H700 handheld load and never
++				 * throttled because this zone had no cooling-maps.
++				 * 75 C matches the first step in muOS sunxi.dtb.
++				 */
+ 				cpu_threshold: cpu-trip-0 {
+-					temperature = <60000>;
++					temperature = <75000>;
+ 					type = "passive";
+ 					hysteresis = <0>;
+ 				};
++				/*
++				 * Second passive trip. Mainline used 70 C. 85 C
++				 * matches the second step in muOS sunxi.dtb.
++				 */
+ 				cpu_target: cpu-trip-1 {
+-					temperature = <70000>;
++					temperature = <85000>;
+ 					type = "passive";
+ 					hysteresis = <0>;
+ 				};
++				/* Keep mainline's 110 C hard shutdown. */
+ 				cpu_critical: cpu-trip-2 {
+ 					temperature = <110000>;
+ 					type = "critical";
+ 					hysteresis = <0>;
+ 				};
+ 			};
++
++			/*
++			 * Without cooling-maps the passive trips do nothing and
++			 * the SoC runs until the 110 C critical shutdown. The
++			 * four Cortex-A53 cores share one cpufreq policy, so
++			 * cooling cpu0 is enough for the CPU. The GPU is a
++			 * separate devfreq cooling device.
++			 *
++			 * Both maps allow the full cooling range. The default
++			 * step_wise governor then drops one OPP at a time after
++			 * 75 C, and continues after 85 C.
++			 */
++			cooling-maps {
++				cpu_cool_threshold: cpu-cool-0 {
++					trip = <&cpu_threshold>;
++					cooling-device = <&cpu0 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
++							 <&gpu THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
++				};
++				cpu_cool_target: cpu-cool-1 {
++					trip = <&cpu_target>;
++					cooling-device = <&cpu0 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
++							 <&gpu THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
++				};
++			};
+ 		};
+ 
+ 		gpu-thermal {

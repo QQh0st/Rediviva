@@ -1,0 +1,29 @@
+From: Dan Tappan <72893244+QQh0st@users.noreply.github.com>
+Subject: [PATCH] arm64: dts: allwinner: h700: raise AXP717 dcdc1 max to 1.280 V
+
+The H700 board DTS caps AXP717 dcdc1 (vdd-cpu) at 1.160 V, which
+covers the existing 1512 MHz turbo OPP. The 1800 MHz turbo OPP needs
+1.280 V. Mainline AXP717 DCDC1 supports that voltage. Non-turbo OPPs
+stay at or below 1.100 V, so the higher ceiling does not change the
+default clock.
+---
+--- a/arch/arm64/boot/dts/allwinner/sun50i-h700-anbernic-rg35xx-2024.dts
++++ b/arch/arm64/boot/dts/allwinner/sun50i-h700-anbernic-rg35xx-2024.dts
+@@ -501,7 +501,16 @@
+ 			reg_dcdc1: dcdc1 {
+ 				regulator-always-on;
+ 				regulator-min-microvolt = <900000>;
+-				regulator-max-microvolt = <1160000>;
++				/*
++				 * 1.160 V covered the 1512 MHz turbo OPP.
++				 * The 1800 MHz turbo OPP needs 1.280 V.
++				 * AXP717 DCDC1 can do 1.200 / 1.240 / 1.280 V
++				 * (10 mV steps to 1.20 V, then 20 mV steps).
++				 * Non-turbo OPPs stay at or below 1.100 V, so
++				 * raising the ceiling does not change the
++				 * default clock.
++				 */
++				regulator-max-microvolt = <1280000>;
+ 				regulator-name = "vdd-cpu";
+ 			};
+ 

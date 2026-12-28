@@ -6,8 +6,14 @@
 #
 # n64, dreamcast, psp, saturn, and nds default to the boost clock:
 # performance governor, boost enabled, then scaling_max_freq set to the
-# highest value in scaling_boost_frequencies. Every other system uses
-# the system governor and does not touch boost or the max clock.
+# highest value in scaling_boost_frequencies. On H700 that top turbo
+# step is 1800 MHz once boost is on. Every other system uses the
+# system governor and does not touch boost or the max clock, so the
+# CPU stays at or below the 1416 MHz non-turbo ceiling.
+#
+# pspminis, naomi, and atomiswave are their own -P names. They share
+# an emulator with psp or dreamcast, and they do not share this boost
+# default.
 #
 # maxcpuclock is read like cpugovernor: the game, then the system, then
 # system.maxcpuclock. 1 forces the boost clock. 0 forces it off.
