@@ -86,7 +86,7 @@ grep -q 'nes.cpugovernor=ondemand' "${TEMPLATE}" || fail "system.cfg is missing 
 for system in n64 dreamcast psp saturn nds; do
   rediviva_cpu_wants_boost "${system}" "Game.rom" || fail "${system} should default the boost clock on"
 done
-for system in nes gb psx n64dd arcade; do
+for system in nes gb psx n64dd arcade pspminis naomi atomiswave; do
   if rediviva_cpu_wants_boost "${system}" "Game.rom"; then
     fail "${system} should default the boost clock off"
   fi

@@ -5,7 +5,10 @@
 
 . /etc/profile.d/001-functions
 
-# Get Turbo Mode state. 
+# Boot leaves boost off unless a stored enable.turbo-mode says otherwise.
+# The shipping default is 0, so turbo OPPs stay unused in the launcher.
+# Per-game boost is applied later by cpu-clock.sh and restored on exit.
+# Get Turbo Mode state.
 TURBO_MODE_STATE=$(get_setting "enable.turbo-mode")
 if [ ! -n "${TURBO_MODE_STATE}" ]; then
   TURBO_MODE_STATE=0

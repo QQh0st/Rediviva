@@ -1,0 +1,49 @@
+From: Dan Tappan <72893244+QQh0st@users.noreply.github.com>
+Subject: [PATCH] arm64: dts: allwinner: h616: add H700 1800 MHz turbo OPPs
+
+Add the muOS b1 speed-bin-5 turbo OPPs for H700: 1608 MHz at
+1.200 V, 1704 MHz at 1.240 V, and 1800 MHz at 1.280 V. Mark each
+with turbo-mode so boot, the launcher, and systems that leave boost
+off stay at the existing 1416 MHz ceiling. Non-turbo OPPs are
+unchanged.
+---
+--- a/arch/arm64/boot/dts/allwinner/sun50i-h616-cpu-opp.dtsi
++++ b/arch/arm64/boot/dts/allwinner/sun50i-h616-cpu-opp.dtsi
+@@ -101,6 +101,37 @@
+ 			opp-supported-hw = <0x2a>;
+ 			turbo-mode;
+ 		};
++
++		/*
++		 * H700 speed bin 5 (efuse 0x6c00) turbo steps from the muOS
++		 * b1 curve. turbo-mode keeps them out of the default OPP
++		 * list: boot, the launcher, and every system that does not
++		 * enable boost stay at or below 1416 MHz. opp-supported-hw
++		 * 0x20 is speed bin 5 only.
++		 */
++		opp-1608000000 {
++			opp-hz = /bits/ 64 <1608000000>;
++			opp-microvolt-speed5 = <1200000>;
++			clock-latency-ns = <244144>; /* 8 32k periods */
++			opp-supported-hw = <0x20>;
++			turbo-mode;
++		};
++
++		opp-1704000000 {
++			opp-hz = /bits/ 64 <1704000000>;
++			opp-microvolt-speed5 = <1240000>;
++			clock-latency-ns = <244144>; /* 8 32k periods */
++			opp-supported-hw = <0x20>;
++			turbo-mode;
++		};
++
++		opp-1800000000 {
++			opp-hz = /bits/ 64 <1800000000>;
++			opp-microvolt-speed5 = <1280000>;
++			clock-latency-ns = <244144>; /* 8 32k periods */
++			opp-supported-hw = <0x20>;
++			turbo-mode;
++		};
+ 	};
+ };
+ 
