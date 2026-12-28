@@ -1,6 +1,6 @@
 #!/bin/bash
 # Host check for handle-hdmi-hotplug PipeWire routing. No firmware image
-# is built. pactl, wlr-randr, pgrep, and killall are mocked.
+# is built. pactl, wlr-randr, amixer, and killall are mocked.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -48,7 +48,7 @@ sh -n "${AUDIO_BOOT}"
 bash -n "${SWAY_INIT}"
 
 MOCK="${WORK}/bin"
-mkdir -p "${MOCK}" "${WORK}/state"
+mkdir -p "${MOCK}" "${WORK}/state" "${WORK}/runtime"
 
 HDMI_SINK="alsa_output._sys_devices_platform_soc_ahub1_mach_hdmi_sound_card1.stereo-fallback"
 INTERNAL_SINK="alsa_output._sys_devices_platform_soc_5096000.codec_sound_card0.stereo-fallback"
@@ -60,6 +60,7 @@ reset_state() {
 	: > "${WORK}/pactl.log"
 	: > "${WORK}/wlr-randr.log"
 	: > "${WORK}/killall.log"
+	: > "${WORK}/amixer.log"
 	: > "${WORK}/state/set-setting.log"
 	echo "connected" > "${WORK}/hdmi-status.last"
 	echo "alsa_output.internal" > "${WORK}/state/default-sink"
@@ -68,9 +69,14 @@ reset_state() {
 	echo "off" > "${WORK}/state/hdmi-profile"
 	echo "0" > "${WORK}/state/pactl-fail"
 	echo "42" > "${WORK}/state/audio.volume"
-	echo "1" > "${WORK}/state/sway-running"
-	: > "${WORK}/pgrep.log"
+	echo "1" > "${WORK}/state/wayland-ready"
+	echo "1" > "${WORK}/state/h616-controls"
 	printf '12\n34\n' > "${WORK}/state/sink-inputs"
+	rm -f "${WORK}/runtime/wayland-1"
+	if [ "$(cat "${WORK}/state/wayland-ready")" = "1" ]; then
+		python3 -c 'import socket,sys; s=socket.socket(socket.AF_UNIX); s.bind(sys.argv[1]); s.close()' \
+			"${WORK}/runtime/wayland-1"
+	fi
 }
 
 cat > "${WORK}/functions.sh" << 'EOF'
@@ -188,15 +194,54 @@ if [ "$#" -eq 0 ]; then
 fi
 EOF
 
-cat > "${MOCK}/pgrep" << 'EOF'
+cat > "${MOCK}/amixer" << 'EOF'
 #!/bin/bash
 set -euo pipefail
-printf '%s\n' "$*" >> "${HDMI_TEST_PGREP_LOG}"
-# Only sway counts. onion-launcher is intentionally reported missing so
-# the display switch cannot depend on that process name.
-if [ "${1:-}" = "-x" ] && [ "${2:-}" = "sway" ] && [ "$(cat "${HDMI_TEST_STATE}/sway-running")" = "1" ]; then
+STATE="${HDMI_TEST_STATE}"
+LOG="${HDMI_TEST_AMIXER_LOG}"
+printf '%s\n' "$*" >> "${LOG}"
+
+card=""
+cmd=""
+control=""
+while [ "$#" -gt 0 ]; do
+	case "$1" in
+		-c)
+			card="$2"
+			shift 2
+			;;
+		-q)
+			shift
+			;;
+		sget|sset)
+			cmd="$1"
+			control="${2:-}"
+			shift 2
+			;;
+		*)
+			shift
+			;;
+	esac
+done
+
+if [ "${cmd}" = "sget" ]; then
+	if [ "$(cat "${STATE}/h616-controls")" = "1" ]; then
+		case "${control}" in
+			"Line Out"|"DAC")
+				exit 0
+				;;
+		esac
+	fi
+	if [ "${control}" = "Master" ] && [ "$(cat "${STATE}/h616-controls")" != "1" ]; then
+		exit 0
+	fi
+	exit 1
+fi
+
+if [ "${cmd}" = "sset" ]; then
 	exit 0
 fi
+
 exit 1
 EOF
 
@@ -206,7 +251,8 @@ printf '%s\n' "$*" >> "${HDMI_TEST_KILLALL_LOG}"
 exit 0
 EOF
 
-chmod 0755 "${MOCK}/pactl" "${MOCK}/wlr-randr" "${MOCK}/pgrep" "${MOCK}/killall"
+chmod 0755 "${MOCK}/pactl" "${MOCK}/wlr-randr" "${MOCK}/amixer" "${MOCK}/killall"
+mkdir -p "${WORK}/runtime"
 
 run_hotplug() {
 	PATH="${MOCK}:${PATH}" \
@@ -216,7 +262,10 @@ run_hotplug() {
 	HDMI_TEST_PACTL_LOG="${WORK}/pactl.log" \
 	HDMI_TEST_WLR_LOG="${WORK}/wlr-randr.log" \
 	HDMI_TEST_KILLALL_LOG="${WORK}/killall.log" \
-	HDMI_TEST_PGREP_LOG="${WORK}/pgrep.log" \
+	HDMI_TEST_AMIXER_LOG="${WORK}/amixer.log" \
+	XDG_RUNTIME_DIR="${WORK}/runtime" \
+	WAYLAND_DISPLAY="wayland-1" \
+	ALSA_PRIMARY_CARD=0 \
 	PACTL_TIMEOUT=2 \
 	sh "${SCRIPT}"
 }
@@ -232,8 +281,6 @@ assert_contains "${WORK}/state/moved-inputs" "12 -> ${HDMI_SINK}" \
 	"HDMI connect moves sink-input 12"
 assert_contains "${WORK}/state/moved-inputs" "34 -> ${HDMI_SINK}" \
 	"HDMI connect moves sink-input 34"
-assert_contains "${WORK}/pgrep.log" "-x sway" \
-	"HDMI connect asks whether sway is running"
 assert_contains "${WORK}/wlr-randr.log" "--output HDMI-A-1 --preferred --on" \
 	"HDMI connect still switches the HDMI output on"
 assert_contains "${WORK}/pactl.log" "set-sink-mute ${HDMI_SINK} 0" \
@@ -269,14 +316,18 @@ assert_eq "$(cat "${WORK}/state/default-sink")" \
 	"HDMI disconnect restores the H616 codec sink"
 assert_contains "${WORK}/state/moved-inputs" "12 -> ${INTERNAL_SINK}" \
 	"HDMI disconnect moves sink-input 12 back"
-assert_contains "${WORK}/pgrep.log" "-x sway" \
-	"HDMI disconnect asks whether sway is running"
 assert_contains "${WORK}/wlr-randr.log" "--output DSI-1 --preferred --on" \
 	"HDMI disconnect still restores the panel output"
 assert_contains "${WORK}/pactl.log" "set-sink-mute ${INTERNAL_SINK} 0" \
 	"HDMI disconnect unmutes the internal speaker sink"
 assert_contains "${WORK}/pactl.log" "set-sink-volume ${INTERNAL_SINK} 42%" \
 	"HDMI disconnect restores the saved audio.volume"
+assert_contains "${WORK}/amixer.log" "-c 0 -q sset Line Out 100% unmute" \
+	"HDMI disconnect raises Line Out to 100% unmute"
+assert_contains "${WORK}/amixer.log" "-c 0 -q sset DAC 100% unmute" \
+	"HDMI disconnect raises DAC to 100% unmute"
+assert_not_contains "${WORK}/amixer.log" "Speaker" \
+	"HDMI disconnect does not force the Speaker control"
 
 # Unset audio.volume falls back to 60 on the internal speaker.
 reset_state
@@ -358,10 +409,14 @@ assert_contains "${WORK}/wlr-randr.log" "--output HDMI-A-1 --preferred --on" \
 volume_line=$(grep -n '^/usr/bin/volume ' "${AUDIO_BOOT}" | head -n 1 | cut -d: -f1)
 hotplug_line=$(grep -n '^/usr/bin/handle-hdmi-hotplug' "${AUDIO_BOOT}" | head -n 1 | cut -d: -f1)
 master_line=$(grep -n 'amixer -c ${ALSA_PRIMARY_CARD:-0} -q sset "Master" 100%' "${AUDIO_BOOT}" | head -n 1 | cut -d: -f1)
+lineout_line=$(grep -n 'sset "Line Out" 100% unmute' "${AUDIO_BOOT}" | head -n 1 | cut -d: -f1)
+dac_line=$(grep -n 'sset "DAC" 100% unmute' "${AUDIO_BOOT}" | head -n 1 | cut -d: -f1)
 sense_line=$(grep -n '^/usr/bin/hdmi_sense' "${AUDIO_BOOT}" | head -n 1 | cut -d: -f1)
 [ -n "${volume_line}" ] || fail "050-audio is missing /usr/bin/volume"
 [ -n "${hotplug_line}" ] || fail "050-audio is missing /usr/bin/handle-hdmi-hotplug"
 [ -n "${master_line}" ] || fail "050-audio is missing the Master 100% amixer call"
+[ -n "${lineout_line}" ] || fail "050-audio is missing the Line Out 100% unmute call"
+[ -n "${dac_line}" ] || fail "050-audio is missing the DAC 100% unmute call"
 [ -n "${sense_line}" ] || fail "050-audio is missing /usr/bin/hdmi_sense"
 if [ "${volume_line}" -ge "${hotplug_line}" ]; then
 	fail "050-audio must invoke /usr/bin/volume before /usr/bin/handle-hdmi-hotplug"
@@ -369,9 +424,14 @@ fi
 if [ "${master_line}" -ge "${sense_line}" ]; then
 	fail "050-audio must set Master 100% before /usr/bin/hdmi_sense"
 fi
+if [ "${lineout_line}" -ge "${sense_line}" ] || [ "${dac_line}" -ge "${sense_line}" ]; then
+	fail "050-audio must raise Line Out and DAC before /usr/bin/hdmi_sense"
+fi
 if [ "${volume_line}" -ge "${sense_line}" ]; then
 	fail "050-audio must invoke /usr/bin/volume before /usr/bin/hdmi_sense"
 fi
+assert_not_contains "${AUDIO_BOOT}" "sset \"Speaker\"" \
+	"050-audio must not force the Speaker control"
 
 # Rediviva owns HDMI display and audio hotplug. The old output_monitor
 # script looked for a PipeWire profile named HDMI on the internal codec
@@ -386,49 +446,131 @@ if [ -e "${OUTPUT_MONITOR}" ]; then
 	fail "system-utils still ships output_monitor"
 fi
 
-# Display switching follows sway, not onion-launcher. The mock pgrep
-# reports onion-launcher as missing even while sway is running.
+# Display switching follows the Wayland socket, not pgrep.
 assert_not_contains "${SCRIPT}" "pgrep -x onion-launcher" \
 	"handle-hdmi-hotplug must not gate display switching on onion-launcher"
-assert_contains "${SCRIPT}" "pgrep -x sway" \
-	"handle-hdmi-hotplug must gate display switching on sway"
+assert_not_contains "${SCRIPT}" "pgrep -x sway" \
+	"handle-hdmi-hotplug must not gate display switching on pgrep sway"
+assert_contains "${SCRIPT}" "WAYLAND_DISPLAY" \
+	"handle-hdmi-hotplug must gate display switching on the Wayland socket"
 
-# Sway running: unplug restores DSI-1 even though onion-launcher is not found.
+# Wayland socket present: unplug restores DSI-1.
 reset_state
-echo "1" > "${WORK}/state/sway-running"
+echo "1" > "${WORK}/state/wayland-ready"
+rm -f "${WORK}/runtime/wayland-1"
+python3 -c 'import socket,sys; s=socket.socket(socket.AF_UNIX); s.bind(sys.argv[1]); s.close()' \
+	"${WORK}/runtime/wayland-1"
 echo "${HDMI_SINK}" > "${WORK}/state/default-sink"
 echo "disconnected" > "${WORK}/hdmi-status.last"
 run_hotplug
-assert_contains "${WORK}/pgrep.log" "-x sway" \
-	"unplug with sway running checks for sway"
 assert_contains "${WORK}/wlr-randr.log" "--output DSI-1 --preferred --on" \
-	"unplug with sway running restores DSI-1"
+	"unplug with the Wayland socket present restores DSI-1"
 assert_eq "$(cat "${WORK}/state/default-sink")" \
 	"${INTERNAL_SINK}" \
-	"unplug with sway running still restores the internal sink"
+	"unplug with the Wayland socket present still restores the internal sink"
 
-# Sway not running: skip wlr-randr, but still route audio.
+# Wayland socket absent: skip wlr-randr, but still route audio.
 reset_state
-echo "0" > "${WORK}/state/sway-running"
+echo "0" > "${WORK}/state/wayland-ready"
+rm -f "${WORK}/runtime/wayland-1"
 echo "connected" > "${WORK}/hdmi-status.last"
 run_hotplug
-assert_contains "${WORK}/pgrep.log" "-x sway" \
-	"connect without sway still checks for sway"
 assert_eq "$(cat "${WORK}/wlr-randr.log")" "" \
-	"connect without sway does not call wlr-randr"
+	"connect without the Wayland socket does not call wlr-randr"
 assert_eq "$(cat "${WORK}/state/default-sink")" \
 	"${HDMI_SINK}" \
-	"connect without sway still selects the HDMI sink"
+	"connect without the Wayland socket still selects the HDMI sink"
 
 reset_state
-echo "0" > "${WORK}/state/sway-running"
+echo "0" > "${WORK}/state/wayland-ready"
+rm -f "${WORK}/runtime/wayland-1"
 echo "${HDMI_SINK}" > "${WORK}/state/default-sink"
 echo "disconnected" > "${WORK}/hdmi-status.last"
 run_hotplug
 assert_eq "$(cat "${WORK}/wlr-randr.log")" "" \
-	"unplug without sway does not call wlr-randr"
+	"unplug without the Wayland socket does not call wlr-randr"
 assert_eq "$(cat "${WORK}/state/default-sink")" \
 	"${INTERNAL_SINK}" \
-	"unplug without sway still restores the internal sink"
+	"unplug without the Wayland socket still restores the internal sink"
+assert_contains "${WORK}/amixer.log" "-c 0 -q sset Line Out 100% unmute" \
+	"unplug without the Wayland socket still raises Line Out"
+assert_contains "${WORK}/amixer.log" "-c 0 -q sset DAC 100% unmute" \
+	"unplug without the Wayland socket still raises DAC"
+
+# Codecs without Line Out / DAC still get the Master fallback.
+reset_state
+echo "0" > "${WORK}/state/h616-controls"
+echo "${HDMI_SINK}" > "${WORK}/state/default-sink"
+echo "disconnected" > "${WORK}/hdmi-status.last"
+run_hotplug
+assert_not_contains "${WORK}/amixer.log" "sset Line Out" \
+	"missing Line Out control is left alone"
+assert_not_contains "${WORK}/amixer.log" "sset DAC" \
+	"missing DAC control is left alone"
+assert_contains "${WORK}/amixer.log" "-c 0 -q sset Master 100%" \
+	"missing H616 controls still apply the Master fallback"
+
+# 050-audio raises Line Out and DAC on the H616 card before HDMI routing.
+cat > "${MOCK}/systemctl" << 'EOF'
+#!/bin/bash
+if [ "${1:-}" = "is-active" ]; then
+	echo active
+	exit 0
+fi
+exit 0
+EOF
+cat > "${MOCK}/volume" << 'EOF'
+#!/bin/bash
+printf '%s\n' "$*" >> "${HDMI_TEST_VOLUME_LOG}"
+EOF
+cat > "${MOCK}/hdmi_sense" << 'EOF'
+#!/bin/bash
+exit 0
+EOF
+cat > "${MOCK}/handle-hdmi-hotplug" << 'EOF'
+#!/bin/bash
+printf 'handle-hdmi-hotplug\n' >> "${HDMI_TEST_HOTPLUG_LOG}"
+EOF
+cat > "${MOCK}/quantum" << 'EOF'
+#!/bin/bash
+exit 0
+EOF
+chmod 0755 "${MOCK}/systemctl" "${MOCK}/volume" "${MOCK}/hdmi_sense" "${MOCK}/handle-hdmi-hotplug" "${MOCK}/quantum"
+
+cat > "${WORK}/boot-functions.sh" << 'EOF'
+tocon() { :; }
+get_setting() {
+	if [ "${1:-}" = "audio.volume" ]; then
+		echo 42
+	fi
+}
+EOF
+
+reset_state
+: > "${WORK}/volume.log"
+: > "${WORK}/hotplug.log"
+# 050-audio calls /usr/bin helpers by absolute path. Rewrite those to
+# the mock directory so the host test can observe the boot sequence.
+sed -e "s|/usr/bin/|${MOCK}/|g" -e "s|/usr/sbin/quantum|${MOCK}/quantum|g" \
+	"${AUDIO_BOOT}" > "${WORK}/050-audio"
+PATH="${MOCK}:${PATH}" \
+HDMI_FUNCTIONS_FILE="${WORK}/boot-functions.sh" \
+HDMI_TEST_STATE="${WORK}/state" \
+HDMI_TEST_PACTL_LOG="${WORK}/pactl.log" \
+HDMI_TEST_AMIXER_LOG="${WORK}/amixer.log" \
+HDMI_TEST_VOLUME_LOG="${WORK}/volume.log" \
+HDMI_TEST_HOTPLUG_LOG="${WORK}/hotplug.log" \
+ALSA_PRIMARY_CARD=0 \
+sh "${WORK}/050-audio"
+assert_contains "${WORK}/amixer.log" "-c 0 -q sset Line Out 100% unmute" \
+	"050-audio raises Line Out to 100% unmute"
+assert_contains "${WORK}/amixer.log" "-c 0 -q sset DAC 100% unmute" \
+	"050-audio raises DAC to 100% unmute"
+assert_not_contains "${WORK}/amixer.log" "Speaker" \
+	"050-audio does not force the Speaker control"
+assert_contains "${WORK}/volume.log" "42" \
+	"050-audio still applies the saved speaker volume"
+assert_contains "${WORK}/hotplug.log" "handle-hdmi-hotplug" \
+	"050-audio still runs HDMI hotplug after the mixer setup"
 
 echo "PASS: handle-hdmi-hotplug audio switching"

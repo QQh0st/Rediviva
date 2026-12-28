@@ -7,7 +7,7 @@
 # Wayland outputs and the PipeWire default sink to match that state.
 #
 # Host tests override HDMI_STATUS_FILE, HDMI_FUNCTIONS_FILE,
-# PACTL_TIMEOUT, and PATH.
+# PACTL_TIMEOUT, PATH, XDG_RUNTIME_DIR, and WAYLAND_DISPLAY.
 
 # Profile setup is optional so the host test can run this script alone.
 if [ -f /etc/profile ]; then
@@ -196,6 +196,31 @@ apply_sink_volume() {
 	pactl_run set-sink-volume "${sink}" "${vol}%" >/dev/null 2>&1 || true
 }
 
+# H616 card 0 has no Master control. Line Out and DAC sit below 0 dB
+# after boot, and PipeWire sink volume does not raise those hardware
+# controls. Bring them to 100% unmute when they exist. Keep Master
+# 100% for codecs that have that control. Leave Speaker to jack sense
+# so a plugged-in headphone path is not forced back to the speaker.
+raise_internal_alsa() {
+	card="${ALSA_PRIMARY_CARD:-0}"
+
+	command -v amixer >/dev/null 2>&1 || return 0
+
+	if amixer -c "${card}" sget "Line Out" >/dev/null 2>&1; then
+		amixer -c "${card}" -q sset "Line Out" 100% unmute >/dev/null 2>&1 || true
+	fi
+	if amixer -c "${card}" sget "DAC" >/dev/null 2>&1; then
+		amixer -c "${card}" -q sset "DAC" 100% unmute >/dev/null 2>&1 || true
+	fi
+	amixer -c "${card}" -q sset "Master" 100% >/dev/null 2>&1 || true
+}
+
+# True when Sway's Wayland socket exists. BusyBox process-name matching
+# misses the running compositor, so the display switch keys off the socket.
+wayland_ready() {
+	[ -n "${XDG_RUNTIME_DIR:-}" ] && [ -n "${WAYLAND_DISPLAY:-}" ] && [ -S "${XDG_RUNTIME_DIR}/${WAYLAND_DISPLAY}" ]
+}
+
 # Switch PipeWire to HDMI or back to the internal codec.
 # Failures stay local: a missing HDMI sink or a pactl timeout returns
 # without touching the display path.
@@ -205,7 +230,12 @@ route_hdmi_audio() {
 	card=""
 	vol=""
 
-	pactl_ready || return 0
+	if ! pactl_ready; then
+		# PipeWire may be down, but the speaker hardware still needs
+		# Line Out and DAC at 0 dB after HDMI unplug.
+		[ "${state}" = "disconnected" ] && raise_internal_alsa
+		return 0
+	fi
 	bluetooth_owns_default_sink && return 0
 
 	case "${state}" in
@@ -228,23 +258,25 @@ route_hdmi_audio() {
 			;;
 		disconnected)
 			sink=$(find_internal_sink)
-			[ -n "${sink}" ] || return 0
-			pactl_run set-default-sink "${sink}" >/dev/null 2>&1 || return 0
-			move_sink_inputs "${sink}"
-			vol=$(saved_audio_volume)
-			apply_sink_volume "${sink}" "${vol}"
+			if [ -n "${sink}" ]; then
+				pactl_run set-default-sink "${sink}" >/dev/null 2>&1 || true
+				move_sink_inputs "${sink}"
+				vol=$(saved_audio_volume)
+				apply_sink_volume "${sink}" "${vol}"
+			fi
+			raise_internal_alsa
 			;;
 	esac
 }
 
 HDMI_STATE=$(cat "${HDMI_STATUS_FILE}" 2>/dev/null)
 
-# Display switching waits for Sway, so wlr-randr can move HDMI-A-1 and
-# DSI-1 whether the launcher or a game is on screen. Audio routing does
-# not wait, so a boot with HDMI already connected can move the sink
-# before sway starts. Matching the launcher process name missed the
-# running launcher and left DSI-1 disabled after HDMI unplug.
-if pgrep -x sway >/dev/null 2>&1; then
+# Display switching waits for Sway's Wayland socket, so wlr-randr can
+# move HDMI-A-1 and DSI-1 whether the launcher or a game is on screen.
+# Audio routing does not wait, so a boot with HDMI already connected
+# can move the sink before sway starts. BusyBox process-name matching
+# missed the running compositor and left DSI-1 disabled after HDMI unplug.
+if wayland_ready; then
 	HDMI_OUTPUT=$(wlr-randr | awk '/^(HDMI-A|DP|DisplayPort)-[0-9]*/ {print $1}')
 	DSI_OUTPUT=$(wlr-randr | awk '/^DSI-[0-9]/ {print $1}')
 

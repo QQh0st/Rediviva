@@ -3,7 +3,13 @@
 # Copyright (C) 2023 JELOS (https://github.com/JustEnoughLinuxOS)
 
 # Minimal OS variable loading for performance
-. /etc/profile.d/001-functions
+# Host tests can point HDMI_FUNCTIONS_FILE at a stub. Device boot uses
+# the installed profile helpers.
+if [ -n "${HDMI_FUNCTIONS_FILE:-}" ] && [ -f "${HDMI_FUNCTIONS_FILE}" ]; then
+  . "${HDMI_FUNCTIONS_FILE}"
+else
+  . /etc/profile.d/001-functions
+fi
 
 tocon "Configuring Audio..."
 
@@ -42,7 +48,18 @@ fi
 
 ### Set the primary card volume to 100%
 ### to eliminate low audio on some devices.
- amixer -c ${ALSA_PRIMARY_CARD:-0} -q sset "Master" 100%
+### H616 has no Master control. Line Out and DAC are the attenuated
+### hardware controls, and PipeWire sink volume does not raise them.
+### Speaker stays with jack sense so headphones are not overridden.
+if amixer -c ${ALSA_PRIMARY_CARD:-0} sget "Line Out" >/dev/null 2>&1
+then
+  amixer -c ${ALSA_PRIMARY_CARD:-0} -q sset "Line Out" 100% unmute
+fi
+if amixer -c ${ALSA_PRIMARY_CARD:-0} sget "DAC" >/dev/null 2>&1
+then
+  amixer -c ${ALSA_PRIMARY_CARD:-0} -q sset "DAC" 100% unmute
+fi
+amixer -c ${ALSA_PRIMARY_CARD:-0} -q sset "Master" 100%
 
 ### Apply the saved speaker volume before HDMI routing. /usr/bin/volume
 ### writes the current default sink, which is still the internal codec
