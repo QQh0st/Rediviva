@@ -55,11 +55,12 @@ _Static_assert(ONION_LIST_LIMIT - ONION_LIST_TOP == 360, "list art max height is
 #define UI_MAX_ITEMS CATALOG_MAX_GAMES
 #define TEXT_CACHE_SLOTS 96
 #define ART_DEBOUNCE_MS 70
+/* Consecutive moves closer than this count as rapid scrolling. */
+#define ART_RAPID_MS 120
 #define JOB_NONE 0
 #define JOB_WIFI_LIST 1
 #define JOB_WIFI_SCAN 2
 #define JOB_BT_LIST 3
-#define JOB_BT_SCAN 4
 
 /* Bluetooth helper worst-case waits, plus headroom. run_progress adds
    3000 ms of grace before SIGTERM. enable covers stack_up: bounded
@@ -233,6 +234,7 @@ typedef struct App {
     unsigned text_clock;
     /* Box art decode waits until the selection has been still this long. */
     Uint32 art_ready_ms;
+    Uint32 art_last_move_ms;
     int art_hold;
     ProcJob job;
     int job_kind;
@@ -671,6 +673,25 @@ static SDL_Texture *load_cached(App *app, int slot, const char *path, const File
     return tex;
 }
 
+/* Return a texture already in the table. Do not decode a miss. */
+static SDL_Texture *cached_texture_hit(App *app, const char *path)
+{
+    int i;
+    FileStamp now;
+    if (!app || !path || !path[0])
+        return NULL;
+    for (i = 0; i < 96; i++) {
+        if (!app->cache[i].key[0] || strcmp(app->cache[i].key, path) != 0)
+            continue;
+        if (!app->cache[i].tex)
+            return NULL;
+        if (!path_stamp(path, &now) || !path_stamp_equal(&app->cache[i].stamp, &now))
+            return NULL;
+        return app->cache[i].tex;
+    }
+    return NULL;
+}
+
 static SDL_Texture *cached_texture(App *app, const char *path)
 {
     int i;
@@ -796,11 +817,31 @@ static void arm_art_hold(App *app)
     app->art_ready_ms = SDL_GetTicks() + ART_DEBOUNCE_MS;
 }
 
+/* Opening a list draws the selected cover on the first frame. */
 static void reset_selection(App *app)
 {
     app->selected = skip_info(app, 0, 1);
     app->scroll = 0;
-    arm_art_hold(app);
+    app->art_hold = 0;
+    app->art_last_move_ms = 0;
+}
+
+/* Single taps draw art immediately. Rapid or held scrolling holds an
+   uncached decode for ART_DEBOUNCE_MS so a large list stays responsive. */
+static void note_selection_move(App *app)
+{
+    Uint32 now;
+    if (!app || app->dump_mode) {
+        if (app)
+            app->art_hold = 0;
+        return;
+    }
+    now = SDL_GetTicks();
+    if (app->art_last_move_ms != 0 && !SDL_TICKS_PASSED(now, app->art_last_move_ms + ART_RAPID_MS))
+        arm_art_hold(app);
+    else
+        app->art_hold = 0;
+    app->art_last_move_ms = now;
 }
 
 static int layout_grid(const App *app)
@@ -3047,14 +3088,19 @@ static void draw_list_art(App *app, const Item *item)
     if (!list_shows_art(app) || !item)
         return;
     list_art_anchor(app, &slot, &label_y);
-    /* Rapid scrolling keeps the previous decode off the critical path.
-       The selected cover loads after the cursor has been still briefly. */
-    if (app->art_hold && !app->dump_mode && !SDL_TICKS_PASSED(SDL_GetTicks(), app->art_ready_ms))
+    /* A cover already in the texture cache draws even during a hold.
+       An uncached decode waits until rapid scrolling pauses. */
+    if (item->image[0]) {
+        art = cached_texture_hit(app, item->image);
+        if (!art && app->art_hold && !app->dump_mode && !SDL_TICKS_PASSED(SDL_GetTicks(), app->art_ready_ms))
+            return;
+        if (!art && file_exists(item->image)) {
+            art = cached_texture(app, item->image);
+            if (!art)
+                log_art_load_failure(item->image);
+        }
+    } else if (app->art_hold && !app->dump_mode && !SDL_TICKS_PASSED(SDL_GetTicks(), app->art_ready_ms)) {
         return;
-    if (item->image[0] && file_exists(item->image)) {
-        art = cached_texture(app, item->image);
-        if (!art)
-            log_art_load_failure(item->image);
     }
     if (art) {
         SDL_QueryTexture(art, NULL, NULL, &aw, &ah);
@@ -3784,8 +3830,7 @@ static void ensure_selected_art(App *app)
     Item *item;
     if (!app || !list_shows_art(app) || app->selected < 0 || app->selected >= app->item_count)
         return;
-    /* Path probes for folder art wait with the decode. Rapid scrolling
-       should not stat images/ for every row the cursor passes. */
+    /* Path probes for folder art wait with an uncached decode. */
     if (app->art_hold && !app->dump_mode && !SDL_TICKS_PASSED(SDL_GetTicks(), app->art_ready_ms))
         return;
     item = &app->items[app->selected];
@@ -5273,39 +5318,6 @@ static void finish_menu_job(App *app)
             str_copy(copy, sizeof(copy), app->bt_list_cache);
             bluetooth_paint(app, copy, rc, 0, 1);
         }
-        return;
-    }
-    if (kind == JOB_BT_SCAN) {
-        if (rc != 0) {
-            if (app->view != VIEW_BLUETOOTH)
-                return;
-            if (rc == 1) {
-                wait_dismiss(app, "Bluetooth Is Off", "Enable Bluetooth, then scan again.", 0);
-                open_bluetooth(app);
-                select_stem(app, "bt-on");
-                return;
-            }
-            if (rc == 2) {
-                bt_finish(app, 2, "", "", "", "");
-                select_stem(app, "bt-scan");
-                return;
-            }
-            bt_finish(app, rc == 3 || rc < 0 ? 3 : rc, "", "", "Scan Failed", "The scan did not finish.");
-            select_stem(app, "bt-scan");
-            return;
-        }
-        if (bt_nonempty_lines(app->job_buf) == 0) {
-            bt_seen[0] = '\0';
-            if (app->view == VIEW_BLUETOOTH)
-                bluetooth_paint(app, app->bt_list_cache, app->bt_list_rc, 0, 1);
-            return;
-        }
-        str_copy(bt_seen, sizeof(bt_seen), app->job_buf);
-        app->bt_list_valid = 0;
-        if (app->view == VIEW_BLUETOOTH) {
-            open_bluetooth(app);
-            select_seen_device(app);
-        }
     }
 }
 
@@ -5855,6 +5867,9 @@ static void bt_finish(App *app, int rc, const char *ok_title, const char *ok_bod
         body = "The device is connected, but no audio output appeared.";
     }
     wait_dismiss(app, title, body, ok);
+    /* Pair, connect, disconnect, forget, and scan all return through here.
+       The next open_bluetooth must list again instead of painting a stale cache. */
+    app->bt_list_valid = 0;
     open_bluetooth(app);
 }
 
@@ -5929,12 +5944,50 @@ static int bt_nonempty_lines(const char *text)
 
 static void bluetooth_scan(App *app)
 {
+    char status_buf[512];
+    char buf[8192];
+    char state[32];
+    char *status[] = {"rediviva-bluetooth", "status", NULL};
     char *scan[] = {"rediviva-bluetooth", "scan", "12", NULL};
-    /* Discovery stays on the Bluetooth list. The helper reports a disabled
-       radio or a missing adapter when the scan exits, so this path does
-       not wait on a status probe first. D-pad and B keep working. */
-    bluetooth_paint(app, app->bt_list_cache, app->bt_list_rc, 1, 1);
-    start_menu_job(app, JOB_BT_SCAN, scan, BT_MS_SCAN);
+    int rc;
+    /* Discovery takes more than ten seconds on the handheld. The modal
+       Scanning screen is the visible progress. Wi-Fi scan stays inline
+       because that helper returns quickly. */
+    state[0] = '\0';
+    rc = run_capture_rc_to(status, status_buf, sizeof(status_buf), BT_MS_STATUS);
+    if (rc == 3 || rc < 0) {
+        bt_finish(app, 3, "", "", "Scan Failed", "The scan did not finish.");
+        select_stem(app, "bt-scan");
+        return;
+    }
+    status_field(status_buf, "state", state, sizeof(state));
+    if (strcmp(state, "disabled") == 0) {
+        wait_dismiss(app, "Bluetooth Is Off", "Enable Bluetooth, then scan again.", 0);
+        open_bluetooth(app);
+        select_stem(app, "bt-on");
+        return;
+    }
+    if (rc == 2 || strcmp(state, "no-adapter") == 0) {
+        bt_finish(app, 2, "", "", "", "");
+        select_stem(app, "bt-scan");
+        return;
+    }
+    rc = run_progress(app, scan, NULL, buf, sizeof(buf), BT_MS_SCAN, "Scanning");
+    if (rc != 0) {
+        bt_finish(app, rc, "", "", "Scan Failed", "The scan did not finish.");
+        select_stem(app, "bt-scan");
+        return;
+    }
+    if (bt_nonempty_lines(buf) == 0) {
+        bt_seen[0] = '\0';
+        wait_dismiss(app, "No Devices Found", "Put a device in pairing mode and scan again.", 0);
+        open_bluetooth(app);
+        select_stem(app, "bt-scan");
+        return;
+    }
+    str_copy(bt_seen, sizeof(bt_seen), buf);
+    bt_finish(app, 0, "Devices Found", "New devices are at the bottom of the list.", "", "");
+    select_seen_device(app);
 }
 
 static void bt_pair_or_connect(App *app, const Item *item)
@@ -7201,6 +7254,7 @@ static void list_page(App *app, int direction)
     /* Paging does not call move_selection. Reveal a trailing info row
        when the landing spot is the last selectable item. */
     ensure_visible(app);
+    note_selection_move(app);
 }
 
 static void page_action(App *app, int direction)
@@ -7695,10 +7749,6 @@ static void go_back(App *app)
             wifi_paint(app, app->wifi_list_cache, app->wifi_list_rc, 0, 1);
             return;
         }
-        if (kind == JOB_BT_SCAN && app->view == VIEW_BLUETOOTH) {
-            bluetooth_paint(app, app->bt_list_cache, app->bt_list_rc, 0, 1);
-            return;
-        }
     }
     if (app->view == VIEW_INFO) {
         close_info(app);
@@ -7853,6 +7903,7 @@ static void on_y(App *app)
             char *argv[] = {"wifictl", "forget", ssid, NULL};
             str_copy(ssid, sizeof(ssid), item->image[0] ? item->image : item->label);
             run_wait(argv);
+            app->wifi_list_valid = 0;
             open_wifi(app);
             return;
         }
@@ -8262,7 +8313,7 @@ static void move_selection(App *app, int delta)
         app->selected = app->item_count - 1;
     app->selected = skip_info(app, app->selected, delta > 0 ? 1 : -1);
     ensure_visible(app);
-    arm_art_hold(app);
+    note_selection_move(app);
 }
 
 static void side_action(App *app, int sign)
