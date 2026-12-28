@@ -239,9 +239,12 @@ route_hdmi_audio() {
 
 HDMI_STATE=$(cat "${HDMI_STATUS_FILE}" 2>/dev/null)
 
-# Display switching still waits for the launcher. Audio routing does not,
-# so a boot with HDMI already connected can move the sink before sway.
-if pgrep -x onion-launcher >/dev/null 2>&1; then
+# Display switching waits for Sway, so wlr-randr can move HDMI-A-1 and
+# DSI-1 whether the launcher or a game is on screen. Audio routing does
+# not wait, so a boot with HDMI already connected can move the sink
+# before sway starts. Matching the launcher process name missed the
+# running launcher and left DSI-1 disabled after HDMI unplug.
+if pgrep -x sway >/dev/null 2>&1; then
 	HDMI_OUTPUT=$(wlr-randr | awk '/^(HDMI-A|DP|DisplayPort)-[0-9]*/ {print $1}')
 	DSI_OUTPUT=$(wlr-randr | awk '/^DSI-[0-9]/ {print $1}')
 

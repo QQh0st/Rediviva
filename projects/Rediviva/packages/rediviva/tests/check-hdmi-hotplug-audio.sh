@@ -68,6 +68,8 @@ reset_state() {
 	echo "off" > "${WORK}/state/hdmi-profile"
 	echo "0" > "${WORK}/state/pactl-fail"
 	echo "42" > "${WORK}/state/audio.volume"
+	echo "1" > "${WORK}/state/sway-running"
+	: > "${WORK}/pgrep.log"
 	printf '12\n34\n' > "${WORK}/state/sink-inputs"
 }
 
@@ -188,7 +190,14 @@ EOF
 
 cat > "${MOCK}/pgrep" << 'EOF'
 #!/bin/bash
-exit 0
+set -euo pipefail
+printf '%s\n' "$*" >> "${HDMI_TEST_PGREP_LOG}"
+# Only sway counts. onion-launcher is intentionally reported missing so
+# the display switch cannot depend on that process name.
+if [ "${1:-}" = "-x" ] && [ "${2:-}" = "sway" ] && [ "$(cat "${HDMI_TEST_STATE}/sway-running")" = "1" ]; then
+	exit 0
+fi
+exit 1
 EOF
 
 cat > "${MOCK}/killall" << 'EOF'
@@ -207,6 +216,7 @@ run_hotplug() {
 	HDMI_TEST_PACTL_LOG="${WORK}/pactl.log" \
 	HDMI_TEST_WLR_LOG="${WORK}/wlr-randr.log" \
 	HDMI_TEST_KILLALL_LOG="${WORK}/killall.log" \
+	HDMI_TEST_PGREP_LOG="${WORK}/pgrep.log" \
 	PACTL_TIMEOUT=2 \
 	sh "${SCRIPT}"
 }
@@ -222,6 +232,8 @@ assert_contains "${WORK}/state/moved-inputs" "12 -> ${HDMI_SINK}" \
 	"HDMI connect moves sink-input 12"
 assert_contains "${WORK}/state/moved-inputs" "34 -> ${HDMI_SINK}" \
 	"HDMI connect moves sink-input 34"
+assert_contains "${WORK}/pgrep.log" "-x sway" \
+	"HDMI connect asks whether sway is running"
 assert_contains "${WORK}/wlr-randr.log" "--output HDMI-A-1 --preferred --on" \
 	"HDMI connect still switches the HDMI output on"
 assert_contains "${WORK}/pactl.log" "set-sink-mute ${HDMI_SINK} 0" \
@@ -257,6 +269,8 @@ assert_eq "$(cat "${WORK}/state/default-sink")" \
 	"HDMI disconnect restores the H616 codec sink"
 assert_contains "${WORK}/state/moved-inputs" "12 -> ${INTERNAL_SINK}" \
 	"HDMI disconnect moves sink-input 12 back"
+assert_contains "${WORK}/pgrep.log" "-x sway" \
+	"HDMI disconnect asks whether sway is running"
 assert_contains "${WORK}/wlr-randr.log" "--output DSI-1 --preferred --on" \
 	"HDMI disconnect still restores the panel output"
 assert_contains "${WORK}/pactl.log" "set-sink-mute ${INTERNAL_SINK} 0" \
@@ -371,5 +385,50 @@ assert_not_contains "${SYSTEM_UTILS_MK}" "output_monitor" \
 if [ -e "${OUTPUT_MONITOR}" ]; then
 	fail "system-utils still ships output_monitor"
 fi
+
+# Display switching follows sway, not onion-launcher. The mock pgrep
+# reports onion-launcher as missing even while sway is running.
+assert_not_contains "${SCRIPT}" "pgrep -x onion-launcher" \
+	"handle-hdmi-hotplug must not gate display switching on onion-launcher"
+assert_contains "${SCRIPT}" "pgrep -x sway" \
+	"handle-hdmi-hotplug must gate display switching on sway"
+
+# Sway running: unplug restores DSI-1 even though onion-launcher is not found.
+reset_state
+echo "1" > "${WORK}/state/sway-running"
+echo "${HDMI_SINK}" > "${WORK}/state/default-sink"
+echo "disconnected" > "${WORK}/hdmi-status.last"
+run_hotplug
+assert_contains "${WORK}/pgrep.log" "-x sway" \
+	"unplug with sway running checks for sway"
+assert_contains "${WORK}/wlr-randr.log" "--output DSI-1 --preferred --on" \
+	"unplug with sway running restores DSI-1"
+assert_eq "$(cat "${WORK}/state/default-sink")" \
+	"${INTERNAL_SINK}" \
+	"unplug with sway running still restores the internal sink"
+
+# Sway not running: skip wlr-randr, but still route audio.
+reset_state
+echo "0" > "${WORK}/state/sway-running"
+echo "connected" > "${WORK}/hdmi-status.last"
+run_hotplug
+assert_contains "${WORK}/pgrep.log" "-x sway" \
+	"connect without sway still checks for sway"
+assert_eq "$(cat "${WORK}/wlr-randr.log")" "" \
+	"connect without sway does not call wlr-randr"
+assert_eq "$(cat "${WORK}/state/default-sink")" \
+	"${HDMI_SINK}" \
+	"connect without sway still selects the HDMI sink"
+
+reset_state
+echo "0" > "${WORK}/state/sway-running"
+echo "${HDMI_SINK}" > "${WORK}/state/default-sink"
+echo "disconnected" > "${WORK}/hdmi-status.last"
+run_hotplug
+assert_eq "$(cat "${WORK}/wlr-randr.log")" "" \
+	"unplug without sway does not call wlr-randr"
+assert_eq "$(cat "${WORK}/state/default-sink")" \
+	"${INTERNAL_SINK}" \
+	"unplug without sway still restores the internal sink"
 
 echo "PASS: handle-hdmi-hotplug audio switching"
