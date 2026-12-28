@@ -21,13 +21,6 @@ fi
 ### chosen, and the stored headset name is chosen again when it returns.
 pactl load-module module-switch-on-connect blocklist="Dirtywave_M8|DirtyWave_M8|hdmi" 2>/dev/null
 
-### Set up audio routing (Internal or HDMI)
-### hdmi_sense records the connector state. handle-hdmi-hotplug then
-### moves PipeWire to the HDMI sink or back to the H616 codec. This
-### covers a boot with the mini HDMI cable already plugged in.
-/usr/bin/hdmi_sense 2>/dev/null
-/usr/bin/handle-hdmi-hotplug 2>/dev/null || true
-
 ### Set the default audio path, needed for some devices
 if [ ! -z "${DEVICE_PLAYBACK_PATH_SPK}" ]
 then
@@ -51,8 +44,18 @@ fi
 ### to eliminate low audio on some devices.
  amixer -c ${ALSA_PRIMARY_CARD:-0} -q sset "Master" 100%
 
-### Now set the pipewire mixer volume
+### Apply the saved speaker volume before HDMI routing. /usr/bin/volume
+### writes the current default sink, which is still the internal codec
+### at this point. handle-hdmi-hotplug then moves a boot-with-HDMI
+### session to the HDMI sink at 100%.
 /usr/bin/volume ${VOLUME}
+
+### Set up audio routing (Internal or HDMI)
+### hdmi_sense records the connector state. handle-hdmi-hotplug then
+### moves PipeWire to the HDMI sink or back to the H616 codec. This
+### covers a boot with the mini HDMI cable already plugged in.
+/usr/bin/hdmi_sense 2>/dev/null
+/usr/bin/handle-hdmi-hotplug 2>/dev/null || true
 
 ### Run quantum audio hack if exists
 if [ -n "/usr/sbin/quantum" ]; then

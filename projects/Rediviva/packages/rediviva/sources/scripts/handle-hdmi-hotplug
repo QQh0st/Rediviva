@@ -6,11 +6,19 @@
 # hdmi_sense writes /run/hdmi-status.last. This script switches the
 # Wayland outputs and the PipeWire default sink to match that state.
 #
-# Host tests override HDMI_STATUS_FILE, PACTL_TIMEOUT, and PATH.
+# Host tests override HDMI_STATUS_FILE, HDMI_FUNCTIONS_FILE,
+# PACTL_TIMEOUT, and PATH.
 
 # Profile setup is optional so the host test can run this script alone.
 if [ -f /etc/profile ]; then
 	. /etc/profile
+fi
+
+# get_setting lives in 001-functions. Load it when the profile did not.
+if [ -n "${HDMI_FUNCTIONS_FILE:-}" ] && [ -f "${HDMI_FUNCTIONS_FILE}" ]; then
+	. "${HDMI_FUNCTIONS_FILE}"
+elif ! command -v get_setting >/dev/null 2>&1 && [ -f /etc/profile.d/001-functions ]; then
+	. /etc/profile.d/001-functions
 fi
 
 HDMI_STATUS_FILE="${HDMI_STATUS_FILE:-/run/hdmi-status.last}"
@@ -34,7 +42,8 @@ current_default_sink() {
 }
 
 # Leave a Bluetooth headset alone. HDMI plug and unplug must not steal
-# audio from an active bluez_output sink.
+# audio from an active bluez_output sink, and must not mute or change
+# that sink's volume.
 bluetooth_owns_default_sink() {
 	case "$(current_default_sink)" in
 		bluez_output.*)
@@ -147,6 +156,46 @@ move_sink_inputs() {
 	done
 }
 
+# Saved speaker volume. get_setting is used when it is available.
+# Unset or invalid values become 60. The result is clamped to 0..100.
+# This helper never writes audio.volume.
+saved_audio_volume() {
+	vol=""
+
+	if command -v get_setting >/dev/null 2>&1; then
+		vol=$(get_setting "audio.volume" 2>/dev/null || true)
+	fi
+
+	vol=$(printf '%s' "${vol}" | tr -d ' \t\r\n')
+	case "${vol}" in
+		''|*[!0-9]*)
+			vol=60
+			;;
+	esac
+
+	# Drop leading zeros so the shell does not treat the value as octal.
+	vol=$(printf '%s' "${vol}" | sed 's/^0*//')
+	[ -n "${vol}" ] || vol=0
+
+	if [ "${vol}" -gt 100 ]; then
+		vol=100
+	fi
+
+	printf '%s\n' "${vol}"
+}
+
+# Unmute a sink and set its PipeWire volume. Failures stay non-fatal.
+apply_sink_volume() {
+	sink="$1"
+	vol="$2"
+
+	[ -n "${sink}" ] || return 0
+	[ -n "${vol}" ] || return 0
+
+	pactl_run set-sink-mute "${sink}" 0 >/dev/null 2>&1 || true
+	pactl_run set-sink-volume "${sink}" "${vol}%" >/dev/null 2>&1 || true
+}
+
 # Switch PipeWire to HDMI or back to the internal codec.
 # Failures stay local: a missing HDMI sink or a pactl timeout returns
 # without touching the display path.
@@ -154,6 +203,7 @@ route_hdmi_audio() {
 	state="$1"
 	sink=""
 	card=""
+	vol=""
 
 	pactl_ready || return 0
 	bluetooth_owns_default_sink && return 0
@@ -171,12 +221,18 @@ route_hdmi_audio() {
 			[ -n "${sink}" ] || return 0
 			pactl_run set-default-sink "${sink}" >/dev/null 2>&1 || return 0
 			move_sink_inputs "${sink}"
+			# H700 has no HDMI CEC, so HDMI loudness is digital gain.
+			# Drive the HDMI sink at 100% and leave audio.volume alone
+			# so the TV remote remains the loudness control.
+			apply_sink_volume "${sink}" 100
 			;;
 		disconnected)
 			sink=$(find_internal_sink)
 			[ -n "${sink}" ] || return 0
 			pactl_run set-default-sink "${sink}" >/dev/null 2>&1 || return 0
 			move_sink_inputs "${sink}"
+			vol=$(saved_audio_volume)
+			apply_sink_volume "${sink}" "${vol}"
 			;;
 	esac
 }
