@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <dirent.h>
 #include <sys/stat.h>
 
@@ -630,16 +631,17 @@ static void join_path(char *dst, size_t dst_len, const char *dir, const char *na
 }
 
 /* The list may live in this folder or in a parent (one gamelist.xml at the
-   system root, with ./usa/Game.zip entries). Descriptions are not loaded. */
-static int load_gamelist(const char *directory, char *list_dir, size_t list_dir_len, EsEntry **out_items,
-                         int *out_count)
+   system root, with ./usa/Game.zip entries). Descriptions are not loaded.
+   The returned items belong to the eslist cache and must not be freed. */
+static int borrow_gamelist(const char *directory, char *list_dir, size_t list_dir_len, const EsEntry **out_items,
+                           int *out_count)
 {
     *out_items = NULL;
     *out_count = 0;
     list_dir[0] = '\0';
     if (!directory || !eslist_locate(directory, list_dir, list_dir_len))
         return 0;
-    return eslist_load_dir(list_dir, out_items, out_count);
+    return eslist_borrow_dir(list_dir, out_items, out_count);
 }
 
 static void apply_entry(Game *game, const EsEntry *entry)
@@ -648,7 +650,8 @@ static void apply_entry(Game *game, const EsEntry *entry)
         return;
     if (entry->name[0])
         str_copy(game->name, sizeof(game->name), entry->name);
-    if (entry->image[0] && file_exists(entry->image))
+    /* choose_image already kept this path only when the file was on disk. */
+    if (entry->image[0])
         str_copy(game->image, sizeof(game->image), entry->image);
     game->has_rating = entry->has_rating;
     game->rating = entry->has_rating ? entry->rating : 0;
@@ -681,7 +684,7 @@ void catalog_find_image(const char *rompath, char *dst, size_t dst_len)
     char filename[384];
     char rel[384];
     const char *slash;
-    EsEntry *arts = NULL;
+    const EsEntry *arts = NULL;
     int art_count = 0;
     const EsEntry *art;
     if (!dst || dst_len == 0)
@@ -700,7 +703,7 @@ void catalog_find_image(const char *rompath, char *dst, size_t dst_len)
     /* The rom's own folder, not whichever console list was open last.
        A parent gamelist is used when this folder does not have one, and the
        match is the path relative to that file (usa/Game.zip). */
-    load_gamelist(directory, list_dir, sizeof(list_dir), &arts, &art_count);
+    borrow_gamelist(directory, list_dir, sizeof(list_dir), &arts, &art_count);
     if (!eslist_rom_key(list_dir, rompath, rel, sizeof(rel)))
         str_copy(rel, sizeof(rel), filename);
     art = eslist_find(arts, art_count, rel);
@@ -708,7 +711,6 @@ void catalog_find_image(const char *rompath, char *dst, size_t dst_len)
         str_copy(dst, dst_len, art->image);
     else
         guess_image(dst, dst_len, directory, filename);
-    eslist_free(arts, art_count);
 }
 
 static void guess_image(char *dst, size_t dst_len, const char *directory, const char *filename)
@@ -842,34 +844,219 @@ static int ensure_game_cap(Catalog *catalog)
     return 0;
 }
 
+#define SCAN_CACHE_SLOTS 4
+
+typedef struct ScanCache {
+    char directory[512];
+    char system[64];
+    time_t dir_sec;
+    long dir_nsec;
+    char list_path[576];
+    time_t list_sec;
+    long list_nsec;
+    off_t list_size;
+    Game *games;
+    int count;
+    unsigned used;
+} ScanCache;
+
+static ScanCache scan_cache[SCAN_CACHE_SLOTS];
+static unsigned scan_clock;
+
+void catalog_scan_cache_clear(void)
+{
+    int i;
+    for (i = 0; i < SCAN_CACHE_SLOTS; i++) {
+        free(scan_cache[i].games);
+        memset(&scan_cache[i], 0, sizeof(scan_cache[i]));
+    }
+    scan_clock = 0;
+}
+
+static int dir_stamp(const char *path, time_t *sec, long *nsec)
+{
+    struct stat st;
+    if (!path || stat(path, &st) != 0 || !S_ISDIR(st.st_mode))
+        return 0;
+    *sec = st.st_mtime;
+#if defined(__APPLE__)
+    *nsec = st.st_mtimespec.tv_nsec;
+#else
+    *nsec = st.st_mtim.tv_nsec;
+#endif
+    return 1;
+}
+
+static int list_file_stamp(const char *list_dir, char *path, size_t path_len, time_t *sec, long *nsec, off_t *size)
+{
+    struct stat st;
+    path[0] = '\0';
+    *sec = 0;
+    *nsec = 0;
+    *size = 0;
+    if (!list_dir || !list_dir[0])
+        return 1;
+    snprintf(path, path_len, "%s/gamelist.xml", list_dir);
+    if (stat(path, &st) != 0) {
+        snprintf(path, path_len, "%s/miyoogamelist.xml", list_dir);
+        if (stat(path, &st) != 0) {
+            path[0] = '\0';
+            return 1;
+        }
+    }
+    *sec = st.st_mtime;
+    *size = st.st_size;
+#if defined(__APPLE__)
+    *nsec = st.st_mtimespec.tv_nsec;
+#else
+    *nsec = st.st_mtim.tv_nsec;
+#endif
+    return 1;
+}
+
+static int scan_cache_restore(Catalog *catalog, const System *system, const char *directory)
+{
+    time_t dir_sec = 0;
+    long dir_nsec = 0;
+    char list_dir[512];
+    char list_path[576];
+    time_t list_sec = 0;
+    long list_nsec = 0;
+    off_t list_size = 0;
+    const char *sysname = system ? system->name : "";
+    int i;
+    if (!dir_stamp(directory, &dir_sec, &dir_nsec))
+        return 0;
+    list_dir[0] = '\0';
+    eslist_locate(directory, list_dir, sizeof(list_dir));
+    list_file_stamp(list_dir, list_path, sizeof(list_path), &list_sec, &list_nsec, &list_size);
+    for (i = 0; i < SCAN_CACHE_SLOTS; i++) {
+        ScanCache *slot = &scan_cache[i];
+        Game *copy;
+        if (!slot->games || strcmp(slot->directory, directory) != 0 || strcmp(slot->system, sysname) != 0)
+            continue;
+        if (slot->dir_sec != dir_sec || slot->dir_nsec != dir_nsec)
+            continue;
+        if (strcmp(slot->list_path, list_path) != 0 || slot->list_sec != list_sec || slot->list_nsec != list_nsec ||
+            slot->list_size != list_size)
+            continue;
+        copy = NULL;
+        if (slot->count > 0) {
+            copy = malloc((size_t)slot->count * sizeof(Game));
+            if (!copy)
+                return 0;
+            memcpy(copy, slot->games, (size_t)slot->count * sizeof(Game));
+        }
+        free(catalog->games);
+        catalog->games = copy;
+        catalog->game_count = slot->count;
+        catalog->game_cap = slot->count;
+        slot->used = ++scan_clock;
+        return 1;
+    }
+    return 0;
+}
+
+static void scan_cache_store(const Catalog *catalog, const System *system, const char *directory)
+{
+    time_t dir_sec = 0;
+    long dir_nsec = 0;
+    char list_dir[512];
+    char list_path[576];
+    time_t list_sec = 0;
+    long list_nsec = 0;
+    off_t list_size = 0;
+    const char *sysname = system ? system->name : "";
+    int slot = 0;
+    int i;
+    Game *copy = NULL;
+    if (!dir_stamp(directory, &dir_sec, &dir_nsec))
+        return;
+    list_dir[0] = '\0';
+    eslist_locate(directory, list_dir, sizeof(list_dir));
+    list_file_stamp(list_dir, list_path, sizeof(list_path), &list_sec, &list_nsec, &list_size);
+    for (i = 0; i < SCAN_CACHE_SLOTS; i++) {
+        if (!scan_cache[i].games) {
+            slot = i;
+            break;
+        }
+        if (scan_cache[i].used < scan_cache[slot].used)
+            slot = i;
+        if (strcmp(scan_cache[i].directory, directory) == 0 && strcmp(scan_cache[i].system, sysname) == 0) {
+            slot = i;
+            break;
+        }
+    }
+    if (catalog->game_count > 0) {
+        copy = malloc((size_t)catalog->game_count * sizeof(Game));
+        if (!copy)
+            return;
+        memcpy(copy, catalog->games, (size_t)catalog->game_count * sizeof(Game));
+    }
+    free(scan_cache[slot].games);
+    memset(&scan_cache[slot], 0, sizeof(scan_cache[slot]));
+    str_copy(scan_cache[slot].directory, sizeof(scan_cache[slot].directory), directory);
+    str_copy(scan_cache[slot].system, sizeof(scan_cache[slot].system), sysname);
+    scan_cache[slot].dir_sec = dir_sec;
+    scan_cache[slot].dir_nsec = dir_nsec;
+    str_copy(scan_cache[slot].list_path, sizeof(scan_cache[slot].list_path), list_path);
+    scan_cache[slot].list_sec = list_sec;
+    scan_cache[slot].list_nsec = list_nsec;
+    scan_cache[slot].list_size = list_size;
+    scan_cache[slot].games = copy;
+    scan_cache[slot].count = catalog->game_count;
+    scan_cache[slot].used = ++scan_clock;
+}
+
+/* 1 directory, 2 regular file, 0 other or missing. Uses d_type when the
+   filesystem filled it in, and stats only for unknown types and symlinks. */
+static int dirent_kind(const char *full, const struct dirent *entry)
+{
+    struct stat st;
+#ifdef DT_DIR
+    if (entry->d_type == DT_DIR)
+        return 1;
+    if (entry->d_type == DT_REG)
+        return 2;
+    if (entry->d_type != DT_UNKNOWN && entry->d_type != DT_LNK)
+        return 0;
+#endif
+    if (stat(full, &st) != 0)
+        return 0;
+    if (S_ISDIR(st.st_mode))
+        return 1;
+    if (S_ISREG(st.st_mode))
+        return 2;
+    return 0;
+}
+
 int catalog_scan(Catalog *catalog, const System *system, const char *directory)
 {
     DIR *dir;
     struct dirent *entry;
-    EsEntry *arts = NULL;
+    const EsEntry *arts = NULL;
     int art_count = 0;
     char list_dir[512];
 
     catalog->game_count = 0;
     if (!directory || !dir_exists(directory))
         return 0;
-    load_gamelist(directory, list_dir, sizeof(list_dir), &arts, &art_count);
+    if (scan_cache_restore(catalog, system, directory))
+        return catalog->game_count;
+    borrow_gamelist(directory, list_dir, sizeof(list_dir), &arts, &art_count);
     dir = opendir(directory);
-    if (!dir) {
-        eslist_free(arts, art_count);
+    if (!dir)
         return -1;
-    }
 
     while ((entry = readdir(dir)) != NULL) {
         char full[512];
-        struct stat st;
         Game *game;
+        int kind;
         if (entry->d_name[0] == '.')
             continue;
         join_path(full, sizeof(full), directory, entry->d_name);
-        if (stat(full, &st) != 0)
-            continue;
-        if (S_ISDIR(st.st_mode)) {
+        kind = dirent_kind(full, entry);
+        if (kind == 1) {
             if (ignored_dir(entry->d_name))
                 continue;
             if (ensure_game_cap(catalog) != 0)
@@ -883,7 +1070,7 @@ int catalog_scan(Catalog *catalog, const System *system, const char *directory)
                 str_copy(game->system, sizeof(game->system), system->name);
             continue;
         }
-        if (!S_ISREG(st.st_mode))
+        if (kind != 2)
             continue;
         if (system && !catalog_extension_matches(system->extensions, entry->d_name))
             continue;
@@ -905,12 +1092,12 @@ int catalog_scan(Catalog *catalog, const System *system, const char *directory)
             art = eslist_find(arts, art_count, rel);
             apply_entry(game, art);
         }
-        if (!game->image[0])
-            guess_image(game->image, sizeof(game->image), directory, entry->d_name);
+        /* Folder art is resolved when the row is selected. Probing images/
+           for every ROM stalls menu entry on a large list. */
     }
     closedir(dir);
-    eslist_free(arts, art_count);
     if (catalog->game_count > 1)
         qsort(catalog->games, (size_t)catalog->game_count, sizeof(Game), game_compare);
+    scan_cache_store(catalog, system, directory);
     return catalog->game_count;
 }

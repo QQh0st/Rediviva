@@ -12,6 +12,7 @@
 _Static_assert(RATING_EXPERIMENTAL == 4, "rating badge texture table");
 #include "services.h"
 #include "theme.h"
+#include "proc.h"
 #include "upgrade.h"
 #include "util.h"
 
@@ -50,8 +51,15 @@ _Static_assert((SCREEN_W * 2) / 5 == 256, "list art max width is 0.4 of the scre
 _Static_assert(ONION_LIST_LIMIT - ONION_LIST_TOP == 360, "list art max height is the list band");
 #define GRID_COLS 4
 #define GRID_ROWS 3
-/* The time zone picker is one row per zone. zone.tab is a bit over 400. */
-#define UI_MAX_ITEMS 640
+/* Game lists can hold thousands of ROMs. The time zone picker is smaller. */
+#define UI_MAX_ITEMS CATALOG_MAX_GAMES
+#define TEXT_CACHE_SLOTS 96
+#define ART_DEBOUNCE_MS 70
+#define JOB_NONE 0
+#define JOB_WIFI_LIST 1
+#define JOB_WIFI_SCAN 2
+#define JOB_BT_LIST 3
+#define JOB_BT_SCAN 4
 
 /* Bluetooth helper worst-case waits, plus headroom. run_progress adds
    3000 ms of grace before SIGTERM. enable covers stack_up: bounded
@@ -172,6 +180,20 @@ typedef struct TexCache {
     SDL_Texture *tex;
 } TexCache;
 
+/* One rendered string. Font pointer, color, and the clipped text identify it. */
+typedef struct TextCache {
+    TTF_Font *font;
+    char text[192];
+    Uint8 r;
+    Uint8 g;
+    Uint8 b;
+    Uint8 a;
+    SDL_Texture *tex;
+    int w;
+    int h;
+    unsigned used;
+} TextCache;
+
 typedef struct App {
     Catalog catalog;
     Theme theme;
@@ -182,7 +204,7 @@ typedef struct App {
     View view;
     View back_view;
     int home_index;
-    Item items[UI_MAX_ITEMS];
+    Item *items;
     int item_count;
     int selected;
     int scroll;
@@ -207,6 +229,22 @@ typedef struct App {
     int keypad_x;
     int keypad_y;
     TexCache cache[96];
+    TextCache text_cache[TEXT_CACHE_SLOTS];
+    unsigned text_clock;
+    /* Box art decode waits until the selection has been still this long. */
+    Uint32 art_ready_ms;
+    int art_hold;
+    ProcJob job;
+    int job_kind;
+    Uint32 job_started_ms;
+    int job_budget_ms;
+    char job_buf[8192];
+    char wifi_list_cache[8192];
+    int wifi_list_rc;
+    int wifi_list_valid;
+    char bt_list_cache[8192];
+    int bt_list_rc;
+    int bt_list_valid;
     SDL_AudioDeviceID audio_dev;
     int audio_ready;
     /* Set when a playback device disappears. The main loop closes the
@@ -585,6 +623,19 @@ static void open_fonts(App *app)
         app->font_battery = open_role_font(&app->theme.title, clamp_size(app->theme.battery.size, 12, 28));
 }
 
+static void clear_text_cache(App *app)
+{
+    int i;
+    if (!app)
+        return;
+    for (i = 0; i < TEXT_CACHE_SLOTS; i++) {
+        if (app->text_cache[i].tex)
+            SDL_DestroyTexture(app->text_cache[i].tex);
+        memset(&app->text_cache[i], 0, sizeof(app->text_cache[i]));
+    }
+    app->text_clock = 0;
+}
+
 static void clear_cache(App *app)
 {
     int i;
@@ -595,6 +646,7 @@ static void clear_cache(App *app)
         app->cache[i].key[0] = '\0';
         memset(&app->cache[i].stamp, 0, sizeof(app->cache[i].stamp));
     }
+    clear_text_cache(app);
     for (i = 0; i < 5; i++) {
         if (app->rating_tex[i])
             SDL_DestroyTexture(app->rating_tex[i]);
@@ -670,18 +722,33 @@ static int system_has_content(const System *system)
     while ((entry = readdir(dir)) != NULL) {
         char full[512];
         struct stat st;
+        int is_dir = 0;
+        int is_reg = 0;
         if (entry->d_name[0] == '.')
             continue;
         snprintf(full, sizeof(full), "%s/%s", system->path, entry->d_name);
-        if (stat(full, &st) != 0)
+#ifdef DT_DIR
+        if (entry->d_type == DT_DIR)
+            is_dir = 1;
+        else if (entry->d_type == DT_REG)
+            is_reg = 1;
+        else if (entry->d_type != DT_UNKNOWN && entry->d_type != DT_LNK)
             continue;
-        if (S_ISDIR(st.st_mode)) {
+        else
+#endif
+        {
+            if (stat(full, &st) != 0)
+                continue;
+            is_dir = S_ISDIR(st.st_mode);
+            is_reg = S_ISREG(st.st_mode);
+        }
+        if (is_dir) {
             if (strcasecmp(entry->d_name, "images") && strcasecmp(entry->d_name, "Imgs") &&
                 strcasecmp(entry->d_name, "media")) {
                 closedir(dir);
                 return 1;
             }
-        } else if (catalog_extension_matches(system->extensions, entry->d_name)) {
+        } else if (is_reg && catalog_extension_matches(system->extensions, entry->d_name)) {
             closedir(dir);
             return 1;
         }
@@ -718,10 +785,22 @@ static int row_focused(const App *app, int index)
            !row_unselectable(&app->items[index]);
 }
 
+static void arm_art_hold(App *app)
+{
+    if (!app || app->dump_mode) {
+        if (app)
+            app->art_hold = 0;
+        return;
+    }
+    app->art_hold = 1;
+    app->art_ready_ms = SDL_GetTicks() + ART_DEBOUNCE_MS;
+}
+
 static void reset_selection(App *app)
 {
     app->selected = skip_info(app, 0, 1);
     app->scroll = 0;
+    arm_art_hold(app);
 }
 
 static int layout_grid(const App *app)
@@ -766,6 +845,9 @@ static void load_theme_bgm(App *app);
 static void apply_brightness(App *app);
 static void open_services(App *app);
 static void usb_transfer_page(App *app);
+static void wait_dismiss(App *app, const char *title, const char *body, int ok);
+static void bt_finish(App *app, int rc, const char *ok_title, const char *ok_body, const char *fail_title,
+                      const char *fail_body);
 
 static int page_size(const App *app)
 {
@@ -836,7 +918,7 @@ static void ensure_visible(App *app)
 static void add_item(App *app, ItemKind kind, const char *label, int system_index, const char *icon)
 {
     Item *item;
-    if (app->item_count >= (int)(sizeof(app->items) / sizeof(app->items[0])))
+    if (!app->items || app->item_count >= UI_MAX_ITEMS)
         return;
     item = &app->items[app->item_count++];
     memset(item, 0, sizeof(*item));
@@ -962,8 +1044,8 @@ static void append_scanned_games(App *app, int mark_files)
         else
             str_copy(item->label, sizeof(item->label), game->name);
         str_copy(item->image, sizeof(item->image), game->image);
-        if (!game->is_dir && (!item->image[0] || !file_exists(item->image)))
-            catalog_find_image(game->path, item->image, sizeof(item->image));
+        /* Art is resolved for the selected row only. A full-list probe
+           stats every cover before the menu can draw. */
         if (!game->is_dir) {
             item->has_rating = game->has_rating;
             item->rating = game->rating;
@@ -1028,7 +1110,7 @@ static void open_saved_list(App *app, View view, GameList *list, const char *tit
     }
     for (i = 0; i < list->count; i++) {
         Item *item;
-        if (app->item_count >= (int)(sizeof(app->items) / sizeof(app->items[0])))
+        if (!app->items || app->item_count >= UI_MAX_ITEMS)
             break;
         item = &app->items[app->item_count++];
         memset(item, 0, sizeof(*item));
@@ -1660,6 +1742,10 @@ static int app_init(App *app, int dump_mode)
     char favorite_path[576];
     memset(app, 0, sizeof(*app));
     app->dump_mode = dump_mode;
+    app->items = calloc(UI_MAX_ITEMS, sizeof(Item));
+    if (!app->items)
+        return -1;
+    proc_job_init(&app->job);
     catalog_init(&app->catalog);
     theme_defaults(&app->theme);
     env_copy(app->state_dir, sizeof(app->state_dir), "ONION_STATE_DIR", "/storage/.config/onion-launcher");
@@ -1689,6 +1775,11 @@ static int app_init(App *app, int dump_mode)
 
 static void app_shutdown(App *app)
 {
+    proc_cancel(&app->job);
+    catalog_scan_cache_clear();
+    eslist_cache_clear();
+    free(app->items);
+    app->items = NULL;
     free(app->info_game.desc);
     app->info_game.desc = NULL;
     free(app->info_lines);
@@ -1735,28 +1826,77 @@ static const ThemeShadow *shadow_for_font(const App *app, TTF_Font *font)
     return &app->theme.list.shadow;
 }
 
-static void blit_text_surface(App *app, SDL_Surface *surface, int x, int y)
+static SDL_Texture *cached_text(App *app, TTF_Font *font, const char *text, SDL_Color color, int *w, int *h)
 {
-    SDL_Texture *texture;
-    SDL_Rect dest;
+    int i;
+    int slot = 0;
+    SDL_Surface *surface;
+    SDL_Texture *tex;
+    if (!app || !font || !text || !text[0])
+        return NULL;
+    for (i = 0; i < TEXT_CACHE_SLOTS; i++) {
+        TextCache *hit = &app->text_cache[i];
+        if (hit->tex && hit->font == font && hit->r == color.r && hit->g == color.g && hit->b == color.b &&
+            hit->a == color.a && strcmp(hit->text, text) == 0) {
+            hit->used = ++app->text_clock;
+            if (w)
+                *w = hit->w;
+            if (h)
+                *h = hit->h;
+            return hit->tex;
+        }
+        if (!hit->tex)
+            slot = i;
+        else if (app->text_cache[slot].tex && hit->used < app->text_cache[slot].used)
+            slot = i;
+    }
+    surface = TTF_RenderUTF8_Blended(font, text, color);
     if (!surface)
-        return;
-    texture = SDL_CreateTextureFromSurface(app->renderer, surface);
+        return NULL;
+    tex = SDL_CreateTextureFromSurface(app->renderer, surface);
+    if (!tex) {
+        SDL_FreeSurface(surface);
+        return NULL;
+    }
+    if (app->text_cache[slot].tex)
+        SDL_DestroyTexture(app->text_cache[slot].tex);
+    app->text_cache[slot].font = font;
+    str_copy(app->text_cache[slot].text, sizeof(app->text_cache[slot].text), text);
+    app->text_cache[slot].r = color.r;
+    app->text_cache[slot].g = color.g;
+    app->text_cache[slot].b = color.b;
+    app->text_cache[slot].a = color.a;
+    app->text_cache[slot].tex = tex;
+    app->text_cache[slot].w = surface->w;
+    app->text_cache[slot].h = surface->h;
+    app->text_cache[slot].used = ++app->text_clock;
+    if (w)
+        *w = surface->w;
+    if (h)
+        *h = surface->h;
+    SDL_FreeSurface(surface);
+    return tex;
+}
+
+static void blit_text(App *app, SDL_Texture *texture, int x, int y, int w, int h)
+{
+    SDL_Rect dest;
     if (!texture)
         return;
     dest.x = x;
     dest.y = y;
-    dest.w = surface->w;
-    dest.h = surface->h;
+    dest.w = w;
+    dest.h = h;
     SDL_RenderCopy(app->renderer, texture, NULL, &dest);
-    SDL_DestroyTexture(texture);
 }
 
 static void draw_text(App *app, TTF_Font *font, const char *text, int x, int y, SDL_Color color, int max_w)
 {
-    SDL_Surface *surface;
     char clipped[192];
     const ThemeShadow *shadow;
+    SDL_Texture *texture;
+    int tw = 0;
+    int th = 0;
     if (!font || !text || !text[0])
         return;
     str_copy(clipped, sizeof(clipped), text);
@@ -1778,17 +1918,11 @@ static void draw_text(App *app, TTF_Font *font, const char *text, int x, int y, 
             shadow->color.set ? shadow->color.b : 0,
             (Uint8)(shadow->alpha > 255 ? 255 : shadow->alpha)
         };
-        surface = TTF_RenderUTF8_Blended(font, clipped, sc);
-        if (surface) {
-            blit_text_surface(app, surface, x + shadow->dx, y + shadow->dy);
-            SDL_FreeSurface(surface);
-        }
+        texture = cached_text(app, font, clipped, sc, &tw, &th);
+        blit_text(app, texture, x + shadow->dx, y + shadow->dy, tw, th);
     }
-    surface = TTF_RenderUTF8_Blended(font, clipped, color);
-    if (!surface)
-        return;
-    blit_text_surface(app, surface, x, y);
-    SDL_FreeSurface(surface);
+    texture = cached_text(app, font, clipped, color, &tw, &th);
+    blit_text(app, texture, x, y, tw, th);
 }
 
 static int battery_percent(void)
@@ -2913,6 +3047,10 @@ static void draw_list_art(App *app, const Item *item)
     if (!list_shows_art(app) || !item)
         return;
     list_art_anchor(app, &slot, &label_y);
+    /* Rapid scrolling keeps the previous decode off the critical path.
+       The selected cover loads after the cursor has been still briefly. */
+    if (app->art_hold && !app->dump_mode && !SDL_TICKS_PASSED(SDL_GetTicks(), app->art_ready_ms))
+        return;
     if (item->image[0] && file_exists(item->image)) {
         art = cached_texture(app, item->image);
         if (!art)
@@ -3641,9 +3779,37 @@ static void draw_info(App *app)
     draw_onion_footer(app, footer_legend(app), NULL);
 }
 
+static void ensure_selected_art(App *app)
+{
+    Item *item;
+    if (!app || !list_shows_art(app) || app->selected < 0 || app->selected >= app->item_count)
+        return;
+    /* Path probes for folder art wait with the decode. Rapid scrolling
+       should not stat images/ for every row the cursor passes. */
+    if (app->art_hold && !app->dump_mode && !SDL_TICKS_PASSED(SDL_GetTicks(), app->art_ready_ms))
+        return;
+    item = &app->items[app->selected];
+    if (item->kind != KIND_GAME || item->image[0])
+        return;
+    if (app->view == VIEW_GAMES && item->game_index >= 0 && item->game_index < app->catalog.game_count) {
+        Game *game = &app->catalog.games[item->game_index];
+        if (!game->is_dir) {
+            if (!game->image[0])
+                catalog_find_image(game->path, game->image, sizeof(game->image));
+            str_copy(item->image, sizeof(item->image), game->image);
+        }
+        return;
+    }
+    if (app->view == VIEW_FAVORITES && item->game_index >= 0 && item->game_index < app->favorites.count)
+        catalog_find_image(app->favorites.entries[item->game_index].rompath, item->image, sizeof(item->image));
+}
+
 static void draw_list(App *app)
 {
     int page;
+    if (app->art_hold && (app->dump_mode || SDL_TICKS_PASSED(SDL_GetTicks(), app->art_ready_ms)))
+        app->art_hold = 0;
+    ensure_selected_art(app);
     if (app->view == VIEW_INFO) {
         draw_info(app);
         return;
@@ -4082,6 +4248,8 @@ static void launch_command(App *app, const char *command, const ListEntry *entry
        WirePlumber has not finished moving. */
     open_menu_audio(app);
     poll_menu_audio(app);
+    /* A game or a ROM scan tool can add files while the launcher is hidden. */
+    catalog_scan_cache_clear();
     if (entry && entry->rompath[0]) {
         gamelist_push_front(&app->recents, entry);
         gamelist_save(&app->recents);
@@ -4685,13 +4853,39 @@ static void add_netplay_rows(App *app)
     add_net(app, "Stop Netplay Link", "netplay-stop", "");
 }
 
-static void open_wifi(App *app)
+static void wifi_fill_networks(App *app, char *buf, int rc)
 {
-    char buf[8192];
-    char *argv[] = {"wifictl", "list", NULL};
     char *cursor;
     int networks = 0;
-    int rc;
+    if (rc == 2) {
+        add_item(app, KIND_INFO, "No Wi-Fi Adapter", -1, NULL);
+        return;
+    }
+    for (cursor = buf; cursor && *cursor && app->item_count < UI_MAX_ITEMS - 3;) {
+        char *nl = strchr(cursor, '\n');
+        char *state = NULL;
+        char *ssid = NULL;
+        if (nl)
+            *nl = '\0';
+        if (split_wifi_row(cursor, &state, &ssid) == 0 && ssid[0] && !has_ssid(app, ssid)) {
+            add_net(app, ssid, "ssid", ssid);
+            networks++;
+            if (strcmp(state, "connected") == 0)
+                str_copy(app->items[app->item_count - 1].badge, sizeof(app->items[0].badge), "Connected");
+            else if (strcmp(state, "known") == 0)
+                str_copy(app->items[app->item_count - 1].badge, sizeof(app->items[0].badge), "Saved");
+        }
+        if (!nl)
+            break;
+        cursor = nl + 1;
+    }
+    if (networks == 0)
+        add_item(app, KIND_INFO, "No Networks Yet. Use Search for Wi-Fi Networks.", -1, NULL);
+}
+
+static void wifi_paint(App *app, char *buf, int rc, int scanning, int keep_sel)
+{
+    int keep = app->selected;
     app->view = VIEW_WIFI;
     app->back_view = VIEW_SETTINGS;
     app->item_count = 0;
@@ -4701,39 +4895,53 @@ static void open_wifi(App *app)
     add_net(app, "Disable Wi-Fi", "wifi-off", "");
     add_net(app, "Network Details", "wifi-status", "");
     add_net(app, "Search for Wi-Fi Networks", "wifi-scan", "");
-    /* Offscreen dumps must not list the host's networks. */
-    buf[0] = '\0';
-    if (app->dump_mode)
-        rc = 0;
-    else
-        rc = run_capture_rc(argv, buf, sizeof(buf));
-    if (rc == 2) {
-        add_item(app, KIND_INFO, "No Wi-Fi Adapter", -1, NULL);
-    } else {
-        for (cursor = buf; cursor && *cursor && app->item_count < UI_MAX_ITEMS - 3;) {
-            char *nl = strchr(cursor, '\n');
-            char *state = NULL;
-            char *ssid = NULL;
-            if (nl)
-                *nl = '\0';
-            if (split_wifi_row(cursor, &state, &ssid) == 0 && ssid[0] && !has_ssid(app, ssid)) {
-                add_net(app, ssid, "ssid", ssid);
-                networks++;
-                if (strcmp(state, "connected") == 0)
-                    str_copy(app->items[app->item_count - 1].badge, sizeof(app->items[0].badge), "Connected");
-                else if (strcmp(state, "known") == 0)
-                    str_copy(app->items[app->item_count - 1].badge, sizeof(app->items[0].badge), "Saved");
-            }
-            if (!nl)
-                break;
-            cursor = nl + 1;
-        }
-        if (networks == 0)
-            add_item(app, KIND_INFO, "No Networks Yet. Use Search for Wi-Fi Networks.", -1, NULL);
-    }
+    /* Keep the last network list on screen while a scan is in flight. */
+    if (!scanning || (buf && buf[0]) || rc == 2)
+        wifi_fill_networks(app, buf, rc);
+    if (scanning)
+        add_item(app, KIND_INFO, "Scanning...", -1, NULL);
     add_netplay_rows(app);
     refresh_wifi_link(app);
-    reset_selection(app);
+    if (keep_sel && keep >= 0 && keep < app->item_count) {
+        app->selected = keep;
+        ensure_visible(app);
+    } else {
+        reset_selection(app);
+    }
+}
+
+static void start_menu_job(App *app, int kind, char *const argv[], int budget_ms)
+{
+    proc_cancel(&app->job);
+    app->job_kind = kind;
+    app->job_buf[0] = '\0';
+    app->job_started_ms = SDL_GetTicks();
+    app->job_budget_ms = budget_ms;
+    if (proc_start(&app->job, argv, app->job_buf, sizeof(app->job_buf)) != 0) {
+        app->job_kind = JOB_NONE;
+        app->job_buf[0] = '\0';
+        app->job_budget_ms = 0;
+    }
+}
+
+static void open_wifi(App *app)
+{
+    char *argv[] = {"wifictl", "list", NULL};
+    /* Offscreen dumps must not list the host's networks. */
+    if (app->dump_mode) {
+        char empty[1];
+        empty[0] = '\0';
+        wifi_paint(app, empty, 0, 0, 0);
+        return;
+    }
+    if (app->wifi_list_valid) {
+        char copy[8192];
+        str_copy(copy, sizeof(copy), app->wifi_list_cache);
+        wifi_paint(app, copy, app->wifi_list_rc, 0, 0);
+        return;
+    }
+    wifi_paint(app, app->wifi_list_cache, app->wifi_list_rc, 1, 0);
+    start_menu_job(app, JOB_WIFI_LIST, argv, 15000);
 }
 
 /* Last scan, kept until Bluetooth is opened from Settings. list only
@@ -4977,11 +5185,12 @@ static void bt_seen_drop(const char *mac)
     str_copy(bt_seen, sizeof(bt_seen), out);
 }
 
-static void open_bluetooth(App *app)
+static int bt_nonempty_lines(const char *text);
+static void select_seen_device(App *app);
+
+static void bluetooth_paint(App *app, char *buf, int rc, int scanning, int keep_sel)
 {
-    char buf[8192];
-    char *argv[] = {"rediviva-bluetooth", "list", NULL};
-    int rc;
+    int keep = app->selected;
     app->view = VIEW_BLUETOOTH;
     app->back_view = VIEW_SETTINGS;
     app->item_count = 0;
@@ -4992,22 +5201,112 @@ static void open_bluetooth(App *app)
     add_net(app, "Bluetooth Details", "bt-info", "");
     add_net(app, "Audio Output", "bt-audio", "");
     add_net(app, "Scan for Devices", "bt-scan", "");
-    /* Offscreen dumps must not list the host's adapters or devices. */
-    if (app->dump_mode) {
-        rc = 0;
-        buf[0] = '\0';
-    } else {
-        rc = run_capture_rc_to(argv, buf, sizeof(buf), BT_MS_LIST);
-    }
+    /* Keep paired and previously seen devices visible during a scan. */
     if (rc != 2)
         bt_apply_text(app, buf);
     if (rc != 2 && !app->dump_mode)
         bt_apply_text(app, bt_seen);
-    if (rc == 2)
+    if (scanning)
+        add_item(app, KIND_INFO, "Scanning...", -1, NULL);
+    else if (rc == 2)
         add_item(app, KIND_INFO, "No Bluetooth Adapter.", -1, NULL);
     else if (bt_device_rows(app) == 0)
         add_item(app, KIND_INFO, "No devices yet. Use Scan for Devices.", -1, NULL);
-    reset_selection(app);
+    if (keep_sel && keep >= 0 && keep < app->item_count) {
+        app->selected = keep;
+        ensure_visible(app);
+    } else {
+        reset_selection(app);
+    }
+}
+
+static void open_bluetooth(App *app)
+{
+    char *argv[] = {"rediviva-bluetooth", "list", NULL};
+    if (app->dump_mode) {
+        char empty[1];
+        empty[0] = '\0';
+        bluetooth_paint(app, empty, 0, 0, 0);
+        return;
+    }
+    if (app->bt_list_valid) {
+        char copy[8192];
+        str_copy(copy, sizeof(copy), app->bt_list_cache);
+        bluetooth_paint(app, copy, app->bt_list_rc, 0, 0);
+        return;
+    }
+    bluetooth_paint(app, app->bt_list_cache, app->bt_list_rc, 1, 0);
+    start_menu_job(app, JOB_BT_LIST, argv, BT_MS_LIST);
+}
+
+static void finish_menu_job(App *app)
+{
+    int kind = app->job_kind;
+    int rc = app->job.status;
+    app->job_kind = JOB_NONE;
+    if (kind == JOB_WIFI_LIST) {
+        str_copy(app->wifi_list_cache, sizeof(app->wifi_list_cache), app->job_buf);
+        app->wifi_list_rc = rc;
+        app->wifi_list_valid = 1;
+        if (app->view == VIEW_WIFI) {
+            char copy[8192];
+            str_copy(copy, sizeof(copy), app->wifi_list_cache);
+            wifi_paint(app, copy, rc, 0, 1);
+        }
+        return;
+    }
+    if (kind == JOB_WIFI_SCAN) {
+        app->wifi_list_valid = 0;
+        if (app->view == VIEW_WIFI) {
+            open_wifi(app);
+            select_stem(app, "wifi-scan");
+            select_stem(app, "ssid");
+        }
+        return;
+    }
+    if (kind == JOB_BT_LIST) {
+        str_copy(app->bt_list_cache, sizeof(app->bt_list_cache), app->job_buf);
+        app->bt_list_rc = rc;
+        app->bt_list_valid = 1;
+        if (app->view == VIEW_BLUETOOTH) {
+            char copy[8192];
+            str_copy(copy, sizeof(copy), app->bt_list_cache);
+            bluetooth_paint(app, copy, rc, 0, 1);
+        }
+        return;
+    }
+    if (kind == JOB_BT_SCAN) {
+        if (rc != 0) {
+            if (app->view != VIEW_BLUETOOTH)
+                return;
+            if (rc == 1) {
+                wait_dismiss(app, "Bluetooth Is Off", "Enable Bluetooth, then scan again.", 0);
+                open_bluetooth(app);
+                select_stem(app, "bt-on");
+                return;
+            }
+            if (rc == 2) {
+                bt_finish(app, 2, "", "", "", "");
+                select_stem(app, "bt-scan");
+                return;
+            }
+            bt_finish(app, rc == 3 || rc < 0 ? 3 : rc, "", "", "Scan Failed", "The scan did not finish.");
+            select_stem(app, "bt-scan");
+            return;
+        }
+        if (bt_nonempty_lines(app->job_buf) == 0) {
+            bt_seen[0] = '\0';
+            if (app->view == VIEW_BLUETOOTH)
+                bluetooth_paint(app, app->bt_list_cache, app->bt_list_rc, 0, 1);
+            return;
+        }
+        str_copy(bt_seen, sizeof(bt_seen), app->job_buf);
+        app->bt_list_valid = 0;
+        if (app->view == VIEW_BLUETOOTH) {
+            open_bluetooth(app);
+            select_seen_device(app);
+        }
+    }
 }
 
 static void open_btinfo(App *app)
@@ -5514,6 +5813,7 @@ static void wifi_notice(App *app, int rc, const char *ok_title, const char *ok_b
         title = "No Wi-Fi Adapter";
     }
     wait_dismiss(app, title, body, ok);
+    app->wifi_list_valid = 0;
     open_wifi(app);
 }
 
@@ -5595,6 +5895,7 @@ static void bt_enable(App *app)
     char buf[64];
     char *argv[] = {"rediviva-bluetooth", "enable", NULL};
     int rc = run_progress(app, argv, NULL, buf, sizeof(buf), BT_MS_ENABLE, "Enabling Bluetooth");
+    app->bt_list_valid = 0;
     bt_finish(app, rc, "Bluetooth On", "Bluetooth is on.", "Bluetooth Could Not Start", "Bluetooth did not turn on.");
     select_stem(app, "bt-on");
 }
@@ -5604,6 +5905,7 @@ static void bt_disable(App *app)
     char buf[64];
     char *argv[] = {"rediviva-bluetooth", "disable", NULL};
     int rc = run_progress(app, argv, NULL, buf, sizeof(buf), BT_MS_DISABLE, "Disabling Bluetooth");
+    app->bt_list_valid = 0;
     if (rc == 0)
         bt_seen[0] = '\0';
     bt_finish(app, rc, "Bluetooth Off", "Bluetooth is off.", "Bluetooth Could Not Stop", "Bluetooth did not turn off.");
@@ -5627,47 +5929,12 @@ static int bt_nonempty_lines(const char *text)
 
 static void bluetooth_scan(App *app)
 {
-    char status_buf[512];
-    char buf[8192];
-    char state[32];
-    char *status[] = {"rediviva-bluetooth", "status", NULL};
     char *scan[] = {"rediviva-bluetooth", "scan", "12", NULL};
-    int rc;
-    state[0] = '\0';
-    rc = run_capture_rc_to(status, status_buf, sizeof(status_buf), BT_MS_STATUS);
-    if (rc == 3 || rc < 0) {
-        bt_finish(app, 3, "", "", "Scan Failed", "The scan did not finish.");
-        select_stem(app, "bt-scan");
-        return;
-    }
-    status_field(status_buf, "state", state, sizeof(state));
-    if (strcmp(state, "disabled") == 0) {
-        wait_dismiss(app, "Bluetooth Is Off", "Enable Bluetooth, then scan again.", 0);
-        open_bluetooth(app);
-        select_stem(app, "bt-on");
-        return;
-    }
-    if (rc == 2 || strcmp(state, "no-adapter") == 0) {
-        bt_finish(app, 2, "", "", "", "");
-        select_stem(app, "bt-scan");
-        return;
-    }
-    rc = run_progress(app, scan, NULL, buf, sizeof(buf), BT_MS_SCAN, "Scanning");
-    if (rc != 0) {
-        bt_finish(app, rc, "", "", "Scan Failed", "The scan did not finish.");
-        select_stem(app, "bt-scan");
-        return;
-    }
-    if (bt_nonempty_lines(buf) == 0) {
-        bt_seen[0] = '\0';
-        wait_dismiss(app, "No Devices Found", "Put a device in pairing mode and scan again.", 0);
-        open_bluetooth(app);
-        select_stem(app, "bt-scan");
-        return;
-    }
-    str_copy(bt_seen, sizeof(bt_seen), buf);
-    bt_finish(app, 0, "Devices Found", "New devices are at the bottom of the list.", "", "");
-    select_seen_device(app);
+    /* Discovery stays on the Bluetooth list. The helper reports a disabled
+       radio or a missing adapter when the scan exits, so this path does
+       not wait on a status probe first. D-pad and B keep working. */
+    bluetooth_paint(app, app->bt_list_cache, app->bt_list_rc, 1, 1);
+    start_menu_job(app, JOB_BT_SCAN, scan, BT_MS_SCAN);
 }
 
 static void bt_pair_or_connect(App *app, const Item *item)
@@ -5895,6 +6162,7 @@ static void activate_net(App *app, const Item *item)
         show_status(app, "Enabling Wi-Fi");
         rediviva_set("wifi.enabled", "1");
         run_wait(argv);
+        app->wifi_list_valid = 0;
         open_wifi(app);
     } else if (strcmp(stem, "wifi-status") == 0) {
         open_netinfo(app);
@@ -5902,16 +6170,15 @@ static void activate_net(App *app, const Item *item)
         char *argv[] = {"wifictl", "disable", NULL};
         rediviva_set("wifi.enabled", "0");
         run_wait(argv);
+        app->wifi_list_valid = 0;
         open_wifi(app);
     }
     else if (strcmp(stem, "wifi-scan") == 0)
     {
-        char buf[64];
         char *argv[] = {"wifictl", "scan", NULL};
-        run_progress(app, argv, NULL, buf, sizeof(buf), 20000, "Searching for Networks");
-        open_wifi(app);
-        select_stem(app, "wifi-scan");
-        select_stem(app, "ssid");
+        app->wifi_list_valid = 0;
+        wifi_paint(app, app->wifi_list_cache, app->wifi_list_rc, 1, 1);
+        start_menu_job(app, JOB_WIFI_SCAN, argv, 20000);
     }
     else if (strcmp(stem, "ssid") == 0)
     {
@@ -7418,6 +7685,21 @@ static void activate(App *app)
 
 static void go_back(App *app)
 {
+    if (app->job.running) {
+        int kind = app->job_kind;
+        proc_cancel(&app->job);
+        app->job_kind = JOB_NONE;
+        /* B cancels an in-flight scan and stays on the menu. A list load
+           that the user backs out of is dropped with the screen. */
+        if (kind == JOB_WIFI_SCAN && app->view == VIEW_WIFI) {
+            wifi_paint(app, app->wifi_list_cache, app->wifi_list_rc, 0, 1);
+            return;
+        }
+        if (kind == JOB_BT_SCAN && app->view == VIEW_BLUETOOTH) {
+            bluetooth_paint(app, app->bt_list_cache, app->bt_list_rc, 0, 1);
+            return;
+        }
+    }
     if (app->view == VIEW_INFO) {
         close_info(app);
         return;
@@ -7980,6 +8262,7 @@ static void move_selection(App *app, int delta)
         app->selected = app->item_count - 1;
     app->selected = skip_info(app, app->selected, delta > 0 ? 1 : -1);
     ensure_visible(app);
+    arm_art_hold(app);
 }
 
 static void side_action(App *app, int sign)
@@ -8197,6 +8480,17 @@ static int idle_timeout_ms(const App *app, int repeat_delta, Uint32 next_repeat,
         timeout = until_battery;
     if (until_wifi < timeout)
         timeout = until_wifi;
+    if (app->job.running && timeout > 30)
+        timeout = 30;
+    if (app->art_hold) {
+        int until_art;
+        if (SDL_TICKS_PASSED(now, app->art_ready_ms))
+            until_art = 0;
+        else
+            until_art = (int)(app->art_ready_ms - now);
+        if (until_art < timeout)
+            timeout = until_art;
+    }
     if (timeout > 1000)
         timeout = 1000;
     if (timeout < 0)
@@ -8621,6 +8915,18 @@ int ui_run(void)
             if (refresh_idle_status(&app, &shown, &next_battery))
                 dirty = 1;
         }
+        if (app.job.running && app.job_budget_ms > 0 &&
+            SDL_TICKS_PASSED(SDL_GetTicks(), app.job_started_ms + (Uint32)app.job_budget_ms)) {
+            proc_cancel(&app.job);
+            app.job.status = 3;
+            finish_menu_job(&app);
+            dirty = 1;
+        } else if (app.job.running && proc_poll(&app.job) == 0) {
+            finish_menu_job(&app);
+            dirty = 1;
+        }
+        if (app.art_hold && SDL_TICKS_PASSED(SDL_GetTicks(), app.art_ready_ms))
+            dirty = 1;
         poll_menu_audio(&app);
         if (app.quit_after)
             running = 0;

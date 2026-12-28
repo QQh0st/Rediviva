@@ -5,6 +5,7 @@
 #include "eslist.h"
 #include "json.h"
 #include "lists.h"
+#include "proc.h"
 #include "ratings.h"
 #include "services.h"
 #include "theme.h"
@@ -18,6 +19,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -2667,6 +2669,143 @@ static void test_dsperate_version(const char *root)
     unsetenv("ONION_DSPERATE_STATES");
 }
 
+static double mono_ms(void)
+{
+    struct timespec ts;
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    return (double)ts.tv_sec * 1000.0 + (double)ts.tv_nsec / 1e6;
+}
+
+static void test_large_catalog(const char *root)
+{
+    char roms[512];
+    char list[576];
+    char images[576];
+    char path[640];
+    Catalog catalog;
+    System system;
+    FILE *xml;
+    int i;
+    int named = 0;
+    double t0, first_ms, again_ms;
+    EsEntry *items = NULL;
+    int count = 0;
+
+    snprintf(roms, sizeof(roms), "%s/snes-large", root);
+    snprintf(images, sizeof(images), "%s/images", roms);
+    mkdir(roms, 0755);
+    mkdir(images, 0755);
+    snprintf(list, sizeof(list), "%s/gamelist.xml", roms);
+    xml = fopen(list, "w");
+    if (!xml) {
+        expect(0, "large gamelist create");
+        return;
+    }
+    fputs("<gameList>\n", xml);
+    for (i = 0; i < 3000; i++) {
+        FILE *rom;
+        snprintf(path, sizeof(path), "%s/Game%04d.sfc", roms, i);
+        rom = fopen(path, "w");
+        if (rom) {
+            fputs("rom", rom);
+            fclose(rom);
+        }
+        if (i % 4 == 0) {
+            FILE *png;
+            snprintf(path, sizeof(path), "%s/Game%04d.png", images, i);
+            png = fopen(path, "w");
+            if (png) {
+                fputs("png", png);
+                fclose(png);
+            }
+        }
+        fprintf(xml,
+                "<game><path>./Game%04d.sfc</path><name>Title %04d</name>"
+                "<image>./images/Game%04d.png</image><rating>0.75</rating></game>\n",
+                i, i, i);
+    }
+    fputs("</gameList>\n", xml);
+    fclose(xml);
+
+    memset(&system, 0, sizeof(system));
+    str_copy(system.name, sizeof(system.name), "snes");
+    str_copy(system.path, sizeof(system.path), roms);
+    str_copy(system.extensions, sizeof(system.extensions), ".sfc");
+    catalog_init(&catalog);
+    eslist_cache_clear();
+    catalog_scan_cache_clear();
+
+    t0 = mono_ms();
+    expect(catalog_scan(&catalog, &system, roms) == 3000, "large scan sees 3000 roms");
+    first_ms = mono_ms() - t0;
+    for (i = 0; i < catalog.game_count; i++) {
+        if (strcmp(catalog.games[i].name, "Title 0042") == 0) {
+            named = 1;
+            expect(catalog.games[i].has_rating, "large scan keeps the gamelist rating");
+        }
+    }
+    expect(named, "large scan matched Title 0042");
+    named = 0;
+    for (i = 0; i < catalog.game_count; i++) {
+        if (strcmp(catalog.games[i].name, "Title 0000") == 0 && strstr(catalog.games[i].image, "Game0000.png"))
+            named = 1;
+    }
+    expect(named, "large scan keeps gamelist art for Title 0000");
+    expect(eslist_load_dir(roms, &items, &count) == 0 && count == 3000, "large gamelist loads 3000 entries");
+    expect(eslist_find(items, count, "Game2999.sfc") != NULL, "copied list still finds the last rom");
+    eslist_free(items, count);
+
+    t0 = mono_ms();
+    expect(catalog_scan(&catalog, &system, roms) == 3000, "cached rescan still sees 3000 roms");
+    again_ms = mono_ms() - t0;
+    expect(again_ms <= first_ms + 5.0 || again_ms < 40.0, "a second scan reuses the directory cache");
+
+    /* A gamelist rewrite must miss the cache even if the folder listing is unchanged. */
+    write_text(list,
+               "<gameList><game><path>./Game0000.sfc</path><name>Renamed Zero</name>"
+               "<rating>0.10</rating></game></gameList>\n");
+    expect(catalog_scan(&catalog, &system, roms) == 3000, "scan after gamelist edit still lists the roms");
+    named = 0;
+    for (i = 0; i < catalog.game_count; i++) {
+        if (strcmp(catalog.games[i].name, "Renamed Zero") == 0)
+            named = 1;
+        expect(strcmp(catalog.games[i].name, "Title 0042") != 0, "stale gamelist titles are not reused");
+    }
+    expect(named, "gamelist mtime change reloads metadata");
+
+    snprintf(path, sizeof(path), "%s/Game3000.sfc", roms);
+    write_text(path, "rom");
+    expect(catalog_scan(&catalog, &system, roms) == 3001, "directory mtime change picks up a new rom");
+
+    printf("large_catalog first_ms=%.1f cached_ms=%.1f\n", first_ms, again_ms);
+    catalog_free(&catalog);
+    catalog_scan_cache_clear();
+    eslist_cache_clear();
+}
+
+static void test_proc_cancel(void)
+{
+    ProcJob job;
+    char buf[64];
+    char *argv[] = {"sleep", "8", NULL};
+    double t0;
+    int spins;
+    pid_t pid;
+
+    proc_job_init(&job);
+    expect(proc_start(&job, argv, buf, sizeof(buf)) == 0, "slow helper starts");
+    expect(job.running, "slow helper is running");
+    pid = job.pid;
+    t0 = mono_ms();
+    for (spins = 0; spins < 5; spins++)
+        expect(proc_poll(&job) == 1, "poll stays non-blocking while the helper sleeps");
+    expect(mono_ms() - t0 < 500.0, "five polls do not wait for the helper");
+    proc_cancel(&job);
+    expect(!job.running, "cancel stops the helper");
+    expect(job.fd < 0, "cancel closes the capture pipe");
+    expect(pid > 0 && waitpid(pid, NULL, WNOHANG) < 0, "cancel leaves no unreaped child");
+}
+
 int main(void)
 {
     char root[] = "/tmp/onion-launcher-test-XXXXXX";
@@ -2698,6 +2837,8 @@ int main(void)
     test_bgm_gapless(root);
     test_ui_ready(root);
     test_dsperate_version(root);
+    test_large_catalog(root);
+    test_proc_cancel();
     if (failures) {
         fprintf(stderr, "%d failure(s)\n", failures);
         return 1;

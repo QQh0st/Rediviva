@@ -4,7 +4,7 @@
 #include <stddef.h>
 
 #define CATALOG_MAX_SYSTEMS 160
-#define CATALOG_MAX_GAMES 4096
+#define CATALOG_MAX_GAMES 8192
 
 typedef struct System {
     char name[64];
@@ -45,6 +45,9 @@ void catalog_free(Catalog *catalog);
 int catalog_load(Catalog *catalog, const char *es_systems_path, const char *rom_prefix);
 
 int catalog_scan(Catalog *catalog, const System *system, const char *directory);
+
+/* Drop cached directory scans. The next catalog_scan reads the folder again. */
+void catalog_scan_cache_clear(void);
 
 int catalog_build_command(const System *system, const char *rom_path, char *dst, size_t dst_len);
 
