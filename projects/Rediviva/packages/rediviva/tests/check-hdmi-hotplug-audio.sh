@@ -4,8 +4,12 @@
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+REPO_ROOT="$(cd "${ROOT}/../../../.." && pwd)"
 SCRIPT="${ROOT}/sources/scripts/handle-hdmi-hotplug"
 AUDIO_BOOT="${ROOT}/autostart/050-audio"
+SWAY_INIT="${REPO_ROOT}/projects/Rediviva/packages/wayland/compositor/sway/autostart/111-sway-init"
+SYSTEM_UTILS_MK="${REPO_ROOT}/projects/Rediviva/packages/sysutils/system-utils/package.mk"
+OUTPUT_MONITOR="${REPO_ROOT}/projects/Rediviva/packages/sysutils/system-utils/sources/scripts/output_monitor"
 WORK="$(mktemp -d)"
 trap 'rm -rf "${WORK}"' EXIT
 
@@ -41,6 +45,7 @@ assert_not_contains() {
 
 sh -n "${SCRIPT}"
 sh -n "${AUDIO_BOOT}"
+bash -n "${SWAY_INIT}"
 
 MOCK="${WORK}/bin"
 mkdir -p "${MOCK}" "${WORK}/state"
@@ -352,6 +357,19 @@ if [ "${master_line}" -ge "${sense_line}" ]; then
 fi
 if [ "${volume_line}" -ge "${sense_line}" ]; then
 	fail "050-audio must invoke /usr/bin/volume before /usr/bin/hdmi_sense"
+fi
+
+# Rediviva owns HDMI display and audio hotplug. The old output_monitor
+# script looked for a PipeWire profile named HDMI on the internal codec
+# and restarted wireplumber when that profile was missing.
+[ -f "${SWAY_INIT}" ] || fail "missing 111-sway-init"
+[ -f "${SYSTEM_UTILS_MK}" ] || fail "missing system-utils package.mk"
+assert_not_contains "${SWAY_INIT}" "output_monitor" \
+	"111-sway-init must not launch output_monitor"
+assert_not_contains "${SYSTEM_UTILS_MK}" "output_monitor" \
+	"system-utils package.mk must not install output_monitor"
+if [ -e "${OUTPUT_MONITOR}" ]; then
+	fail "system-utils still ships output_monitor"
 fi
 
 echo "PASS: handle-hdmi-hotplug audio switching"

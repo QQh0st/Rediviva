@@ -85,9 +85,3 @@ fi
 echo "${output} bg #2B2A28 solid_color" >> $SWAY_HOME/config
 echo "${output} allow_tearing yes" >> $SWAY_HOME/config
 echo "${output} max_render_time off" >> $SWAY_HOME/config
-
-# Start the external display monitor on any device that has DP or HDMI
-# hardware where the driver does not emit DRM hotplug uevents.
-if ls /sys/class/drm/card*-DP-* /sys/class/drm/card*-HDMI-A-* 2>/dev/null | grep -q .; then
-  echo "exec /usr/bin/output_monitor" >> $SWAY_HOME/config
-fi
