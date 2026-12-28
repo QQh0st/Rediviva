@@ -22,7 +22,11 @@ fi
 pactl load-module module-switch-on-connect blocklist="Dirtywave_M8|DirtyWave_M8|hdmi" 2>/dev/null
 
 ### Set up audio routing (Internal or HDMI)
+### hdmi_sense records the connector state. handle-hdmi-hotplug then
+### moves PipeWire to the HDMI sink or back to the H616 codec. This
+### covers a boot with the mini HDMI cable already plugged in.
 /usr/bin/hdmi_sense 2>/dev/null
+/usr/bin/handle-hdmi-hotplug 2>/dev/null || true
 
 ### Set the default audio path, needed for some devices
 if [ ! -z "${DEVICE_PLAYBACK_PATH_SPK}" ]

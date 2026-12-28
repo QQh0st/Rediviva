@@ -1,32 +1,211 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0
 # Copyright (C) 2025 ROCKNIX (https://github.com/ROCKNIX)
+#
+# HDMI hotplug handler for H700 handhelds.
+# hdmi_sense writes /run/hdmi-status.last. This script switches the
+# Wayland outputs and the PipeWire default sink to match that state.
+#
+# Host tests override HDMI_STATUS_FILE, PACTL_TIMEOUT, and PATH.
 
-. /etc/profile
-if ! pgrep -x onion-launcher > /dev/null; then
-  exit 0
+# Profile setup is optional so the host test can run this script alone.
+if [ -f /etc/profile ]; then
+	. /etc/profile
 fi
 
-HDMI_OUTPUT=$(wlr-randr | awk '/^(HDMI-A|DP|DisplayPort)-[0-9]*/ {print $1}')
-DSI_OUTPUT=$(wlr-randr | awk '/^DSI-[0-9]/ {print $1}')
+HDMI_STATUS_FILE="${HDMI_STATUS_FILE:-/run/hdmi-status.last}"
+PACTL_TIMEOUT="${PACTL_TIMEOUT:-5}"
 
-HDMI_STATE=$(cat /run/hdmi-status.last 2>/dev/null)
+# Run pactl with a timeout. A missing pactl or a hung Pulse socket must
+# not stop the display switch below.
+pactl_run() {
+	command -v timeout >/dev/null 2>&1 || return 1
+	command -v pactl >/dev/null 2>&1 || return 1
+	timeout "${PACTL_TIMEOUT}" pactl "$@"
+}
 
-case "${HDMI_STATE}" in
-  connected)
-    if [ -n "${HDMI_OUTPUT}" ]; then
-      wlr-randr --output "${HDMI_OUTPUT}" --preferred --on
-    fi
-    if [ -n "${DSI_OUTPUT}" ]; then
-      wlr-randr --output "${DSI_OUTPUT}" --off
-    fi
-    killall onion-launcher 2>/dev/null || true
-    ;;
-  disconnected)
-    if [ -n "${DSI_OUTPUT}" ]; then
-      wlr-randr --output "${DSI_OUTPUT}" --preferred --on
-    fi
-    killall onion-launcher 2>/dev/null || true
-    ;;
-esac
+# True when PipeWire answers before the timeout.
+pactl_ready() {
+	pactl_run info >/dev/null 2>&1
+}
 
+current_default_sink() {
+	pactl_run get-default-sink 2>/dev/null | tr -d '\r'
+}
+
+# Leave a Bluetooth headset alone. HDMI plug and unplug must not steal
+# audio from an active bluez_output sink.
+bluetooth_owns_default_sink() {
+	case "$(current_default_sink)" in
+		bluez_output.*)
+			return 0
+			;;
+	esac
+	return 1
+}
+
+# PipeWire names the HDMI card after the ahub machine node, and the
+# ALSA card id is HDMI. Match either spelling.
+find_hdmi_sink() {
+	pactl_run list short sinks 2>/dev/null | awk '
+		{
+			name = tolower($2)
+			if (name ~ /hdmi/ || name ~ /ahub1_mach_hdmi/) {
+				print $2
+				exit
+			}
+		}
+	'
+}
+
+find_hdmi_card() {
+	pactl_run list short cards 2>/dev/null | awk '
+		{
+			name = tolower($2)
+			if (name ~ /hdmi/ || name ~ /ahub1_mach_hdmi/) {
+				print $2
+				exit
+			}
+		}
+	'
+}
+
+# Prefer the onboard H616 codec at 5096000.codec. Fall back to the first
+# sink that is neither HDMI nor Bluetooth.
+find_internal_sink() {
+	sink=$(pactl_run list short sinks 2>/dev/null | awk '
+		{
+			name = tolower($2)
+			if (name ~ /hdmi/ || name ~ /bluez_output/)
+				next
+			if (name ~ /5096000\.codec/ || name ~ /h616/) {
+				print $2
+				exit
+			}
+		}
+	')
+	if [ -n "${sink}" ]; then
+		printf '%s\n' "${sink}"
+		return 0
+	fi
+
+	pactl_run list short sinks 2>/dev/null | awk '
+		{
+			name = tolower($2)
+			if (name ~ /hdmi/ || name ~ /bluez_output/)
+				next
+			print $2
+			exit
+		}
+	'
+}
+
+# If the HDMI card is present but has no sink yet, turn on a playback
+# profile so PipeWire creates the HDMI sink.
+activate_hdmi_profile() {
+	card="$1"
+	profile=""
+
+	[ -n "${card}" ] || return 1
+
+	# Prefer a stereo HDMI profile, then any non-off playback profile.
+	profile=$(pactl_run list cards 2>/dev/null | awk -v card="${card}" '
+		$1 == "Name:" { current = $2 }
+		current == card && $1 == "Active" && $2 == "Profile:" {
+			active = $3
+		}
+		current == card && $1 ~ /^output:hdmi/ {
+			gsub(/:$/, "", $1)
+			print $1
+			exit
+		}
+		current == card && $1 ~ /^output:/ && $1 !~ /^output:off/ {
+			gsub(/:$/, "", $1)
+			fallback = $1
+		}
+		END {
+			if (fallback != "")
+				print fallback
+		}
+	' | awk 'NF { print; exit }')
+
+	if [ -z "${profile}" ]; then
+		profile="output:hdmi-stereo"
+	fi
+
+	pactl_run set-card-profile "${card}" "${profile}" >/dev/null 2>&1
+}
+
+# Move every current playback stream onto the chosen sink.
+move_sink_inputs() {
+	sink="$1"
+	[ -n "${sink}" ] || return 0
+
+	pactl_run list short sink-inputs 2>/dev/null | while read -r idx rest; do
+		[ -n "${idx}" ] || continue
+		pactl_run move-sink-input "${idx}" "${sink}" >/dev/null 2>&1 || true
+	done
+}
+
+# Switch PipeWire to HDMI or back to the internal codec.
+# Failures stay local: a missing HDMI sink or a pactl timeout returns
+# without touching the display path.
+route_hdmi_audio() {
+	state="$1"
+	sink=""
+	card=""
+
+	pactl_ready || return 0
+	bluetooth_owns_default_sink && return 0
+
+	case "${state}" in
+		connected)
+			sink=$(find_hdmi_sink)
+			if [ -z "${sink}" ]; then
+				card=$(find_hdmi_card)
+				if [ -n "${card}" ]; then
+					activate_hdmi_profile "${card}" || true
+					sink=$(find_hdmi_sink)
+				fi
+			fi
+			[ -n "${sink}" ] || return 0
+			pactl_run set-default-sink "${sink}" >/dev/null 2>&1 || return 0
+			move_sink_inputs "${sink}"
+			;;
+		disconnected)
+			sink=$(find_internal_sink)
+			[ -n "${sink}" ] || return 0
+			pactl_run set-default-sink "${sink}" >/dev/null 2>&1 || return 0
+			move_sink_inputs "${sink}"
+			;;
+	esac
+}
+
+HDMI_STATE=$(cat "${HDMI_STATUS_FILE}" 2>/dev/null)
+
+# Display switching still waits for the launcher. Audio routing does not,
+# so a boot with HDMI already connected can move the sink before sway.
+if pgrep -x onion-launcher >/dev/null 2>&1; then
+	HDMI_OUTPUT=$(wlr-randr | awk '/^(HDMI-A|DP|DisplayPort)-[0-9]*/ {print $1}')
+	DSI_OUTPUT=$(wlr-randr | awk '/^DSI-[0-9]/ {print $1}')
+
+	case "${HDMI_STATE}" in
+		connected)
+			if [ -n "${HDMI_OUTPUT}" ]; then
+				wlr-randr --output "${HDMI_OUTPUT}" --preferred --on
+			fi
+			if [ -n "${DSI_OUTPUT}" ]; then
+				wlr-randr --output "${DSI_OUTPUT}" --off
+			fi
+			killall onion-launcher 2>/dev/null || true
+			;;
+		disconnected)
+			if [ -n "${DSI_OUTPUT}" ]; then
+				wlr-randr --output "${DSI_OUTPUT}" --preferred --on
+			fi
+			killall onion-launcher 2>/dev/null || true
+			;;
+	esac
+fi
+
+route_hdmi_audio "${HDMI_STATE}"
