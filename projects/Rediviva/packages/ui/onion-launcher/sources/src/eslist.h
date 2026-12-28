@@ -55,6 +55,10 @@ int eslist_locate(const char *start_dir, char *dst, size_t dst_len);
    Descriptions are not loaded. */
 int eslist_load_dir(const char *directory, EsEntry **out_items, int *out_count);
 
+/* Borrow the cached list for directory. Do not free *items. The pointer
+   stays valid until the next load of a different list or eslist_cache_clear. */
+int eslist_borrow_dir(const char *directory, const EsEntry **items, int *count);
+
 /* Path of rompath relative to the directory that holds the gamelist.
    Falls back to the file name when rompath is not under list_dir. */
 int eslist_rom_key(const char *list_dir, const char *rompath, char *rel, size_t rel_len);

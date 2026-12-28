@@ -10,10 +10,10 @@ LDLIBS += $(shell $(PKG_CONFIG) --libs sdl2 SDL2_image SDL2_ttf) -lm
 PREFIX ?= /usr
 DESTDIR ?=
 
-CORE_SRC = src/json.c src/util.c src/eslist.c src/catalog.c src/lists.c src/theme.c src/services.c src/clock.c src/ratings.c src/bgm.c src/upgrade.c src/dsperate.c
+CORE_SRC = src/json.c src/util.c src/eslist.c src/catalog.c src/lists.c src/theme.c src/services.c src/clock.c src/ratings.c src/bgm.c src/upgrade.c src/dsperate.c src/proc.c
 UI_SRC = src/ui.c src/main.c
 
-.PHONY: all check install clean demo
+.PHONY: all check check-nav check-perf install clean demo
 
 all: onion-launcher
 
@@ -30,6 +30,9 @@ check: onion-launcher-tests onion-launcher
 
 check-nav: onion-launcher
 	./tests/check_nav.sh
+
+check-perf: onion-launcher-tests
+	./tests/check_perf.sh
 
 onion-launcher-tests: src/tests.c $(CORE_SRC)
 	$(CC) $(CFLAGS) -o $@ src/tests.c $(CORE_SRC) -lm

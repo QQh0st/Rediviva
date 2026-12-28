@@ -193,4 +193,29 @@ for theme in minimalist dot-matrix; do
     ./onion-launcher --dump-lists "$theme_lists"
 done
 
+# Hardware follow-up: Bluetooth scan stays a modal wait, list caches drop
+# after a mutation, and a single tap does not blank box art.
+python3 - << 'PY'
+from pathlib import Path
+text = Path("src/ui.c").read_text()
+needles = [
+    'run_progress(app, scan, NULL, buf, sizeof(buf), BT_MS_SCAN, "Scanning")',
+    'wait_dismiss(app, "No Devices Found"',
+    'bt_finish(app, 0, "Devices Found"',
+    "app->bt_list_valid = 0;",
+    "app->wifi_list_valid = 0;",
+    "cached_texture_hit(app, item->image)",
+    "note_selection_move(app)",
+]
+for needle in needles:
+    if needle not in text:
+        raise SystemExit(f"ui.c is missing {needle}")
+if "JOB_BT_SCAN" in text:
+    raise SystemExit("Bluetooth scan should use the modal progress screen")
+reset = text.split("static void reset_selection(App *app)", 1)[1].split("static void note_selection_move", 1)[0]
+if "arm_art_hold" in reset:
+    raise SystemExit("opening a list should not blank box art")
+print("launcher follow-up source checks ok")
+PY
+
 echo "navigation checks passed"

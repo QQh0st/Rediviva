@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 
 /* No libxml2. gamelist.xml is a flat list of <game> elements, and the image
@@ -667,16 +668,12 @@ static const char *base_name(const char *path)
     return slash ? slash + 1 : path;
 }
 
-const EsEntry *eslist_find(const EsEntry *items, int count, const char *rel)
+/* Linear scan. First relative-path match wins. The file name is used only
+   when no relative path matched, and the earliest entry with that name wins. */
+static const EsEntry *eslist_find_linear(const EsEntry *items, int count, const char *key)
 {
-    char key[384];
     const char *base;
     int i;
-    if (!items || count <= 0 || !rel || !rel[0])
-        return NULL;
-    normalize_rel(key, sizeof(key), rel);
-    if (!key[0])
-        return NULL;
     for (i = 0; i < count; i++) {
         if (strcasecmp(items[i].rel, key) == 0)
             return &items[i];
@@ -688,6 +685,116 @@ const EsEntry *eslist_find(const EsEntry *items, int count, const char *rel)
             return &items[i];
     }
     return NULL;
+}
+
+typedef struct EsCache {
+    char path[576];
+    time_t sec;
+    long nsec;
+    off_t size;
+    EsEntry *items;
+    int count;
+    /* Sorted indexes into items. Built once per load so a 3,000-ROM scan
+       does not walk the whole list for every file. */
+    int *rel_order;
+    int *base_order;
+} EsCache;
+
+static EsCache cache;
+
+static int cmp_rel_order(const void *a, const void *b)
+{
+    int ia = *(const int *)a;
+    int ib = *(const int *)b;
+    int cmp = strcasecmp(cache.items[ia].rel, cache.items[ib].rel);
+    if (cmp)
+        return cmp;
+    return ia - ib;
+}
+
+static int cmp_base_order(const void *a, const void *b)
+{
+    int ia = *(const int *)a;
+    int ib = *(const int *)b;
+    int cmp = strcasecmp(base_name(cache.items[ia].rel), base_name(cache.items[ib].rel));
+    if (cmp)
+        return cmp;
+    return ia - ib;
+}
+
+static void cache_index_clear(void)
+{
+    free(cache.rel_order);
+    free(cache.base_order);
+    cache.rel_order = NULL;
+    cache.base_order = NULL;
+}
+
+static int cache_index_build(void)
+{
+    int i;
+    cache_index_clear();
+    if (cache.count <= 0 || !cache.items)
+        return 0;
+    cache.rel_order = malloc((size_t)cache.count * sizeof(int));
+    cache.base_order = malloc((size_t)cache.count * sizeof(int));
+    if (!cache.rel_order || !cache.base_order) {
+        cache_index_clear();
+        return -1;
+    }
+    for (i = 0; i < cache.count; i++) {
+        cache.rel_order[i] = i;
+        cache.base_order[i] = i;
+    }
+    qsort(cache.rel_order, (size_t)cache.count, sizeof(int), cmp_rel_order);
+    qsort(cache.base_order, (size_t)cache.count, sizeof(int), cmp_base_order);
+    return 0;
+}
+
+/* First index in order[] whose key compares equal. Ties keep the lowest
+   original position because the sort is stable on the entry index. */
+static int order_lower_bound(const int *order, int count, const char *key, int by_base)
+{
+    int lo = 0;
+    int hi = count;
+    while (lo < hi) {
+        int mid = lo + (hi - lo) / 2;
+        const char *have = by_base ? base_name(cache.items[order[mid]].rel) : cache.items[order[mid]].rel;
+        if (strcasecmp(have, key) < 0)
+            lo = mid + 1;
+        else
+            hi = mid;
+    }
+    return lo;
+}
+
+static const EsEntry *eslist_find_cached(const char *key)
+{
+    int at;
+    const char *base;
+    if (!cache.items || cache.count <= 0 || !cache.rel_order || !cache.base_order)
+        return eslist_find_linear(cache.items, cache.count, key);
+    at = order_lower_bound(cache.rel_order, cache.count, key, 0);
+    if (at < cache.count && strcasecmp(cache.items[cache.rel_order[at]].rel, key) == 0)
+        return &cache.items[cache.rel_order[at]];
+    base = base_name(key);
+    at = order_lower_bound(cache.base_order, cache.count, base, 1);
+    if (at < cache.count && strcasecmp(base_name(cache.items[cache.base_order[at]].rel), base) == 0)
+        return &cache.items[cache.base_order[at]];
+    return NULL;
+}
+
+const EsEntry *eslist_find(const EsEntry *items, int count, const char *rel)
+{
+    char key[384];
+    if (!items || count <= 0 || !rel || !rel[0])
+        return NULL;
+    normalize_rel(key, sizeof(key), rel);
+    if (!key[0])
+        return NULL;
+    if (items == cache.items && count == cache.count)
+        return eslist_find_cached(key);
+    return eslist_find_linear(items, count, key);
 }
 
 static int dir_basename_is(const char *dir, const char *name)
@@ -747,19 +854,9 @@ int eslist_locate(const char *start_dir, char *dst, size_t dst_len)
     return 0;
 }
 
-typedef struct EsCache {
-    char path[576];
-    time_t sec;
-    long nsec;
-    off_t size;
-    EsEntry *items;
-    int count;
-} EsCache;
-
-static EsCache cache;
-
 void eslist_cache_clear(void)
 {
+    cache_index_clear();
     eslist_free(cache.items, cache.count);
     memset(&cache, 0, sizeof(cache));
 }
@@ -812,6 +909,7 @@ static int cache_load(const char *directory)
     cache.size = size;
     cache.items = items;
     cache.count = count;
+    cache_index_build();
     return 1;
 }
 
@@ -847,6 +945,21 @@ int eslist_load_dir(const char *directory, EsEntry **out_items, int *out_count)
     if (!cache_load(directory))
         return 0;
     return copy_entries(cache.items, cache.count, out_items, out_count);
+}
+
+int eslist_borrow_dir(const char *directory, const EsEntry **items, int *count)
+{
+    if (!items || !count)
+        return -1;
+    *items = NULL;
+    *count = 0;
+    if (!directory || !directory[0])
+        return 0;
+    if (!cache_load(directory))
+        return 0;
+    *items = cache.items;
+    *count = cache.count;
+    return 1;
 }
 
 int eslist_rom_key(const char *list_dir, const char *rompath, char *rel, size_t rel_len)
