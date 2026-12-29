@@ -1,0 +1,3 @@
+{
+  "install": "[ ! -d '/agent/repos/Rediviva' ] || cd '/agent/repos/Rediviva' || exit $?\nbash .cursor/install.sh"
+}

@@ -27,6 +27,10 @@ The same init script starts the splash before `switch_root`. The bloom is 96 fra
 - Flashing guide: https://github.com/QQh0st/Rediviva-Flasher/blob/main/docs/flashing.md in the Rediviva Flasher repo. Name audit from the rename: `docs/rocknix-name-audit.md`.
 - Host checks, from the repo root: `bash tools/check-names.sh`, `bash scripts/test-h700-support`, `bash scripts/check-h700-support`, `bash scripts/check-h700-fat-bootloaders`, `bash scripts/test-h700-update-extlinux`, `bash scripts/check-build-paths`, and `bash scripts/check-h700-boot-speed`. Emulator defaults: `bash projects/Rediviva/packages/rediviva/tests/check-emulator-defaults.sh`, `bash projects/Rediviva/packages/emulators/standalone/arqn64-sa/tests/check-arqn64.sh`, `bash projects/Rediviva/packages/rediviva/tests/check-display-defaults.sh`, and `bash projects/Rediviva/packages/rediviva/tests/check-cpu-clock.sh`. Launcher ratings, no SDL: `python3 projects/Rediviva/packages/ui/onion-launcher/sources/tests/check_ratings.py`. From `projects/Rediviva/packages/ui/onion-launcher/sources`, `make check` and `make check-nav` need `pkg-config` for `sdl2`, `SDL2_image`, and `SDL2_ttf` (`sources/Makefile`).
 
+## Cloud agent VMs
+
+`.cursor/environment.json` prepares cloud agent VMs. Its `install` step enters this repository and runs `.cursor/install.sh`, which installs the Ubuntu packages those checks need: `pkg-config`, `libsdl2-dev`, `libsdl2-image-dev`, `libsdl2-ttf-dev`, `make`, `gcc`, `libc6-dev`, `python3`, `python3-pil`, `python3-numpy`, `ffmpeg`, `mtools`, `curl`, `git`, and `ca-certificates`. That covers the host checks listed above, including the live FAT copy in `scripts/check-h700-fat-bootloaders`, plus `make check` and `make check-nav` in the launcher sources.
+
 ## Skip
 
 Unused for the H700 image. Do not crawl these.
