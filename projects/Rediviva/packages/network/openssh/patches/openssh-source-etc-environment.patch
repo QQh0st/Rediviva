@@ -1,6 +1,6 @@
---- a/session.c	2026-11-04 23:57:26.000000000 +0000
-+++ b/session.c	2026-12-25 16:27:49.725257023 +0000
-@@ -1041,7 +1041,6 @@
+--- a/session.c	2026-12-28 12:31:36.000000000 +0000
++++ b/session.c	2026-12-28 18:24:44.333477578 +0000
+@@ -1037,7 +1037,6 @@
  			child_set_env(&env, &envsize, "KRB5CCNAME", cp);
  	}
  
@@ -8,7 +8,7 @@
  	{
  		char *cp;
  
-@@ -1050,7 +1049,6 @@
+@@ -1046,7 +1045,6 @@
  		read_environment_file(&env, &envsize, "/etc/environment",
  		    options.permit_user_env_allowlist);
  	}
