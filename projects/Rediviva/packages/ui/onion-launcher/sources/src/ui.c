@@ -1,5 +1,6 @@
 #include "ui.h"
 
+#include "about.h"
 #include "bgm.h"
 #include "catalog.h"
 #include "clock.h"
@@ -20,11 +21,14 @@ _Static_assert(RATING_EXPERIMENTAL == 4, "rating badge texture table");
 #include <SDL_image.h>
 #include <SDL_ttf.h>
 
+#include <arpa/inet.h>
 #include <ctype.h>
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
+#include <ifaddrs.h>
 #include <math.h>
+#include <netinet/in.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -32,6 +36,8 @@ _Static_assert(RATING_EXPERIMENTAL == 4, "rating badge texture table");
 #include <sys/prctl.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
+#include <sys/sysinfo.h>
+#include <sys/utsname.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -115,6 +121,9 @@ typedef enum View {
     VIEW_FAVORITES,
     VIEW_THEMES,
     VIEW_SETTINGS,
+    VIEW_DEVICE,
+    VIEW_SYSTEM,
+    VIEW_ABOUT,
     VIEW_SYSTEMS,
     VIEW_WIFI,
     VIEW_BLUETOOTH,
@@ -156,7 +165,12 @@ typedef enum ItemKind {
     KIND_TZ,
     KIND_UPGRADE,
     KIND_UPGRADE_CHECK,
-    KIND_UPGRADE_STAGE
+    KIND_UPGRADE_STAGE,
+    KIND_DEVICE,
+    KIND_SYSTEM_MENU,
+    KIND_ABOUT,
+    KIND_AUDIO,
+    KIND_TOOL
 } ItemKind;
 
 typedef struct Item {
@@ -871,6 +885,12 @@ static const char *list_hints(const App *app);
 static void draw_page_counter(App *app, const char *page_text, int y, SDL_Color color);
 static void ellipsize_text(TTF_Font *font, const char *text, int max_w, char *dst, size_t dst_len);
 static void open_clock(App *app);
+static void open_device(App *app);
+static void open_system_menu(App *app);
+static void open_about(App *app);
+static void add_info(App *app, const char *label, const char *value);
+static int battery_percent(void);
+static int battery_charging(void);
 static void open_timezones(App *app);
 static void list_page(App *app, int direction);
 static void page_action(App *app, int direction);
@@ -1237,16 +1257,6 @@ static void open_themes(App *app)
     reset_selection(app);
 }
 
-static const System *find_tools(const App *app)
-{
-    int i;
-    for (i = 0; i < app->catalog.system_count; i++) {
-        if (is_tools_system(&app->catalog.systems[i]))
-            return &app->catalog.systems[i];
-    }
-    return NULL;
-}
-
 static void select_kind(App *app, ItemKind kind)
 {
     int i;
@@ -1259,31 +1269,8 @@ static void select_kind(App *app, ItemKind kind)
     }
 }
 
-static void order_tools(App *app, int first)
-{
-    int i;
-    if (first < 0)
-        first = 0;
-    for (i = first + 1; i < app->item_count; i++) {
-        Item saved = app->items[i];
-        int rank = catalog_tool_order(saved.label);
-        int j = i;
-        while (j > first && catalog_tool_order(app->items[j - 1].label) > rank) {
-            app->items[j] = app->items[j - 1];
-            j--;
-        }
-        app->items[j] = saved;
-    }
-    for (i = first; i < app->item_count; i++) {
-        if (app->items[i].kind == KIND_GAME)
-            catalog_tool_icon(app->items[i].label, app->items[i].icon_stem, sizeof(app->items[i].icon_stem));
-    }
-}
-
 static void open_settings(App *app)
 {
-    const System *tools;
-    int tools_at;
     app->view = VIEW_SETTINGS;
     app->back_view = VIEW_HOME;
     app->item_count = 0;
@@ -1291,30 +1278,361 @@ static void open_settings(App *app)
     app->open_dir[0] = '\0';
     str_copy(app->title, sizeof(app->title), "Settings");
     add_item(app, KIND_POWER, "Shutdown", -1, "shutdown");
-    add_item(app, KIND_POWER, "Restart", -1, "restart");
-    add_item(app, KIND_UPGRADE, "System Upgrade", -1, "upgrade");
     add_item(app, KIND_BRIGHTNESS, "Brightness", -1, "brightness");
-    add_item(app, KIND_WIFI, "Wi-Fi", -1, "wifi");
     add_item(app, KIND_MENUSOUND, "Menu Sound", -1, "menusound");
+    add_item(app, KIND_WIFI, "Wi-Fi", -1, "wifi");
+    add_item(app, KIND_BLUETOOTH, "Bluetooth", -1, "bluetooth");
+    add_item(app, KIND_THEMES, "Themes", -1, "themes");
+    add_item(app, KIND_DEVICE, "Device", -1, "device");
+    add_item(app, KIND_SYSTEM_MENU, "System", -1, "system");
+    refresh_adjust_badges(app);
+    reset_selection(app);
+}
+
+/* Device holds the handheld controls and the two remaining tool scripts.
+   Stick LEDs stay hidden unless the board quirk exports the flag. */
+static void open_device(App *app)
+{
+    app->view = VIEW_DEVICE;
+    app->back_view = VIEW_SETTINGS;
+    app->item_count = 0;
+    app->open_system = NULL;
+    app->open_dir[0] = '\0';
+    str_copy(app->title, sizeof(app->title), "Device");
     add_item(app, KIND_SLEEP, "Sleep Timer", -1, "sleep");
     add_item(app, KIND_RUMBLE, "Rumble", -1, "rumble");
-    add_item(app, KIND_CLOCK, "Clock", -1, "clock");
-    add_item(app, KIND_THEMES, "Themes", -1, "themes");
-    /* RG40XX H and V only. The device quirk exports this flag. */
     if (stick_leds_enabled())
         add_item(app, KIND_STICKLED, "Stick LEDs", -1, "stickleds");
-    add_item(app, KIND_BLUETOOTH, "Bluetooth", -1, "bluetooth");
+    add_item(app, KIND_AUDIO, "Audio Output", -1, "audiooutput");
+    add_item(app, KIND_CLOCK, "Clock", -1, "clock");
     add_item(app, KIND_SERVICES, "Services", -1, "services");
-    tools_at = app->item_count;
-    tools = find_tools(app);
-    if (tools) {
-        catalog_scan(&app->catalog, tools, tools->path);
-        app->open_system = tools;
-        str_copy(app->open_dir, sizeof(app->open_dir), tools->path);
-        append_scanned_games(app, 1);
-        order_tools(app, tools_at);
-    }
+    add_item(app, KIND_POWER, "Restart", -1, "restart");
+    add_item(app, KIND_TOOL, "File Manager", -1, "filemanager");
+    add_item(app, KIND_TOOL, "Remove ._ Files", -1, "removedotfiles");
+    /* Script path lives in image so launch can find it. Recents stay empty. */
+    str_copy(app->items[app->item_count - 2].image, sizeof(app->items[0].image),
+             "/storage/.config/modules/commander.sh");
+    str_copy(app->items[app->item_count - 1].image, sizeof(app->items[0].image),
+             "/storage/.config/modules/Remove ._ Files.sh");
     refresh_adjust_badges(app);
+    reset_selection(app);
+}
+
+static void open_system_menu(App *app)
+{
+    app->view = VIEW_SYSTEM;
+    app->back_view = VIEW_SETTINGS;
+    app->item_count = 0;
+    app->open_system = NULL;
+    app->open_dir[0] = '\0';
+    str_copy(app->title, sizeof(app->title), "System");
+    add_item(app, KIND_UPGRADE, "System Upgrade", -1, "upgrade");
+    add_item(app, KIND_ABOUT, "About", -1, "about");
+    reset_selection(app);
+}
+
+static void about_unknown(char *dst, size_t dst_len)
+{
+    str_copy(dst, dst_len, "Unknown");
+}
+
+/* Read a small sysfs or proc file and drop the trailing newline. */
+static void about_read_line(const char *path, char *dst, size_t dst_len)
+{
+    FILE *file;
+    size_t n;
+
+    if (!dst || dst_len == 0)
+        return;
+    dst[0] = '\0';
+    file = fopen(path, "r");
+    if (!file)
+        return;
+    if (!fgets(dst, (int)dst_len, file))
+        dst[0] = '\0';
+    fclose(file);
+    n = strlen(dst);
+    while (n > 0 && (dst[n - 1] == '\n' || dst[n - 1] == '\r' || dst[n - 1] == '\0')) {
+        dst[n - 1] = '\0';
+        n--;
+    }
+}
+
+static void about_device_model(char *dst, size_t dst_len)
+{
+    const char *quirk = getenv("QUIRK_DEVICE");
+    FILE *file;
+    size_t n;
+    size_t i;
+
+    if (quirk && quirk[0]) {
+        str_copy(dst, dst_len, quirk);
+        return;
+    }
+    if (!dst || dst_len == 0)
+        return;
+    dst[0] = '\0';
+    file = fopen("/sys/firmware/devicetree/base/model", "r");
+    if (!file) {
+        about_unknown(dst, dst_len);
+        return;
+    }
+    n = fread(dst, 1, dst_len - 1, file);
+    fclose(file);
+    dst[n] = '\0';
+    /* Device tree strings are NUL terminated inside the file. */
+    for (i = 0; i < n; i++) {
+        if (dst[i] == '\0')
+            break;
+    }
+    dst[i] = '\0';
+    if (!dst[0])
+        about_unknown(dst, dst_len);
+}
+
+static void about_ddr(char *dst, size_t dst_len)
+{
+    DIR *dir;
+    struct dirent *entry;
+    long microvolts = -1;
+
+    dir = opendir("/sys/class/regulator");
+    if (dir) {
+        while ((entry = readdir(dir)) != NULL) {
+            char name_path[320];
+            char uv_path[320];
+            char name[64];
+            if (strncmp(entry->d_name, "regulator.", 10) != 0)
+                continue;
+            snprintf(name_path, sizeof(name_path), "/sys/class/regulator/%s/name", entry->d_name);
+            about_read_line(name_path, name, sizeof(name));
+            if (strcmp(name, "vdd-dram") != 0)
+                continue;
+            snprintf(uv_path, sizeof(uv_path), "/sys/class/regulator/%s/microvolts", entry->d_name);
+            about_read_line(uv_path, name, sizeof(name));
+            if (name[0])
+                microvolts = strtol(name, NULL, 10);
+            break;
+        }
+        closedir(dir);
+    }
+    about_ddr_type(microvolts, dst, dst_len);
+}
+
+static void about_memory(char *dst, size_t dst_len)
+{
+    struct sysinfo info;
+    unsigned long long bytes = 0;
+    FILE *file;
+    char line[128];
+
+    if (sysinfo(&info) == 0 && info.totalram > 0) {
+        bytes = (unsigned long long)info.totalram * (unsigned long long)info.mem_unit;
+    } else {
+        file = fopen("/proc/meminfo", "r");
+        if (file) {
+            while (fgets(line, sizeof(line), file)) {
+                unsigned long kb = 0;
+                if (sscanf(line, "MemTotal: %lu kB", &kb) == 1) {
+                    bytes = (unsigned long long)kb * 1024ull;
+                    break;
+                }
+            }
+            fclose(file);
+        }
+    }
+    about_marketed_memory(bytes, dst, dst_len);
+}
+
+static int about_mounted(const char *mount_point)
+{
+    FILE *file;
+    char line[512];
+
+    file = fopen("/proc/mounts", "r");
+    if (!file)
+        return 0;
+    while (fgets(line, sizeof(line), file)) {
+        char *cursor = line;
+        char *point;
+        /* /proc/mounts: device, mount point, type, options. */
+        while (*cursor && *cursor != ' ')
+            cursor++;
+        if (*cursor != ' ')
+            continue;
+        cursor++;
+        point = cursor;
+        while (*cursor && *cursor != ' ')
+            cursor++;
+        *cursor = '\0';
+        if (strcmp(point, mount_point) == 0) {
+            fclose(file);
+            return 1;
+        }
+    }
+    fclose(file);
+    return 0;
+}
+
+static void about_space(const char *path, char *dst, size_t dst_len)
+{
+    struct statvfs vfs;
+    unsigned long long unit;
+    unsigned long long total;
+    unsigned long long avail;
+
+    if (statvfs(path, &vfs) != 0) {
+        about_unknown(dst, dst_len);
+        return;
+    }
+    unit = vfs.f_frsize ? (unsigned long long)vfs.f_frsize : (unsigned long long)vfs.f_bsize;
+    total = (unsigned long long)vfs.f_blocks * unit;
+    avail = (unsigned long long)vfs.f_bavail * unit;
+    snprintf(dst, dst_len, "%.1f GB free / %.1f GB",
+             (double)avail / (1024.0 * 1024.0 * 1024.0),
+             (double)total / (1024.0 * 1024.0 * 1024.0));
+}
+
+static void about_wlan_ipv4(char *dst, size_t dst_len)
+{
+    struct ifaddrs *list = NULL;
+    struct ifaddrs *ifa;
+
+    if (!dst || dst_len == 0)
+        return;
+    dst[0] = '\0';
+    if (getifaddrs(&list) != 0) {
+        about_unknown(dst, dst_len);
+        return;
+    }
+    for (ifa = list; ifa; ifa = ifa->ifa_next) {
+        struct sockaddr_in *addr;
+        if (!ifa->ifa_addr || !ifa->ifa_name || strcmp(ifa->ifa_name, "wlan0") != 0)
+            continue;
+        if (ifa->ifa_addr->sa_family != AF_INET)
+            continue;
+        addr = (struct sockaddr_in *)ifa->ifa_addr;
+        if (!inet_ntop(AF_INET, &addr->sin_addr, dst, (socklen_t)dst_len))
+            dst[0] = '\0';
+        break;
+    }
+    freeifaddrs(list);
+    if (!dst[0])
+        str_copy(dst, dst_len, "None");
+}
+
+static void about_uptime(char *dst, size_t dst_len)
+{
+    FILE *file;
+    double seconds = 0;
+    unsigned long total;
+    unsigned long days;
+    unsigned long hours;
+    unsigned long minutes;
+
+    file = fopen("/proc/uptime", "r");
+    if (!file || fscanf(file, "%lf", &seconds) != 1) {
+        if (file)
+            fclose(file);
+        about_unknown(dst, dst_len);
+        return;
+    }
+    fclose(file);
+    if (seconds < 0)
+        seconds = 0;
+    total = (unsigned long)seconds;
+    days = total / 86400ul;
+    hours = (total % 86400ul) / 3600ul;
+    minutes = (total % 3600ul) / 60ul;
+    if (days > 0)
+        snprintf(dst, dst_len, "%lu d %lu h %lu min", days, hours, minutes);
+    else if (hours > 0)
+        snprintf(dst, dst_len, "%lu h %lu min", hours, minutes);
+    else
+        snprintf(dst, dst_len, "%lu min", minutes);
+}
+
+static void open_about(App *app)
+{
+    char *os_release;
+    char version[32];
+    char ymd[16];
+    char display[16];
+    char build_date[32];
+    char build_id[80];
+    char short_id[16];
+    char branch[80];
+    char model[128];
+    char ddr[16];
+    char memory[32];
+    char space[64];
+    char ipv4[64];
+    char battery[32];
+    char charging[32];
+    char kernel[128];
+    char uptime[48];
+    struct utsname uts;
+    int percent;
+
+    app->view = VIEW_ABOUT;
+    app->back_view = VIEW_SYSTEM;
+    app->item_count = 0;
+    app->open_system = NULL;
+    app->open_dir[0] = '\0';
+    str_copy(app->title, sizeof(app->title), "About");
+
+    os_release = read_file("/etc/os-release", NULL);
+    version[0] = '\0';
+    ymd[0] = '\0';
+    display[0] = '\0';
+    about_os_field(os_release, "OS_VERSION", version, sizeof(version));
+    upgrade_installed_version(os_release, ymd, sizeof(ymd), display, sizeof(display));
+    if (!version[0] && ymd[0])
+        str_copy(version, sizeof(version), ymd);
+    if (!version[0])
+        about_unknown(version, sizeof(version));
+    about_os_field(os_release, "BUILD_DATE", build_date, sizeof(build_date));
+    about_os_field(os_release, "BUILD_ID", build_id, sizeof(build_id));
+    about_short_build_id(build_id, short_id, sizeof(short_id));
+    about_os_field(os_release, "BUILD_BRANCH", branch, sizeof(branch));
+    free(os_release);
+
+    about_device_model(model, sizeof(model));
+    about_ddr(ddr, sizeof(ddr));
+    about_memory(memory, sizeof(memory));
+    about_wlan_ipv4(ipv4, sizeof(ipv4));
+    percent = battery_percent();
+    if (percent >= 0)
+        snprintf(battery, sizeof(battery), "%d%%", percent);
+    else
+        about_unknown(battery, sizeof(battery));
+    str_copy(charging, sizeof(charging), battery_charging() ? "Charging" : "Not charging");
+    if (uname(&uts) == 0 && uts.release[0])
+        str_copy(kernel, sizeof(kernel), uts.release);
+    else
+        about_unknown(kernel, sizeof(kernel));
+    about_uptime(uptime, sizeof(uptime));
+
+    add_info(app, "OS Version", version);
+    add_info(app, "Build Date", build_date[0] ? build_date : "Unknown");
+    add_info(app, "Build ID", short_id[0] ? short_id : "Unknown");
+    add_info(app, "Build Branch", branch[0] ? branch : "Unknown");
+    add_info(app, "Device", model);
+    add_info(app, "DDR", ddr);
+    add_info(app, "Memory", memory);
+    about_space("/storage", space, sizeof(space));
+    add_info(app, "Storage", space);
+    about_space("/storage/games-internal", space, sizeof(space));
+    add_info(app, "Internal Games", space);
+    if (about_mounted("/storage/games-external")) {
+        about_space("/storage/games-external", space, sizeof(space));
+        add_info(app, "External Games", space);
+    }
+    add_info(app, "Wi-Fi Address", ipv4);
+    add_info(app, "Battery", battery);
+    add_info(app, "Charging", charging);
+    add_info(app, "Kernel", kernel);
+    add_info(app, "Uptime", uptime);
     reset_selection(app);
 }
 
@@ -2043,7 +2361,7 @@ static void icon_path_for_item(App *app, const Item *item, int selected, char *d
     if (!item->icon_stem[0])
         return;
     /* Settings / chrome: icon-<slug>-n|f.png under icons/. */
-    if (app->view == VIEW_SETTINGS) {
+    if (app->view == VIEW_SETTINGS || app->view == VIEW_DEVICE || app->view == VIEW_SYSTEM) {
         const char *normal;
         const char *focused;
         if (theme_settings_icon(item->icon_stem, item->label, &normal, &focused)) {
@@ -3372,7 +3690,8 @@ static int list_dividers(const App *app)
     return app->view == VIEW_WIFI || app->view == VIEW_THEMES ||
            app->view == VIEW_BLUETOOTH || app->view == VIEW_BTINFO || app->view == VIEW_BTAUDIO ||
            app->view == VIEW_SERVICES || app->view == VIEW_NETINFO ||
-           app->view == VIEW_CLOCK || app->view == VIEW_TZ || app->view == VIEW_UPGRADE;
+           app->view == VIEW_CLOCK || app->view == VIEW_TZ || app->view == VIEW_UPGRADE ||
+           app->view == VIEW_ABOUT;
 }
 
 static const char *list_hints(const App *app)
@@ -3395,7 +3714,7 @@ static const char *list_hints(const App *app)
         return "A Select  |  B Back  |  Y Favorite  |  X Info";
     if (app->view == VIEW_GAMES)
         return "A Select  |  B Back  |  Y Favorite";
-    if (app->view == VIEW_NETINFO || app->view == VIEW_BTINFO)
+    if (app->view == VIEW_NETINFO || app->view == VIEW_BTINFO || app->view == VIEW_ABOUT)
         return "B Back";
     if (app->view == VIEW_BTAUDIO) {
         if (app->selected >= 0 && app->selected < app->item_count &&
@@ -5244,7 +5563,6 @@ static void bluetooth_paint(App *app, char *buf, int rc, int scanning, int keep_
     add_net(app, "Enable Bluetooth", "bt-on", "");
     add_net(app, "Disable Bluetooth", "bt-off", "");
     add_net(app, "Bluetooth Details", "bt-info", "");
-    add_net(app, "Audio Output", "bt-audio", "");
     add_net(app, "Scan for Devices", "bt-scan", "");
     /* Keep paired and previously seen devices visible during a scan. */
     if (rc != 2)
@@ -5400,7 +5718,7 @@ static void open_btaudio(App *app)
     char buf[8192];
     char *argv[] = {"rediviva-bluetooth", "audio-output", "list", NULL};
     app->view = VIEW_BTAUDIO;
-    app->back_view = VIEW_BLUETOOTH;
+    app->back_view = VIEW_DEVICE;
     app->item_count = 0;
     app->open_system = NULL;
     str_copy(app->title, sizeof(app->title), "Audio Output");
@@ -6343,7 +6661,7 @@ static void open_services(App *app)
     char shown[64];
     int i;
     app->view = VIEW_SERVICES;
-    app->back_view = VIEW_SETTINGS;
+    app->back_view = VIEW_DEVICE;
     app->item_count = 0;
     app->open_system = NULL;
     str_copy(app->title, sizeof(app->title), "Services");
@@ -6682,7 +7000,7 @@ static void open_upgrade(App *app)
 {
     const char *latest = "Unknown";
     app->view = VIEW_UPGRADE;
-    app->back_view = VIEW_SETTINGS;
+    app->back_view = VIEW_SYSTEM;
     app->item_count = 0;
     app->open_system = NULL;
     app->open_dir[0] = '\0';
@@ -7125,7 +7443,7 @@ static void upgrade_stage_now(App *app)
 static void open_clock(App *app)
 {
     app->view = VIEW_CLOCK;
-    app->back_view = VIEW_SETTINGS;
+    app->back_view = VIEW_DEVICE;
     app->clock_edit = 0;
     app->item_count = 0;
     app->open_system = NULL;
@@ -7612,7 +7930,7 @@ static void activate(App *app)
     item = &app->items[app->selected];
     if (item->kind == KIND_INFO || item->disabled)
         return;
-    if (item->kind == KIND_CLOCK && app->view == VIEW_SETTINGS) {
+    if (item->kind == KIND_CLOCK && app->view == VIEW_DEVICE) {
         open_clock(app);
         return;
     }
@@ -7646,7 +7964,29 @@ static void activate(App *app)
         open_services(app);
         return;
     }
-    if (item->kind == KIND_UPGRADE && app->view == VIEW_SETTINGS) {
+    if (item->kind == KIND_DEVICE && app->view == VIEW_SETTINGS) {
+        open_device(app);
+        return;
+    }
+    if (item->kind == KIND_SYSTEM_MENU && app->view == VIEW_SETTINGS) {
+        open_system_menu(app);
+        return;
+    }
+    if (item->kind == KIND_ABOUT && app->view == VIEW_SYSTEM) {
+        open_about(app);
+        return;
+    }
+    if (item->kind == KIND_AUDIO && app->view == VIEW_DEVICE) {
+        open_btaudio(app);
+        return;
+    }
+    if (item->kind == KIND_TOOL && app->view == VIEW_DEVICE) {
+        /* Launch the module script. A NULL entry keeps it out of Recents. */
+        if (!app->dump_mode && item->image[0])
+            launch_command(app, item->image, NULL);
+        return;
+    }
+    if (item->kind == KIND_UPGRADE && app->view == VIEW_SYSTEM) {
         open_upgrade(app);
         return;
     }
@@ -7766,7 +8106,7 @@ static void go_back(App *app)
         return;
     }
     if (app->view == VIEW_CLOCK) {
-        open_settings(app);
+        open_device(app);
         select_kind(app, KIND_CLOCK);
         return;
     }
@@ -7780,8 +8120,8 @@ static void go_back(App *app)
         return;
     }
     if (app->view == VIEW_BTAUDIO) {
-        open_bluetooth(app);
-        select_stem(app, "bt-audio");
+        open_device(app);
+        select_kind(app, KIND_AUDIO);
         return;
     }
     if (app->view == VIEW_BTINFO) {
@@ -7805,13 +8145,28 @@ static void go_back(App *app)
         return;
     }
     if (app->view == VIEW_SERVICES) {
-        open_settings(app);
+        open_device(app);
         select_kind(app, KIND_SERVICES);
         return;
     }
     if (app->view == VIEW_UPGRADE) {
-        open_settings(app);
+        open_system_menu(app);
         select_kind(app, KIND_UPGRADE);
+        return;
+    }
+    if (app->view == VIEW_ABOUT) {
+        open_system_menu(app);
+        select_kind(app, KIND_ABOUT);
+        return;
+    }
+    if (app->view == VIEW_DEVICE) {
+        open_settings(app);
+        select_kind(app, KIND_DEVICE);
+        return;
+    }
+    if (app->view == VIEW_SYSTEM) {
+        open_settings(app);
+        select_kind(app, KIND_SYSTEM_MENU);
         return;
     }
     if (app->view == VIEW_THEMES) {
@@ -8167,7 +8522,7 @@ static int row_is_adjuster(const App *app)
     const Item *item;
     if (!app || app->clock_edit || app->selected < 0 || app->selected >= app->item_count)
         return 0;
-    if (app->view != VIEW_SETTINGS && app->view != VIEW_CLOCK)
+    if (app->view != VIEW_SETTINGS && app->view != VIEW_DEVICE && app->view != VIEW_CLOCK)
         return 0;
     item = &app->items[app->selected];
     if (item->disabled || item->kind == KIND_INFO)
@@ -10379,7 +10734,6 @@ int ui_dump_navigation(const char *dir)
         int sleep_at = -1;
         int rumble_at = -1;
         int clock_at = -1;
-        int themes_at = -1;
         int stick_at = -1;
         SDL_Color counter = color_of(app.theme.page_color, 0xD8, 0xBC, 0x7E);
         app.view = VIEW_GAMES;
@@ -10438,6 +10792,38 @@ int ui_dump_navigation(const char *dir)
         }
 
         open_settings(&app);
+        {
+            static const char *want_settings[] = {
+                "Shutdown", "Brightness", "Menu Sound", "Wi-Fi",
+                "Bluetooth", "Themes", "Device", "System"
+            };
+            int want_count = (int)(sizeof(want_settings) / sizeof(want_settings[0]));
+            if (app.item_count != want_count) {
+                fprintf(stderr, "Settings has %d rows, expected %d\n", app.item_count, want_count);
+                rc = 1;
+            } else {
+                for (i = 0; i < want_count; i++) {
+                    if (strcmp(app.items[i].label, want_settings[i]) != 0) {
+                        fprintf(stderr, "Settings row %d is %s, expected %s\n",
+                                i, app.items[i].label, want_settings[i]);
+                        rc = 1;
+                    }
+                }
+            }
+        }
+        for (i = 0; i < app.item_count; i++) {
+            if (strcmp(app.items[i].label, "Sleep Timer") == 0 ||
+                strcmp(app.items[i].label, "Rumble") == 0 ||
+                strcmp(app.items[i].label, "Clock") == 0 ||
+                strcmp(app.items[i].label, "Stick LEDs") == 0 ||
+                strcmp(app.items[i].label, "File Manager") == 0 ||
+                strcmp(app.items[i].label, "Restart") == 0 ||
+                strcmp(app.items[i].label, "System Upgrade") == 0) {
+                fprintf(stderr, "Settings still lists %s\n", app.items[i].label);
+                rc = 1;
+            }
+        }
+        open_device(&app);
         for (i = 0; i < app.item_count; i++) {
             if (strcmp(app.items[i].label, "Sleep Timer") == 0)
                 sleep_at = i;
@@ -10445,8 +10831,6 @@ int ui_dump_navigation(const char *dir)
                 rumble_at = i;
             if (strcmp(app.items[i].label, "Clock") == 0)
                 clock_at = i;
-            if (strcmp(app.items[i].label, "Themes") == 0)
-                themes_at = i;
             if (strcmp(app.items[i].label, "Stick LEDs") == 0)
                 stick_at = i;
         }
@@ -10474,10 +10858,108 @@ int ui_dump_navigation(const char *dir)
                 rc = 1;
             }
         }
-        if (clock_at < 0 || clock_at != rumble_at + 1) {
-            fprintf(stderr, "Clock row is %d, Rumble is %d\n", clock_at, rumble_at);
+        if (clock_at < 0 || strcmp(app.items[clock_at - 1].label, "Audio Output") != 0) {
+            fprintf(stderr, "Clock row is %d, expected Audio Output before it\n", clock_at);
             rc = 1;
         }
+        go_back(&app);
+        if (app.view != VIEW_SETTINGS || app.selected < 0 ||
+            app.items[app.selected].kind != KIND_DEVICE) {
+            fprintf(stderr, "B from Device did not return to Settings Device\n");
+            rc = 1;
+        }
+        open_device(&app);
+        select_label(&app, "Clock");
+        activate(&app);
+        if (app.view != VIEW_CLOCK) {
+            fprintf(stderr, "Clock did not open from Device\n");
+            rc = 1;
+        }
+        go_back(&app);
+        if (app.view != VIEW_DEVICE || app.selected < 0 ||
+            strcmp(app.items[app.selected].label, "Clock") != 0) {
+            fprintf(stderr, "B from Clock did not return to Device Clock\n");
+            rc = 1;
+        }
+        select_label(&app, "Services");
+        activate(&app);
+        if (app.view != VIEW_SERVICES) {
+            fprintf(stderr, "Services did not open from Device\n");
+            rc = 1;
+        }
+        go_back(&app);
+        if (app.view != VIEW_DEVICE || app.selected < 0 ||
+            app.items[app.selected].kind != KIND_SERVICES) {
+            fprintf(stderr, "B from Services did not return to Device Services\n");
+            rc = 1;
+        }
+        select_label(&app, "Audio Output");
+        activate(&app);
+        if (app.view != VIEW_BTAUDIO) {
+            fprintf(stderr, "Audio Output did not open from Device\n");
+            rc = 1;
+        }
+        go_back(&app);
+        if (app.view != VIEW_DEVICE || app.selected < 0 ||
+            app.items[app.selected].kind != KIND_AUDIO) {
+            fprintf(stderr, "B from Audio Output did not return to Device Audio Output\n");
+            rc = 1;
+        }
+        open_bluetooth(&app);
+        for (i = 0; i < app.item_count; i++) {
+            if (strcmp(app.items[i].label, "Audio Output") == 0) {
+                fprintf(stderr, "Bluetooth still lists Audio Output\n");
+                rc = 1;
+            }
+        }
+        go_back(&app);
+        open_system_menu(&app);
+        if (app.item_count != 2 || strcmp(app.items[0].label, "System Upgrade") != 0 ||
+            strcmp(app.items[1].label, "About") != 0) {
+            fprintf(stderr, "System menu rows are wrong\n");
+            rc = 1;
+        }
+        select_label(&app, "System Upgrade");
+        activate(&app);
+        if (app.view != VIEW_UPGRADE) {
+            fprintf(stderr, "System Upgrade did not open from System\n");
+            rc = 1;
+        }
+        go_back(&app);
+        if (app.view != VIEW_SYSTEM || app.selected < 0 ||
+            app.items[app.selected].kind != KIND_UPGRADE) {
+            fprintf(stderr, "B from System Upgrade did not return to System\n");
+            rc = 1;
+        }
+        select_label(&app, "About");
+        activate(&app);
+        if (app.view != VIEW_ABOUT) {
+            fprintf(stderr, "About did not open from System\n");
+            rc = 1;
+        } else {
+            int memory_at = -1;
+            for (i = 0; i < app.item_count; i++) {
+                if (strcmp(app.items[i].label, "Memory") == 0)
+                    memory_at = i;
+            }
+            if (memory_at < 0 || !app.items[memory_at].badge[0]) {
+                fprintf(stderr, "About is missing the Memory row\n");
+                rc = 1;
+            }
+        }
+        go_back(&app);
+        if (app.view != VIEW_SYSTEM || app.selected < 0 ||
+            app.items[app.selected].kind != KIND_ABOUT) {
+            fprintf(stderr, "B from About did not return to System About\n");
+            rc = 1;
+        }
+        go_back(&app);
+        if (app.view != VIEW_SETTINGS || app.selected < 0 ||
+            app.items[app.selected].kind != KIND_SYSTEM_MENU) {
+            fprintf(stderr, "B from System did not return to Settings System\n");
+            rc = 1;
+        }
+        open_settings(&app);
         app.selected = 0;
         app.scroll = 0;
         if (app.item_count > 7) {
@@ -10497,17 +10979,17 @@ int ui_dump_navigation(const char *dir)
             }
         }
         setenv("DEVICE_ANALOG_STICKS_LED_CONTROL", "true", 1);
-        open_settings(&app);
-        themes_at = -1;
+        open_device(&app);
+        rumble_at = -1;
         stick_at = -1;
         for (i = 0; i < app.item_count; i++) {
-            if (strcmp(app.items[i].label, "Themes") == 0)
-                themes_at = i;
+            if (strcmp(app.items[i].label, "Rumble") == 0)
+                rumble_at = i;
             if (strcmp(app.items[i].label, "Stick LEDs") == 0)
                 stick_at = i;
         }
-        if (themes_at < 0 || stick_at != themes_at + 1) {
-            fprintf(stderr, "Stick LEDs row is %d, Themes is %d\n", stick_at, themes_at);
+        if (rumble_at < 0 || stick_at != rumble_at + 1) {
+            fprintf(stderr, "Stick LEDs row is %d, Rumble is %d\n", stick_at, rumble_at);
             rc = 1;
         } else if (strcmp(app.items[stick_at].badge, "Medium") != 0) {
             fprintf(stderr, "Stick LEDs default badge is %s\n", app.items[stick_at].badge);
