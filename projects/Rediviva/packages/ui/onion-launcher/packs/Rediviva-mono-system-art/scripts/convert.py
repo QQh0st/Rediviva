@@ -19,6 +19,12 @@ installs the PNGs this script has already written.
 The fit matches packs/Rediviva-system-art/scripts/build.py: premultiply,
 Lanczos scale, un-premultiply, then the green-fringe snap. Gray pixels
 do not trip that snap. Running the script again writes the same bytes.
+
+Pillow 13 resamples vertically first when height shrinks more than twice
+as much as width. Older Pillow always resamples horizontally first. The
+cabinet extracts are 526x1100, so arcade, cps1, cps2, and cps3 hit that
+case. lanczos_resize() uses the Pillow 13 order on every version, which
+is the order that wrote the committed tiles.
 """
 
 import argparse
@@ -107,16 +113,45 @@ def snap_fringe(pixels):
     return PALETTE[index]
 
 
+def lanczos_resize(image, size):
+    """Lanczos resize with the pass order Pillow 13 uses for tall shrinks.
+
+    Image.resize() on RGBA converts to premultiplied RGBa, resamples, then
+    converts back. Pillow 13 does that resample vertically first when
+    (src_h - dest_h) > 0 and (src_h - dest_h) > 2 * (src_w - dest_w).
+    Older Pillow always does horizontal first. The two orders round the
+    intermediate 8-bit image differently.
+
+    Stay in RGBa between the two passes. Converting back to RGBA between
+    them would round a second time and would not match the committed tiles.
+    """
+    dest_w, dest_h = size
+    src_w, src_h = image.size
+    mode = image.mode
+    if mode in ("LA", "RGBA"):
+        image = image.convert({"LA": "La", "RGBA": "RGBa"}[mode])
+    height_drop = src_h - dest_h
+    width_drop = src_w - dest_w
+    if height_drop > 0 and height_drop > width_drop * 2:
+        # Vertical pass keeps the source width. Horizontal pass then
+        # lands on the destination size.
+        image = image.resize((src_w, dest_h), LANCZOS)
+        image = image.resize((dest_w, dest_h), LANCZOS)
+    else:
+        image = image.resize((dest_w, dest_h), LANCZOS)
+    if mode in ("LA", "RGBA"):
+        image = image.convert(mode)
+    return image
+
+
 def fit(image, width, height, pad):
     """Premultiplied Lanczos fit from build.py, then a transparent canvas."""
     arr = np.asarray(image).astype(np.float64)
     arr[..., :3] *= arr[..., 3:] / 255.0
     scale = min((width - 2 * pad) / image.width, (height - 2 * pad) / image.height)
-    resized = (
-        Image.fromarray(arr.astype(np.uint8), "RGBA").resize(
-            (max(1, round(image.width * scale)), max(1, round(image.height * scale))),
-            LANCZOS,
-        )
+    resized = lanczos_resize(
+        Image.fromarray(arr.astype(np.uint8), "RGBA"),
+        (max(1, round(image.width * scale)), max(1, round(image.height * scale))),
     )
     fitted = np.asarray(resized).astype(np.float64)
     alpha = fitted[..., 3:]

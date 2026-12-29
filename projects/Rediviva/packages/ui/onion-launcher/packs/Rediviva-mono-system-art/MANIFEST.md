@@ -14,7 +14,7 @@ For every system id in `sources/themes/default/icons/` (58 files; names that sta
 2. Snap each pixel to the nearest of the four Default colors, by squared RGB distance. The lowest index wins a tie.
 3. Map those colors to gray: ivory 255, champagne 186, orchid 92, charcoal 0.
 4. Pixels with alpha above 128 stay opaque. Every other pixel is background.
-5. Fit to 120x130 with a 4 px margin, using the same premultiplied Lanczos fit as `packs/Rediviva-system-art/scripts/build.py`.
+5. Fit to 120x130 with a 4 px margin, using the same premultiplied Lanczos fit as `packs/Rediviva-system-art/scripts/build.py`. When height shrinks more than twice as much as width, `convert.py` resamples vertically first and then horizontally, which is the order Pillow 13 uses. That keeps arcade, cps1, cps2, and cps3 byte-identical on older Pillow.
 6. Composite onto solid black and write an opaque RGB PNG to `sources/themes/ink/icons/<id>.png`.
 7. Write the full-size gray image, before the fit, to `large/<id>.png` in this pack.
 

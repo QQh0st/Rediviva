@@ -8,7 +8,9 @@ Run from anywhere:
 
 The script reads theme.json and PNG headers, then runs convert.py in a
 temp directory and compares those bytes to the committed tiles. That
-rerun needs Pillow and numpy. The image build does not.
+rerun needs Pillow and numpy. The image build does not. convert.py
+pins the Lanczos pass order, so this byte compare does not depend on
+whether the host Pillow is older than 13.
 """
 
 import filecmp
