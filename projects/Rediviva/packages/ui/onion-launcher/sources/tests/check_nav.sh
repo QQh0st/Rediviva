@@ -28,6 +28,7 @@ systems = [
     ("pcenginecd", "PC Engine CD", ".chd"),
     ("pico8", "PICO-8", ".p8"),
     ("ports", "Ports", ".sh"),
+    ("scummvm", "ScummVM", ".scummvm"),
     ("sega32x", "Sega 32X", ".32x"),
     ("segacd", "Sega CD", ".chd"),
     ("snes", "SNES", ".sfc"),
@@ -37,6 +38,9 @@ for name, full, ext in systems:
     folder = root / "roms" / name
     folder.mkdir(parents=True)
     (folder / ("Game" + ext)).write_text("rom")
+    if name == "ports":
+        (folder / "PortMaster").mkdir()
+        (folder / "PortMaster.sh").write_text("#!/bin/sh\n")
     parts.append(
         "<system>"
         f"<name>{name}</name><fullname>{full}</fullname>"
@@ -58,6 +62,7 @@ mkdir -p "$out"
 ONION_SYSTEMS="$root/es_systems.cfg" \
 ONION_ROM_PREFIX="$root/roms" \
 ONION_STATE_DIR="$root/state" \
+ONION_SYSTEM_CFG="$root/state/system.cfg" \
 ONION_SHARE="$share" \
 SDL_VIDEODRIVER=offscreen \
   ./onion-launcher --dump-nav "$out"
@@ -110,6 +115,7 @@ mkdir -p "$custom_out"
 ONION_SYSTEMS="$root/missing.cfg" \
 ONION_ROM_PREFIX="$root/missing" \
 ONION_STATE_DIR="$root/state" \
+ONION_SYSTEM_CFG="$root/state/system.cfg" \
 ONION_SHARE="$share" \
 SDL_VIDEODRIVER=offscreen \
   ./onion-launcher --dump-nav "$custom_out"
@@ -153,16 +159,16 @@ for name in ("home-recents.ppm", "home-favorites.ppm", "grid-page1-first.ppm",
              "chrome-themes.ppm", "chrome-clock.ppm", "chrome-wifi.ppm",
              "chrome-long.ppm", "themes-back.ppm"):
     ppm(out / name)
-# Page 2's empty eighth cell stays the page color. The focused cell does not.
+# 16 systems fill both pages. The last console is slot 7 on page 2.
 _, _, last = ppm(out / "grid-page2-last.ppm")
 # Slot 7 bracket point for a 120x130 icon: art (500, 224), sample (498, 222).
-empty = px(last, 498, 222)
-if empty != bytes((0x2B, 0x2A, 0x28)):
-    raise SystemExit(f"partial page painted an empty cell {empty.hex()}")
-# Last visible console is slot 6: art (340, 224), sample (338, 222), orchid.
-focus = px(last, 338, 222)
+focus = px(last, 498, 222)
 if focus != bytes((0xE8, 0xA0, 0xCC)):
     raise SystemExit(f"page 2 focus is {focus.hex()}")
+# Slot 6 stays unfocused: art (340, 224), sample (338, 222).
+idle = px(last, 338, 222)
+if idle == bytes((0xE8, 0xA0, 0xCC)):
+    raise SystemExit("page 2 focus stayed on slot 6")
 # Custom theme's first console has no gb.png. Its bracket is the custom green.
 _, _, custom_grid = ppm(custom / "grid-page1-first.ppm")
 custom_focus = px(custom_grid, 18, 50)

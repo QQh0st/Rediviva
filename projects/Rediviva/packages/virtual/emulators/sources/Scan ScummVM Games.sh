@@ -18,4 +18,5 @@ clear
 
 /usr/bin/sdl2notify --center "Scanning Complete" 255 255 255 2
 
-systemctl restart ${UI_SERVICE}
+# The Onion launcher is still running. It refreshes the ScummVM list
+# when this script returns. Restarting the UI would drop that menu.

@@ -1,0 +1,39 @@
+#ifndef ONION_HIDE_H
+#define ONION_HIDE_H
+
+#include <stddef.h>
+
+/* Ports and ScummVM can be left off Games, Recents, and Favorites.
+   The flag lives in system.cfg as launcher.hide.ports or
+   launcher.hide.scummvm. Hiding never deletes or moves ROM files. */
+
+/* Path of system.cfg. ONION_SYSTEM_CFG wins so host tests can use a
+   temporary file. The device path is the default. */
+void hide_cfg_path(char *dst, size_t dst_len);
+
+/* 1 when that system id is hidden. Unknown ids are never hidden. */
+int hide_system_hidden(const char *system_id);
+
+/* 1 when Recents or Favorites should skip this entry. The system field
+   is checked first. A missing system still matches a /ports/ or
+   /scummvm/ path segment. */
+int hide_entry_hidden(const char *system_id, const char *rompath);
+
+/* Write launcher.hide.ports=1 or launcher.hide.scummvm=1. Creates the
+   config file when it is missing. Other keys stay as they are.
+   Returns 0 on success. */
+int hide_system(const char *system_id);
+
+/* Write the matching key as 0. Returns 0 on success. */
+int hide_unhide_system(const char *system_id);
+
+/* 1 when Ports or ScummVM is hidden. Hidden Systems is shown only then. */
+int hide_any_hidden(void);
+
+/* Fill ids[] with the hidden system ids, Ports first. Returns the count. */
+int hide_list_hidden(char ids[][16], int max_ids);
+
+/* Menu label for a hidden system id. */
+void hide_system_label(const char *system_id, char *dst, size_t dst_len);
+
+#endif

@@ -6,6 +6,7 @@
 #include "clock.h"
 #include "dsperate.h"
 #include "eslist.h"
+#include "hide.h"
 #include "lists.h"
 #include "ratings.h"
 
@@ -33,6 +34,7 @@ _Static_assert(RATING_EXPERIMENTAL == 4, "rating badge texture table");
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/prctl.h>
 #include <sys/stat.h>
 #include <sys/statvfs.h>
@@ -124,6 +126,7 @@ typedef enum View {
     VIEW_DEVICE,
     VIEW_SYSTEM,
     VIEW_ABOUT,
+    VIEW_HIDDEN,
     VIEW_SYSTEMS,
     VIEW_WIFI,
     VIEW_BLUETOOTH,
@@ -169,6 +172,11 @@ typedef enum ItemKind {
     KIND_DEVICE,
     KIND_SYSTEM_MENU,
     KIND_ABOUT,
+    KIND_HIDDEN_SYSTEMS,
+    KIND_UNHIDE,
+    KIND_SCAN_SCUMMVM,
+    KIND_HIDE_PORTS,
+    KIND_HIDE_SCUMMVM,
     KIND_AUDIO,
     KIND_TOOL
 } ItemKind;
@@ -751,6 +759,10 @@ static int system_has_content(const System *system)
     struct dirent *entry;
     if (!system || !dir_exists(system->path))
         return 0;
+    /* ScummVM stays listed when the folder exists so Scan ScummVM Games
+       is reachable before the first .scummvm file is written. */
+    if (strcasecmp(system->name, "scummvm") == 0)
+        return 1;
     dir = opendir(system->path);
     if (!dir)
         return 0;
@@ -888,6 +900,7 @@ static void open_clock(App *app);
 static void open_device(App *app);
 static void open_system_menu(App *app);
 static void open_about(App *app);
+static void open_hidden_systems(App *app);
 static void add_info(App *app, const char *label, const char *value);
 static int battery_percent(void);
 static int battery_charging(void);
@@ -1064,6 +1077,8 @@ static void open_systems(App *app)
     for (i = 0; i < app->catalog.system_count; i++) {
         if (is_tools_system(&app->catalog.systems[i]))
             continue;
+        if (hide_system_hidden(app->catalog.systems[i].name))
+            continue;
         if (system_has_content(&app->catalog.systems[i]))
             populated++;
     }
@@ -1072,6 +1087,9 @@ static void open_systems(App *app)
         char stem[64];
         char label[64];
         if (is_tools_system(system))
+            continue;
+        /* Hidden Ports or ScummVM stays off this grid. The files stay. */
+        if (hide_system_hidden(system->name))
             continue;
         if (populated && !system_has_content(system))
             continue;
@@ -1118,10 +1136,70 @@ static void append_scanned_games(App *app, int mark_files)
     }
 }
 
+static int at_system_root(const App *app)
+{
+    return app && app->open_system && app->open_dir[0] &&
+           strcmp(app->open_dir, app->open_system->path) == 0;
+}
+
+static int open_system_is(const App *app, const char *name)
+{
+    return app && app->open_system && name && strcasecmp(app->open_system->name, name) == 0;
+}
+
+/* Scan lives in the modules folder copied onto storage. Fall back to the
+   image copy when that file is not there yet. */
+static void scummvm_scan_script(char *dst, size_t dst_len)
+{
+    const char *override;
+
+    if (!dst || dst_len == 0)
+        return;
+    dst[0] = '\0';
+    override = getenv("ONION_SCUMMVM_SCAN");
+    if (override && override[0]) {
+        str_copy(dst, dst_len, override);
+        return;
+    }
+    if (file_exists("/storage/.config/modules/Scan ScummVM Games.sh"))
+        str_copy(dst, dst_len, "/storage/.config/modules/Scan ScummVM Games.sh");
+    else
+        str_copy(dst, dst_len, "/usr/config/modules/Scan ScummVM Games.sh");
+}
+
+/* Ports and ScummVM roots get extra rows that are not files in the folder.
+   Scan stays at the top. Hide stays at the bottom. */
+static void decorate_system_root(App *app)
+{
+    if (!at_system_root(app))
+        return;
+    if (open_system_is(app, "scummvm")) {
+        Item scan;
+        if (app->item_count >= UI_MAX_ITEMS)
+            return;
+        memset(&scan, 0, sizeof(scan));
+        scan.kind = KIND_SCAN_SCUMMVM;
+        scan.system_index = -1;
+        scan.game_index = -1;
+        scan.theme_index = -1;
+        str_copy(scan.label, sizeof(scan.label), "Scan ScummVM Games");
+        str_copy(scan.icon_stem, sizeof(scan.icon_stem), "tool");
+        scummvm_scan_script(scan.image, sizeof(scan.image));
+        memmove(&app->items[1], &app->items[0], (size_t)app->item_count * sizeof(Item));
+        app->items[0] = scan;
+        app->item_count++;
+    }
+    if (open_system_is(app, "ports"))
+        add_item(app, KIND_HIDE_PORTS, "Hide Ports", -1, "ports");
+    if (open_system_is(app, "scummvm"))
+        add_item(app, KIND_HIDE_SCUMMVM, "Hide ScummVM", -1, "scummvm");
+}
+
 static void fill_from_games(App *app)
 {
     app->item_count = 0;
     append_scanned_games(app, app->back_view == VIEW_SETTINGS);
+    decorate_system_root(app);
     if (app->item_count == 0)
         add_item(app, KIND_INFO, "No Content Found.", -1, NULL);
     if (app->selected >= app->item_count)
@@ -1173,6 +1251,9 @@ static void open_saved_list(App *app, View view, GameList *list, const char *tit
         Item *item;
         if (!app->items || app->item_count >= UI_MAX_ITEMS)
             break;
+        /* Hidden systems stay in the json files. The lists skip them. */
+        if (hide_entry_hidden(list->entries[i].system, list->entries[i].rompath))
+            continue;
         item = &app->items[app->item_count++];
         memset(item, 0, sizeof(*item));
         item->kind = KIND_GAME;
@@ -1328,6 +1409,34 @@ static void open_system_menu(App *app)
     str_copy(app->title, sizeof(app->title), "System");
     add_item(app, KIND_UPGRADE, "System Upgrade", -1, "upgrade");
     add_item(app, KIND_ABOUT, "About", -1, "about");
+    /* Hidden Systems is listed only while Ports or ScummVM is hidden. */
+    if (hide_any_hidden())
+        add_item(app, KIND_HIDDEN_SYSTEMS, "Hidden Systems", -1, "system");
+    reset_selection(app);
+}
+
+static void open_hidden_systems(App *app)
+{
+    char ids[2][16];
+    int count;
+    int i;
+
+    app->view = VIEW_HIDDEN;
+    app->back_view = VIEW_SYSTEM;
+    app->item_count = 0;
+    app->open_system = NULL;
+    app->open_dir[0] = '\0';
+    str_copy(app->title, sizeof(app->title), "Hidden Systems");
+    count = hide_list_hidden(ids, 2);
+    for (i = 0; i < count; i++) {
+        char label[64];
+        hide_system_label(ids[i], label, sizeof(label));
+        add_item(app, KIND_UNHIDE, label, -1, ids[i]);
+        /* The system id is stored so activate can unhide the right one. */
+        str_copy(app->items[app->item_count - 1].image, sizeof(app->items[0].image), ids[i]);
+    }
+    if (app->item_count == 0)
+        add_item(app, KIND_INFO, "No Hidden Systems.", -1, NULL);
     reset_selection(app);
 }
 
@@ -2359,7 +2468,8 @@ static void icon_path_for_item(App *app, const Item *item, int selected, char *d
     if (!item->icon_stem[0])
         return;
     /* Settings / chrome: icon-<slug>-n|f.png under icons/. */
-    if (app->view == VIEW_SETTINGS || app->view == VIEW_DEVICE || app->view == VIEW_SYSTEM) {
+    if (app->view == VIEW_SETTINGS || app->view == VIEW_DEVICE || app->view == VIEW_SYSTEM ||
+        app->view == VIEW_HIDDEN) {
         const char *normal;
         const char *focused;
         if (theme_settings_icon(item->icon_stem, item->label, &normal, &focused)) {
@@ -7982,6 +8092,42 @@ static void activate(App *app)
         open_about(app);
         return;
     }
+    if (item->kind == KIND_HIDDEN_SYSTEMS && app->view == VIEW_SYSTEM) {
+        open_hidden_systems(app);
+        return;
+    }
+    if (item->kind == KIND_UNHIDE && app->view == VIEW_HIDDEN) {
+        /* Unhide writes the flag back to 0. ROM files are not moved. */
+        if (hide_unhide_system(item->image) != 0)
+            return;
+        if (hide_any_hidden()) {
+            open_hidden_systems(app);
+            return;
+        }
+        open_system_menu(app);
+        select_kind(app, KIND_ABOUT);
+        return;
+    }
+    if (item->kind == KIND_SCAN_SCUMMVM && app->view == VIEW_GAMES) {
+        /* Run the existing scan script, then rebuild this list. The
+           script no longer restarts the launcher. */
+        if (!app->dump_mode && item->image[0])
+            launch_command(app, item->image, NULL);
+        catalog_scan_cache_clear();
+        if (app->open_system)
+            open_directory(app, app->open_system, app->open_dir, app->title);
+        select_label(app, "Scan ScummVM Games");
+        return;
+    }
+    if ((item->kind == KIND_HIDE_PORTS || item->kind == KIND_HIDE_SCUMMVM) &&
+        app->view == VIEW_GAMES) {
+        const char *id = item->kind == KIND_HIDE_PORTS ? "ports" : "scummvm";
+        /* Reversible, so there is no confirmation screen. Files stay. */
+        if (hide_system(id) != 0)
+            return;
+        open_systems(app);
+        return;
+    }
     if (item->kind == KIND_AUDIO && app->view == VIEW_DEVICE) {
         open_btaudio(app);
         return;
@@ -8163,6 +8309,14 @@ static void go_back(App *app)
     if (app->view == VIEW_ABOUT) {
         open_system_menu(app);
         select_kind(app, KIND_ABOUT);
+        return;
+    }
+    if (app->view == VIEW_HIDDEN) {
+        open_system_menu(app);
+        if (hide_any_hidden())
+            select_kind(app, KIND_HIDDEN_SYSTEMS);
+        else
+            select_kind(app, KIND_ABOUT);
         return;
     }
     if (app->view == VIEW_DEVICE) {
@@ -11152,6 +11306,169 @@ int ui_dump_navigation(const char *dir)
             app.items[app.selected].kind != KIND_SYSTEM_MENU) {
             fprintf(stderr, "B from System did not return to Settings System\n");
             rc = 1;
+        }
+        /* Ports pins PortMaster.sh, hides the PortMaster folder, and
+           keeps Hide Ports last. ScummVM pins Scan first and Hide last.
+           Hiding writes system.cfg and returns to Games. */
+        {
+            char cfg_path[576];
+            int ports_index = -1;
+            int scumm_index = -1;
+            int saw_folder = 0;
+            if (!getenv("ONION_SYSTEM_CFG") || !getenv("ONION_SYSTEM_CFG")[0]) {
+                snprintf(cfg_path, sizeof(cfg_path), "%s/system.cfg", app.state_dir);
+                setenv("ONION_SYSTEM_CFG", cfg_path, 1);
+            }
+            hide_unhide_system("ports");
+            hide_unhide_system("scummvm");
+            for (i = 0; i < app.catalog.system_count; i++) {
+                if (strcasecmp(app.catalog.systems[i].name, "ports") == 0)
+                    ports_index = i;
+                if (strcasecmp(app.catalog.systems[i].name, "scummvm") == 0)
+                    scumm_index = i;
+            }
+            if (ports_index >= 0) {
+                const System *ports = &app.catalog.systems[ports_index];
+                char title[128];
+                system_menu_title(ports, title, sizeof(title));
+                open_directory(&app, ports, ports->path, title[0] ? title : ports->fullname);
+                if (app.item_count < 2 || strcmp(app.items[0].label, "PortMaster") != 0) {
+                    fprintf(stderr, "Ports did not pin PortMaster first\n");
+                    rc = 1;
+                }
+                if (app.item_count < 1 ||
+                    app.items[app.item_count - 1].kind != KIND_HIDE_PORTS ||
+                    strcmp(app.items[app.item_count - 1].label, "Hide Ports") != 0) {
+                    fprintf(stderr, "Ports is missing Hide Ports at the bottom\n");
+                    rc = 1;
+                }
+                for (i = 0; i < app.item_count; i++) {
+                    if (strcmp(app.items[i].label, "PortMaster") == 0 &&
+                        app.items[i].kind == KIND_GAME &&
+                        app.items[i].game_index >= 0 &&
+                        app.catalog.games[app.items[i].game_index].is_dir)
+                        saw_folder = 1;
+                    if (strcmp(app.items[i].label, "PortMaster") == 0 &&
+                        app.items[i].kind != KIND_GAME)
+                        saw_folder = 1;
+                }
+                if (saw_folder) {
+                    fprintf(stderr, "Ports still lists the PortMaster folder\n");
+                    rc = 1;
+                }
+                if (footer_legend_fits(&app, "Ports") != 0)
+                    rc = 1;
+                app.selected = app.item_count - 1;
+                activate(&app);
+                if (app.view != VIEW_SYSTEMS) {
+                    fprintf(stderr, "Hide Ports did not return to Games\n");
+                    rc = 1;
+                }
+                for (i = 0; i < app.item_count; i++) {
+                    if (app.items[i].kind == KIND_SYSTEM &&
+                        app.items[i].system_index == ports_index) {
+                        fprintf(stderr, "hidden Ports is still on the Games grid\n");
+                        rc = 1;
+                    }
+                }
+                open_saved_list(&app, VIEW_RECENTS, &app.recents, "Recents");
+                for (i = 0; i < app.item_count; i++) {
+                    if (app.items[i].kind == KIND_GAME &&
+                        hide_entry_hidden(app.recents.entries[app.items[i].game_index].system,
+                                          app.recents.entries[app.items[i].game_index].rompath)) {
+                        fprintf(stderr, "Recents still lists a hidden Ports game\n");
+                        rc = 1;
+                    }
+                }
+                open_saved_list(&app, VIEW_FAVORITES, &app.favorites, "Favorites");
+                for (i = 0; i < app.item_count; i++) {
+                    if (app.items[i].kind == KIND_GAME &&
+                        hide_entry_hidden(app.favorites.entries[app.items[i].game_index].system,
+                                          app.favorites.entries[app.items[i].game_index].rompath)) {
+                        fprintf(stderr, "Favorites still lists a hidden Ports game\n");
+                        rc = 1;
+                    }
+                }
+            }
+            if (scumm_index >= 0) {
+                const System *scumm = &app.catalog.systems[scumm_index];
+                char title[128];
+                system_menu_title(scumm, title, sizeof(title));
+                open_directory(&app, scumm, scumm->path, title[0] ? title : scumm->fullname);
+                if (app.item_count < 2 ||
+                    app.items[0].kind != KIND_SCAN_SCUMMVM ||
+                    strcmp(app.items[0].label, "Scan ScummVM Games") != 0) {
+                    fprintf(stderr, "ScummVM did not put Scan ScummVM Games first\n");
+                    rc = 1;
+                }
+                if (app.items[app.item_count - 1].kind != KIND_HIDE_SCUMMVM ||
+                    strcmp(app.items[app.item_count - 1].label, "Hide ScummVM") != 0) {
+                    fprintf(stderr, "ScummVM is missing Hide ScummVM at the bottom\n");
+                    rc = 1;
+                }
+                if (footer_legend_fits(&app, "ScummVM") != 0)
+                    rc = 1;
+                app.selected = app.item_count - 1;
+                activate(&app);
+                if (app.view != VIEW_SYSTEMS) {
+                    fprintf(stderr, "Hide ScummVM did not return to Games\n");
+                    rc = 1;
+                }
+            }
+            open_system_menu(&app);
+            if (!hide_any_hidden()) {
+                if (ports_index >= 0 || scumm_index >= 0) {
+                    fprintf(stderr, "hiding a system did not set a hide flag\n");
+                    rc = 1;
+                }
+            } else {
+                int hidden_at = -1;
+                if (app.item_count < 3 ||
+                    strcmp(app.items[0].label, "System Upgrade") != 0 ||
+                    strcmp(app.items[1].label, "About") != 0 ||
+                    strcmp(app.items[2].label, "Hidden Systems") != 0) {
+                    fprintf(stderr, "System menu is missing Hidden Systems under About\n");
+                    rc = 1;
+                }
+                select_label(&app, "Hidden Systems");
+                hidden_at = app.selected;
+                activate(&app);
+                if (app.view != VIEW_HIDDEN) {
+                    fprintf(stderr, "Hidden Systems did not open\n");
+                    rc = 1;
+                } else if (footer_legend_fits(&app, "Hidden Systems") != 0) {
+                    rc = 1;
+                }
+                go_back(&app);
+                if (app.view != VIEW_SYSTEM || app.selected != hidden_at ||
+                    app.items[app.selected].kind != KIND_HIDDEN_SYSTEMS) {
+                    fprintf(stderr, "B from Hidden Systems did not return to that row\n");
+                    rc = 1;
+                }
+                activate(&app);
+                while (app.view == VIEW_HIDDEN && app.item_count > 0 &&
+                       app.items[0].kind == KIND_UNHIDE) {
+                    app.selected = 0;
+                    activate(&app);
+                }
+                if (hide_any_hidden()) {
+                    fprintf(stderr, "unhiding left a system hidden\n");
+                    rc = 1;
+                }
+                if (app.view != VIEW_SYSTEM || app.selected < 0 ||
+                    app.items[app.selected].kind != KIND_ABOUT) {
+                    fprintf(stderr, "unhiding the last system did not return to About\n");
+                    rc = 1;
+                }
+                open_system_menu(&app);
+                if (app.item_count != 2 || strcmp(app.items[0].label, "System Upgrade") != 0 ||
+                    strcmp(app.items[1].label, "About") != 0) {
+                    fprintf(stderr, "Hidden Systems stayed after every system was shown\n");
+                    rc = 1;
+                }
+            }
+            hide_unhide_system("ports");
+            hide_unhide_system("scummvm");
         }
         open_settings(&app);
         app.selected = 0;
