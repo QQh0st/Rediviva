@@ -95,12 +95,6 @@ int catalog_folder_has_games(const char *directory, const char *extensions);
    roms/idtech, not only scripts under /storage/.config/idtech. */
 int catalog_system_has_content(const System *system, const char *rom_prefix);
 
-/* Settings tool scripts, lowest rank first. Unknown names sort after these. */
-int catalog_tool_order(const char *label);
-
-/* Icon stem for a tool script. Callers draw it at the settings-row size. */
-void catalog_tool_icon(const char *label, char *dst, size_t dst_len);
-
 /* Onion's lists show the name without a trailing rom extension. */
 void catalog_display_name(const char *name, char *dst, size_t dst_len);
 

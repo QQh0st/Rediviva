@@ -222,7 +222,8 @@ fi
 grep -q -- '--set-shader /tmp/shaders/crt/zfast-crt-hdmask.slangp' "${nes_dir}/stdout.txt" || fail "nes shader command"
 grep -q -- '--set-shader /tmp/shaders/crt/zfast-crt-hdmask.slangp' "${psx_dir}/stdout.txt" || fail "psx shader command"
 
-# A chosen filter still becomes a file path, 64-bit or 32-bit by core.
+# A chosen filter still becomes a file path. pcsx_rearmed is the aarch64
+# core, so PlayStation uses the 64-bit filter directory too.
 cp "${TEMPLATE}" "${WORK}/filter.cfg"
 printf '%s\n' 'nes.videofilter=Normal2x' 'psx.videofilter=Scanline' >> "${WORK}/filter.cfg"
 nes_f="$(launch_setsettings nes "${NES_ROM}" nestopia "${WORK}/filter.cfg")"
@@ -230,7 +231,7 @@ psx_f="$(launch_setsettings psx "${PSX_ROM}" pcsx_rearmed "${WORK}/filter.cfg")"
 assert_eq "$(append_value video_filter "${nes_f}/append.cfg")" \
   "/usr/share/retroarch/filters/64bit/video/Normal2x" "nes filter file"
 assert_eq "$(append_value video_filter "${psx_f}/append.cfg")" \
-  "/usr/share/retroarch/filters/32bit/video/Scanline" "psx filter file"
+  "/usr/share/retroarch/filters/64bit/video/Scanline" "psx filter file"
 
 # An explicit service choice still turns the translator on.
 cp "${TEMPLATE}" "${WORK}/ai.cfg"

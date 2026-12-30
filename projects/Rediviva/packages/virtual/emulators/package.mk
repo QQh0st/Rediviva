@@ -15,19 +15,20 @@ EMUS_32BIT=""
 
 PKG_RETROARCH="core-info libretro-database retroarch retroarch-assets retroarch-joypads retroarch-overlays retropie-shaders slang-shaders"
 
-# One libretro core per system. Arcade also keeps mame2003-plus as the fallback.
-# mame-lr is not an arcade core here. GP32 has no other core, so current MAME
-# stays in the build and is assigned only to that system.
-LIBRETRO_CORES="81-lr arduous-lr atari800-lr b2-lr beetle-ngp-lr beetle-pcfx-lr bk-lr beetle-vb-lr \
+# One libretro core per remaining system. Arcade also keeps mame2003-plus
+# as the fallback. Current MAME (mame-lr) left with GP32. vice-lr stays
+# because C64 still launches vice_x64. The other VICE machines are not
+# installed; see vice-lr/package.mk.
+LIBRETRO_CORES="arduous-lr atari800-lr beetle-ngp-lr beetle-vb-lr \
                 beetle-wswan-lr bluemsx-lr cap32-lr daphne-lr dosbox-pure-lr easyrpg-lr emuscv-lr   \
-                fake08-lr fbneo-lr freechaf-lr freeintv-lr freej2me-lr fuse-lr           \
+                fake08-lr fbneo-lr freechaf-lr freeintv-lr fuse-lr           \
                 gambatte-lr gearcoleco-lr geargrafx-lr gearlynx-lr genesis-plus-gx-lr gw-lr         \
-                hatari-lr idtech-lr jaxe-lr mame-lr mame2003-plus-lr mgba-lr minivmac-lr            \
-                mojozork-lr mu-lr neocd_lr nestopia-lr np2kai-lr o2em-lr opera-lr \
+                hatari-lr idtech-lr jaxe-lr mame2003-plus-lr mgba-lr            \
+                neocd_lr nestopia-lr o2em-lr \
                 pcsx_rearmed-lr picodrive-lr pokemini-lr potator-lr prboom-lr prosystem-lr puae-lr  \
-                px68k-lr quasi88-lr race-lr same_cdi-lr sameduck-lr scummvm-lr snes9x-lr stella-lr  \
-                theodore-lr tic80-lr uzem-lr vecx-lr vice-lr vircon32-lr virtualjaguar-lr wasm4-lr  \
-                xmil-lr yabasanshiro-lr"
+                race-lr sameduck-lr scummvm-lr snes9x-lr stella-lr  \
+                tic80-lr uzem-lr vecx-lr vice-lr vircon32-lr wasm4-lr  \
+                yabasanshiro-lr"
 
 ### aarch64 packages. The 32-bit userland build (ARCH=arm) does not add these.
 if [ "${ARCH}" = "aarch64" ]; then
@@ -81,8 +82,13 @@ makeinstall_target() {
   ### add_emu_core schema:
   ###
   ### System | Emulator | Core | Default
-  ### 3do      retroarch  opera  true
+  ### psx      retroarch  pcsx_rearmed  true
   ###
+  ### add_es_system writes that system's ROM path into system-dirs.conf.
+  ### automount then runs systemd-tmpfiles on that file. The same create
+  ### step runs when TF2 is mounted and when only games-internal is used.
+  ### Dropped systems and hack folders are omitted here, so a new boot
+  ### does not create those directories. Existing folders on a card stay.
 
   ### Flush cache from previous builds
   clean_es_cache
@@ -102,14 +108,6 @@ makeinstall_target() {
 
   ### Apply documentation header
   start_system_doc
-
-  ### Acorn BBC Micro
-  add_emu_core bbcmicro retroarch b2 true
-  add_es_system bbcmicro
-
-  ### Panasonic 3DO
-  add_emu_core 3do retroarch opera true
-  add_es_system 3do
 
   ### Commodore Amiga
   add_emu_core amiga retroarch puae true
@@ -166,25 +164,11 @@ makeinstall_target() {
   add_emu_core colecovision retroarch gearcoleco true
   add_es_system colecovision
 
-  ### Commodore 128
-  add_emu_core c128 retroarch vice_x128 true
-  add_es_system c128
-
-  ### Commodore 16
-  add_emu_core c16 retroarch vice_xplus4 true
-  add_es_system c16
-
   ### Commodore 64
+  # PET, VIC-20, C128, and C16 left the image. vice-lr stays so this
+  # system can still load vice_x64.
   add_emu_core c64 retroarch vice_x64 true
   add_es_system c64
-
-  ### Commodore PET
-  add_emu_core pet retroarch vice_xpet true
-  add_es_system pet
-
-  ### Commodore VIC-20
-  add_emu_core vic20 retroarch vice_xvic true
-  add_es_system vic20
 
   ### Capcom Playsystem 1
   add_emu_core cps1 retroarch fbneo true
@@ -213,10 +197,6 @@ makeinstall_target() {
   add_emu_core easyrpg retroarch easyrpg true
   add_es_system easyrpg
 
-  ### Elektronika BK
-  add_emu_core bk retroarch bk true
-  add_es_system bk
-
   ### Nintendo Famicom
   add_emu_core famicom retroarch nestopia true
   add_es_system famicom
@@ -231,13 +211,10 @@ makeinstall_target() {
   add_es_system fbn
 
   ### iD Software game engines
+  # Scan lives on the iDtech list and runs generate-idtech.sh. The old
+  # Settings tool script is not installed.
   add_emu_core idtech retroarch idtech true
   add_es_system idtech
-  install_script "Scan id Tech Games.sh"
-
-  ### Apple Macintosh Plus
-  add_emu_core macintosh retroarch minivmac true
-  add_es_system macintosh
 
   ### Nintendo Game and Watch
   add_emu_core gameandwatch retroarch gw true
@@ -247,17 +224,9 @@ makeinstall_target() {
   add_emu_core gb retroarch gambatte true
   add_es_system gb
 
-  ### Nintendo GameBoy Hacks
-  add_emu_core gbh retroarch gambatte true
-  add_es_system gbh
-
   ### Nintendo GameBoy Advance
   add_emu_core gba retroarch mgba true
   add_es_system gba
-
-  ### Nintendo GameBoy Advance Hacks
-  add_emu_core gbah retroarch mgba true
-  add_es_system gbah
 
   ### Nintendo GameBoy Advance Video
   add_emu_core gbav retroarch mgba true
@@ -267,37 +236,17 @@ makeinstall_target() {
   add_emu_core gbc retroarch gambatte true
   add_es_system gbc
 
-  ### Nintendo GameBoy Color Hacks
-  add_emu_core gbch retroarch gambatte true
-  add_es_system gbch
-
   ### Sega GameGear
   add_emu_core gamegear retroarch genesis_plus_gx true
   add_es_system gamegear
-
-  ### Sega GameGear Hacks
-  add_emu_core ggh retroarch genesis_plus_gx true
-  add_es_system ggh
 
   ### Intellivision
   add_emu_core intellivision retroarch freeintv true
   add_es_system intellivision
 
-  ### Sun Microsystems J2ME
-  add_emu_core j2me retroarch freej2me true
-  add_es_system j2me
-
-  ### Atari Jaguar
-  add_emu_core atarijaguar retroarch virtualjaguar true
-  add_es_system atarijaguar
-
   ### Atari Lynx
   add_emu_core atarilynx retroarch gearlynx true
   add_es_system atarilynx
-
-  ### Infocom Z-Machine
-  add_emu_core zmachine retroarch mojozork true
-  add_es_system zmachine
 
   ### Arcade (MAME)
   add_emu_core mame retroarch fbneo true
@@ -373,23 +322,11 @@ makeinstall_target() {
   add_emu_core nes retroarch nestopia true
   add_es_system nes
 
-  ### Nintendo NES Hacks
-  add_emu_core nesh retroarch nestopia true
-  add_es_system nesh
-
   ### Magnavox Odyssey
   add_emu_core odyssey2 retroarch o2em true
   add_es_system odyssey2
 
   ### OpenBOR
-
-  ### NEC PC-8800
-  add_emu_core pc-8800 retroarch quasi88 true
-  add_es_system pc-8800
-
-  ### NEC PC-9800
-  add_emu_core pc-9800 retroarch np2kai true
-  add_es_system pc-9800
 
   ### NEC PC Engine
   add_emu_core pcengine retroarch geargrafx true
@@ -398,10 +335,6 @@ makeinstall_target() {
   ### NEC PC Engine CD
   add_emu_core pcenginecd retroarch geargrafx true
   add_es_system pcenginecd
-
-  ### NEC PC-FX
-  add_emu_core pcfx retroarch beetle_pcfx true
-  add_es_system pcfx
 
   ### Lexaloffle PICO-8
   add_emu_core pico-8 pico-8 pico8 true
@@ -434,7 +367,6 @@ makeinstall_target() {
   add_es_system scummvm
   add_system_dir /storage/roms/scummvm
   install_script "Scan ScummVM Games.sh"
-  install_script "Start ScummVM.sh"
 
   ### Joseph Weisbecker CHIP-8
   add_emu_core chip-8 retroarch jaxe true
@@ -456,10 +388,6 @@ makeinstall_target() {
   add_emu_core genesis retroarch genesis_plus_gx true
   add_es_system genesis
 
-  ### Sega Genesis Hacks
-  add_emu_core genh retroarch genesis_plus_gx true
-  add_es_system genh
-
   ### Sega MasterSystem
   add_emu_core mastersystem retroarch genesis_plus_gx true
   add_es_system mastersystem
@@ -467,10 +395,6 @@ makeinstall_target() {
   ### Sega MegaDrive
   add_emu_core megadrive retroarch genesis_plus_gx true
   add_es_system megadrive
-
-  ### Sega MegaDrive Hacks
-  add_emu_core megadriveh retroarch genesis_plus_gx true
-  add_es_system megadriveh
 
   ### Welback Holdings Mega Duck
   add_emu_core megaduck retroarch sameduck true
@@ -486,17 +410,9 @@ makeinstall_target() {
   add_emu_core sg-1000 retroarch genesis_plus_gx true
   add_es_system sg-1000
 
-  ### Sharp X1
-  add_emu_core x1 retroarch x1 true
-  add_es_system x1
-
   ### Sinclair ZX Spectrum
   add_emu_core zxspectrum retroarch fuse true
   add_es_system zxspectrum
-
-  ### Sinclair ZX81
-  add_emu_core zx81 retroarch 81 true
-  add_es_system zx81
 
   ### NEC Super Grafx
   add_emu_core supergrafx retroarch geargrafx true
@@ -505,10 +421,6 @@ makeinstall_target() {
   ### Nintendo SNES
   add_emu_core snes retroarch snes9x true
   add_es_system snes
-
-  ### Nintendo SNES Hacks
-  add_emu_core snesh retroarch snes9x true
-  add_es_system snesh
 
   ### Nintendo Super Famicom
   add_emu_core sfc retroarch snes9x true
@@ -550,10 +462,6 @@ makeinstall_target() {
   add_emu_core vectrex retroarch vecx true
   add_es_system vectrex
 
-  ### Philips - CDi
-  add_emu_core cdi retroarch same_cdi true
-  add_es_system cdi
-
   ### Philips Videopac
   add_emu_core videopac retroarch o2em true
   add_es_system videopac
@@ -570,10 +478,6 @@ makeinstall_target() {
   add_emu_core wonderswancolor retroarch beetle_wswan true
   add_es_system wonderswancolor
 
-  ### Sharp x68000
-  add_emu_core x68000 retroarch px68k true
-  add_es_system x68000
-
   ### EPOCH/YENO Super Cassette Vision
   add_emu_core scv retroarch emuscv true
   add_es_system scv
@@ -582,18 +486,6 @@ makeinstall_target() {
   add_emu_core vircon32 retroarch vircon32 true
   add_es_system vircon32
 
-  ### MO/TO Family
-  add_emu_core moto retroarch theodore true
-  add_es_system moto
-
-  ### Palm OS
-  add_emu_core palm retroarch mu true
-  add_es_system palm
-
-  ### GamePark GP32
-  add_emu_core gp32 retroarch mame true
-  add_es_system gp32
-
   ### PC Ports
   add_emu_core ports portmaster portmaster true
   add_es_system ports
@@ -601,11 +493,6 @@ makeinstall_target() {
   ### Doom
   add_emu_core doom retroarch prboom true
   add_es_system doom
-
-  ### Media Player
-  # Note - there is actually no ffmpeg core, it is compiled into retroarch
-  add_emu_core mplayer retroarch ffmpeg true
-  add_es_system mplayer
 
   ### Tools
   add_es_system tools

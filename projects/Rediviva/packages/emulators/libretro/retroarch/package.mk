@@ -99,15 +99,8 @@ makeinstall_target() {
   cp ${PKG_BUILD}/retroarch ${INSTALL}/usr/bin
   mkdir -p ${INSTALL}/usr/share/retroarch/filters
 
-  case ${ARCH} in
-    aarch64)
-      if [ -f ${ROOT}/build.${DISTRONAME}-${DEVICE}.arm/install_pkg/retroarch-*/usr/bin/retroarch ]; then
-        cp -vP ${ROOT}/build.${DISTRONAME}-${DEVICE}.arm/install_pkg/retroarch-*/usr/bin/retroarch ${INSTALL}/usr/bin/retroarch32
-        mkdir -p ${INSTALL}/usr/share/retroarch/filters/32bit
-        cp -rvP ${ROOT}/build.${DISTRONAME}-${DEVICE}.arm/install_pkg/retroarch-*/usr/share/retroarch/filters/64bit/* ${INSTALL}/usr/share/retroarch/filters/32bit/
-      fi
-      ;;
-  esac
+  # 32-bit RetroArch is not shipped. The aarch64 binary and the 64-bit
+  # filters below are the only RetroArch install.
 
   mkdir -p ${INSTALL}/etc
     cp -a ${PKG_BUILD}/retroarch.cfg ${INSTALL}/etc

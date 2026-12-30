@@ -2826,37 +2826,6 @@ static void draw_glyph(App *app, const char *stem, const char *label, SDL_Rect b
         thick_line(app->renderer, cx + radius * 2 / 3, cy + radius / 3, cx, cy + radius - 1, thick);
         thick_line(app->renderer, cx - radius / 3, cy - radius / 2, cx + radius / 2, cy + radius / 2, thick);
         thick_line(app->renderer, cx - radius / 3, cy + radius / 2, cx + radius / 2, cy - radius / 2, thick);
-    } else if (strcmp(stem, "rclone") == 0) {
-        int px[3];
-        int py[3];
-        thick_line(app->renderer, cx - radius + 2, cy - radius / 3, cx + radius - 6, cy - radius / 3, thick);
-        px[0] = cx + radius - 8;
-        py[0] = cy - radius / 3 - 6;
-        px[1] = cx + radius;
-        py[1] = cy - radius / 3;
-        px[2] = cx + radius - 8;
-        py[2] = cy - radius / 3 + 6;
-        fill_poly(app->renderer, px, py, 3, cx, cy - radius, cx + radius, cy);
-        thick_line(app->renderer, cx + radius - 2, cy + radius / 3, cx - radius + 6, cy + radius / 3, thick);
-        px[0] = cx - radius + 8;
-        py[0] = cy + radius / 3 - 6;
-        px[1] = cx - radius;
-        py[1] = cy + radius / 3;
-        px[2] = cx - radius + 8;
-        py[2] = cy + radius / 3 + 6;
-        fill_poly(app->renderer, px, py, 3, cx - radius, cy, cx, cy + radius);
-    } else if (strcmp(stem, "nfs") == 0) {
-        int ax = cx;
-        int ay = cy - radius + 4;
-        int bx = cx - radius + 3;
-        int by = cy + radius / 2;
-        int dx = cx + radius - 3;
-        thick_line(app->renderer, ax, ay, bx, by, thick);
-        thick_line(app->renderer, ax, ay, dx, by, thick);
-        thick_line(app->renderer, bx, by, dx, by, thick);
-        disc(app->renderer, ax, ay, thick + 2);
-        disc(app->renderer, bx, by, thick + 2);
-        disc(app->renderer, dx, by, thick + 2);
     } else if (strcmp(stem, "scan") == 0) {
         ring(app->renderer, cx - 2, cy - 2, radius * 2 / 3, thick, 0);
         thick_line(app->renderer, cx + radius / 5, cy + radius / 5, cx + radius - 1, cy + radius - 1, thick + 1);
@@ -4646,7 +4615,7 @@ static void write_kill_file(void)
        Flycast for Dreamcast, Naomi, and Atomiswave. ppsspp is
        standalone PPSSPP. Menu+Start is those apps' own quit, not
        this kill. */
-    fputs("retroarch retroarch32 ppsspp scummvm PortMaster pugwash gptokeyb pico8 arq_n64 flycast\n", file);
+    fputs("retroarch ppsspp scummvm PortMaster pugwash gptokeyb pico8 arq_n64 flycast\n", file);
     fclose(file);
 }
 
@@ -8180,7 +8149,7 @@ static void activate(App *app)
     }
     if (item->kind == KIND_SCAN_IDTECH && app->view == VIEW_GAMES) {
         /* Run generate-idtech.sh, then rebuild this list. The launcher
-           stays open. Settings still has the old Scan id Tech Games row. */
+           stays open. Scan is the first row of the iDtech list. */
         if (!app->dump_mode && item->image[0])
             launch_command(app, item->image, NULL);
         catalog_scan_cache_clear();
@@ -10858,23 +10827,22 @@ static int check_system_labels_fit(App *app)
     /* Every shipped system name. catalog_system_label turns these into the
        captions Games draws, including the shortened long names. */
     static const char *system_names_for_fit[] = {
-        "3do", "amiga", "amigacd32", "amstradcpc", "arcade", "arduboy",
-        "atari2600", "atari5200", "atari7800", "atari800", "atarijaguar",
-        "atarilynx", "atarist", "atomiswave", "bbcmicro", "bk", "c128",
-        "c16", "c64", "cdi", "channelf", "chip-8", "colecovision", "cps1",
-        "cps2", "cps3", "daphne", "doom", "dreamcast", "easyrpg", "famicom",
-        "fbn", "fds", "gameandwatch", "gamegear", "gb", "gba", "gbav", "gbc",
-        "genesis", "gp32", "idtech", "intellivision", "j2me", "macintosh",
+        "amiga", "amigacd32", "amstradcpc", "arcade", "arduboy",
+        "atari2600", "atari5200", "atari7800", "atari800",
+        "atarilynx", "atarist", "atomiswave", "c64", "channelf", "chip-8",
+        "colecovision", "cps1", "cps2", "cps3", "daphne", "doom", "dreamcast",
+        "easyrpg", "famicom", "fbn", "fds", "gameandwatch", "gamegear", "gb",
+        "gba", "gbav", "gbc", "genesis", "idtech", "intellivision",
         "mame", "mastersystem", "megacd", "megadrive", "megadrive-japan",
-        "megaduck", "moto", "mplayer", "msx", "msx2", "n64", "n64dd",
+        "megaduck", "msx", "msx2", "n64", "n64dd",
         "naomi", "nds", "ndsiware", "neocd", "neogeo", "nes", "ngp", "ngpc",
-        "odyssey2", "palm", "pc", "pc-8800", "pc-9800", "pcengine",
-        "pcenginecd", "pcfx", "pet", "pico-8", "pokemini", "ports", "psp",
+        "odyssey2", "pc", "pcengine",
+        "pcenginecd", "pico-8", "pokemini", "ports", "psp",
         "pspminis", "psx", "satellaview", "saturn", "scummvm", "scv",
         "sega32x", "segacd", "sfc", "sg-1000", "snes", "snesmsu1", "sufami",
         "supergrafx", "supervision", "tg16", "tg16cd", "tic-80", "uzebox",
-        "vectrex", "vic20", "videopac", "vircon32", "virtualboy", "wasm4",
-        "wonderswan", "wonderswancolor", "x1", "x68000", "zmachine", "zx81",
+        "vectrex", "videopac", "vircon32", "virtualboy", "wasm4",
+        "wonderswan", "wonderswancolor",
         "zxspectrum", NULL
     };
     char path[576];
@@ -11044,8 +11012,8 @@ int ui_dump_navigation(const char *dir)
             for (i = 0; i < app.item_count; i++) {
                 if (app.items[i].kind == KIND_SYSTEM &&
                     app.items[i].system_index >= 0 &&
-                    strcmp(app.catalog.systems[app.items[i].system_index].name, "gp32") == 0) {
-                    fprintf(stderr, "gp32 stayed visible with no mame core\n");
+                    strcmp(app.catalog.systems[app.items[i].system_index].name, "c64") == 0) {
+                    fprintf(stderr, "c64 stayed visible with no vice_x64 core\n");
                     rc = 1;
                 }
                 if (app.items[i].kind == KIND_SYSTEM &&

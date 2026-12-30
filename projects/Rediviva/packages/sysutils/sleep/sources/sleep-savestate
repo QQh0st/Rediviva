@@ -36,7 +36,6 @@ still_open() {
 }
 
 PID=$(pgrep -x retroarch | head -n1)
-[ -n "${PID}" ] || PID=$(pgrep -x retroarch32 | head -n1)
 [ -n "${PID}" ] || exit 0
 
 # RetroArch is started with the content path as its last argument

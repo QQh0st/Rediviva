@@ -210,7 +210,7 @@ case ${EMULATOR} in
     esac
 
     ### Set set_kill to kill the appropriate retroarch
-    set_kill set "retroarch retroarch32"
+    set_kill set "retroarch"
 
     ### H700 libretro cores are the 64-bit build. gpsp and desmume are not shipped.
     RABIN="retroarch"
@@ -221,15 +221,6 @@ case ${EMULATOR} in
 
     ### Configure specific emulator requirements
     case ${CORE} in
-      freej2me*)
-        ${VERBOSE} && log $0 "Setup freej2me requirements."
-        /usr/bin/freej2me.sh
-        JAVA_HOME='/storage/jdk'
-        export JAVA_HOME
-        PATH="$JAVA_HOME/bin:$PATH"
-        export PATH
-        export _JAVA_OPTIONS="-Djava.awt.headless=true"
-      ;;
       easyrpg*)
         # easyrpg needs runtime files to be downloaded on the first run
         ${VERBOSE} && log $0 "Setup easyrpg requirements."
@@ -512,18 +503,6 @@ fi
 
 ### Disable GPU profiling
 gpu_profiling "off"
-
-### Backup save games
-CLOUD_BACKUP=$(get_setting "cloud.backup")
-if [ "${CLOUD_BACKUP}" = "1" ]
-then
-  INETUP=$(/usr/bin/amionline >/dev/null 2>&1)
-  if [ $? == 0 ]
-  then
-    log $0 "backup saves to the cloud."
-    /usr/bin/run /usr/bin/cloud_backup
-  fi
-fi
 
 ${VERBOSE} && log $0 "Checking errors: ${ret_error} "
 ### Report how the launch ended. EmulationStation records play count, play time

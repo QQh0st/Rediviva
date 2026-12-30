@@ -80,7 +80,6 @@ declare -a HAS_CHEEVOS=(    arcade
                             atari2600
                             atari7800
                             atarilynx
-                            cdi
                             colecovision
                             cps1
                             cps2
@@ -91,16 +90,10 @@ declare -a HAS_CHEEVOS=(    arcade
                             fds
                             gamegear
                             gb
-                            gbh
                             gba
-                            gbah
                             gbav
                             gbc
-                            gbch
-                            gbh
                             genesis
-                            genh
-                            ggh
                             intellivision
                             mastersystem
                             megacd
@@ -113,14 +106,11 @@ declare -a HAS_CHEEVOS=(    arcade
                             neogeo
                             neogeocd
                             nes
-                            nesh
                             ngp
                             ngpc
                             odyssey2
-                            3do
                             pcengine
                             pcenginecd
-                            pcfx
                             pokemini
                             psp
                             psx
@@ -131,7 +121,6 @@ declare -a HAS_CHEEVOS=(    arcade
                             sfc
                             sg-1000
                             snes
-                            snesh
                             snesmsu1
                             supergrafx
                             supervision
@@ -180,7 +169,11 @@ declare -a NO_ANALOG=(  dreamcast
                         wonderswancolor
 )
 
-declare -a IS_32BIT=(   pcsx_rearmed
+# pcsx_rearmed ships as the aarch64 core in this image. The old 32-bit
+# list pointed PlayStation at filters/32bit, which that core cannot load.
+# 32-bit RetroArch and the 32-bit filter tree are gone, so every remaining
+# core uses the 64-bit filter directories.
+declare -a IS_32BIT=(
 )
 
 declare -a CORE_RATIOS=(    4/3
@@ -1045,7 +1038,7 @@ function set_gambatte() {
         return 0
     fi
     case "${PLATFORM}" in
-        gb|gbh|gbc|gbch)
+        gb|gbc)
             ;;
         *)
             return 0
@@ -1094,7 +1087,7 @@ function set_mgba() {
         return 0
     fi
     case "${PLATFORM}" in
-        gba|gbah|gbav)
+        gba|gbav)
             ;;
         *)
             return 0

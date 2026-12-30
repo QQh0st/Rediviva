@@ -61,30 +61,6 @@
         <image>./images/portmaster.svg</image>
     </game>
     <game>
-        <path>./cloud_backup.sh</path>
-        <name>RCLONE Backup</name>
-        <desc>Backup your saves to a cloud drive using RCLONE. Set up RCLONE before you run this.</desc>
-        <developer>Rediviva</developer>
-        <publisher>Rediviva</publisher>
-        <rating>5.0</rating>
-        <releasedate>2024</releasedate>
-        <genre>Script</genre>
-        <players>1</players>
-        <image>./images/rclone-backup.svg</image>
-    </game>
-    <game>
-        <path>./cloud_restore.sh</path>
-        <name>RCLONE Restore</name>
-        <desc>Restores your saves from a cloud drive using RCLONE. Set up RCLONE before you run this.</desc>
-        <developer>Rediviva</developer>
-        <publisher>Rediviva</publisher>
-        <rating>5.0</rating>
-        <releasedate>2024</releasedate>
-        <genre>Script</genre>
-        <players>1</players>
-        <image>./images/rclone-restore.svg</image>
-    </game>
-    <game>
         <path>./Remove ._ Files.sh</path>
         <name>Remove ._ Files</name>
         <desc>This tool will remove hidden ._ files created by the MacOS filesystem</desc>
@@ -131,54 +107,6 @@
         <genre>Game Stream</genre>
         <players>1</players>
         <image>./images/moonlight.svg</image>
-    </game>
-    <game>
-        <path>./Start 32bit Retroarch.sh</path>
-        <name>Start RetroArch (32-bit)</name>
-        <desc>Opens the RetroArch GUI (32-bit version) to enable global configuration changes to be made directly to the emulator. RetroArch is a frontend for emulators, game engines and media players.</desc>
-        <developer>Rediviva</developer>
-        <publisher>Rediviva</publisher>
-        <rating>5.0</rating>
-        <releasedate>2021</releasedate>
-        <genre>Emulator</genre>
-        <players>1</players>
-        <image>./images/retroarch-32.svg</image>
-    </game>
-    <game>
-        <path>./Start 64bit Retroarch.sh</path>
-        <name>Start RetroArch (64-bit)</name>
-        <desc>Opens the RetroArch GUI (64-bit version) to enable global configuration changes to be made directly to the emulator. RetroArch is a frontend for emulators, game engines and media players.</desc>
-        <developer>Rediviva</developer>
-        <publisher>Rediviva</publisher>
-        <rating>5.0</rating>
-        <releasedate>2021</releasedate>
-        <genre>Emulator</genre>
-        <players>1</players>
-        <image>./images/retroarch-64.svg</image>
-    </game>
-    <game>
-        <path>./Start ScummVM.sh</path>
-        <name>Start ScummVM</name>
-        <desc>Opens the ScummVM GUI to enable global configuration changes to be made directly to the emulator. It's recommended to have a mouse and keyboard available to modify settings. ScummVM is a program which allows you to run certain classic graphical adventure and role-playing games, provided you already have their data files. The clever part about this: ScummVM just replaces the executables shipped with the games, allowing you to play them on systems for which they were never designed! ScummVM is a complete rewrite of these games' executables and is not an emulator.</desc>
-        <developer>Rediviva</developer>
-        <publisher>Rediviva</publisher>
-        <rating>5.0</rating>
-        <releasedate>2021</releasedate>
-        <genre>Emulator</genre>
-        <players>1</players>
-        <image>./images/scummvm.svg</image>
-    </game>
-    <game>
-        <path>./Scan id Tech Games.sh</path>
-        <name>Scan id Tech Games</name>
-        <desc>Creates launchers for id software games</desc>
-        <developer>Rediviva</developer>
-        <publisher>Rediviva</publisher>
-        <rating>5.0</rating>
-        <releasedate>2023</releasedate>
-        <genre>Script</genre>
-        <players>1</players>
-        <image>./images/idtech.svg</image>
     </game>
     <game>
         <path>./Scan ScummVM Games.sh</path>
@@ -228,16 +156,4 @@
         <players>1</players>
         <image>./images/calibrate-gamepad.svg</image>
     </game>
-    <game>
-        <path>./Mount NFS.sh</path>
-        <name>Mount NFS</name>
-        <desc>Mounts an NFS share at a location defined in /storage/.nfs-mount and creates a merged storage with the games-internal card as the upper/writeable location</desc>
-        <developer>Rediviva</developer>
-        <publisher>Rediviva</publisher>
-        <rating>5.0</rating>
-        <releasedate>2024</releasedate>
-        <genre>tool</genre>
-        <players>1</players>
-        <image>./images/nfs.svg</image>
-     </game>
 </gameList>

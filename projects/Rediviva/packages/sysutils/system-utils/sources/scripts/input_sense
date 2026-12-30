@@ -312,7 +312,7 @@ pulse_hotkey() {
 }
 
 retroarch_running() {
-  pidof retroarch >/dev/null 2>&1 || pidof retroarch32 >/dev/null 2>&1
+  pidof retroarch >/dev/null 2>&1
 }
 
 ### Pulse a completed Menu combo. RetroArch combos stay silent in the

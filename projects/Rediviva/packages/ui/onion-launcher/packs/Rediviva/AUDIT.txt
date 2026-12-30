@@ -50,8 +50,7 @@ These 42 files are not the upstream CyberOnion icons/app set. That set is
 74x74 and is classified below. The source README that came with the SVGs
 calls these drawings original line art in the manner of Icons8 Dotted and
 CyberOnion [Atomic], and says they are not Icons8 assets. Its table calls
-the PortMaster glyph a ship's wheel and the RetroArch glyphs a gamepad
-marked 32 or 64.
+the PortMaster glyph a ship's wheel.
 
 All 42 are referenced. None were left out of the pack.
 Loader: icon_path_for_item() in ui.c, only when view == VIEW_SETTINGS, calls
@@ -62,13 +61,11 @@ WIFI, Menu sound, Sleep timer (label matches sleeptimer; the stem "sleep" is not
 used once the label matches), Clock (stem "clock"), Themes, Bluetooth, Services.
 Tool labels that match the same table are in
 projects/Rediviva/packages/misc/modules/sources/gamelist.xml:
-Start RetroArch (32-bit), Start RetroArch (64-bit), Start ScummVM, PortMaster,
-File Manager, RCLONE Backup, RCLONE Restore, Mount NFS, Remove ._ Files,
-Scan id Tech Games, Scan ScummVM Games.
+PortMaster, File Manager, Remove ._ Files, Scan ScummVM Games.
 Slugs shipped, both -n and -f:
-bluetooth, brightness, clock, filemanager, language, menusound, mountnfs, portmaster,
-rclonebackup, rclonerestore, removedotfiles, restart, retroarch32, retroarch64,
-scanidtech, scanscummvm, scummvm, services, shutdown, sleeptimer, themes, wifi.
+bluetooth, brightness, clock, filemanager, language, menusound, portmaster,
+removedotfiles, restart, scanscummvm, scummvm, services, shutdown, sleeptimer,
+themes, wifi.
 
 Selected settings row: no list-row image is shipped, so draw_list() fills the row
 with highlight and draws the -f icon on that fill. The -f RGB is charcoal.

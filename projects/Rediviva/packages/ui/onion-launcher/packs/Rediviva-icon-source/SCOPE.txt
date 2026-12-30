@@ -42,7 +42,7 @@ Not covered
 This dedication does not apply to Roboto, Exo 2, their license files,
 theme.json, launcher code, the repository README, or any CyberOnion,
 OnionUI, or Icons8 file. The system and home PNGs later added beside the
-50 settings files, their high-resolution extracts, and the Art Deco
+46 settings files, their high-resolution extracts, and the Art Deco
 bitterroot JPEG are not part of this dedication. Daniel licensed those
 under CC BY 4.0. See LICENSE-SYSTEM-ART.txt and
 sources/branding/PROVENANCE.txt.

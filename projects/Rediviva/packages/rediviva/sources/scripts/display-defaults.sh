@@ -16,12 +16,13 @@ DISPLAY_SHADER_PROFILE="lcd-crt-v1"
 HANDHELD_SHADER="handheld/lcd3x.slangp"
 TV_SHADER="crt/zfast-crt-hdmask.slangp"
 
-# Approved LCD3x handhelds, plus the hack/video folders of those same machines.
+# Approved LCD3x handhelds, plus the GBA Video folder of that same machine.
+# Hack folders are no longer systems in this image.
 HANDHELD_SYSTEMS=(
-  gb gbh
-  gbc gbch
-  gba gbah gbav
-  gamegear ggh
+  gb
+  gbc
+  gba gbav
+  gamegear
   ngp ngpc
 )
 
@@ -31,8 +32,8 @@ HANDHELD_SYSTEMS=(
 # those systems would still get the 4:3 shader, but H700 starts
 # standalone arqN64 for N64 and N64DD, and standalone Flycast for
 # Dreamcast. This script is not called on those paths. The other systems
-# here launch RetroArch: yabasanshiro on Saturn, pcsx_rearmed on
-# PlayStation, and beetle_pcfx on PC-FX.
+# here launch RetroArch: yabasanshiro on Saturn and pcsx_rearmed on
+# PlayStation.
 #
 # Neo Geo (neogeo) is the AES home console in this catalog. It has no
 # separate AES folder; the carts are the arcade ROM set played by
@@ -40,21 +41,18 @@ HANDHELD_SYSTEMS=(
 # Naomi, Atomiswave, ST-V, CPS, and the generic MAME/FBNeo folders are
 # arcade boards and are not included.
 TV_SYSTEMS=(
-  nes nesh famicom fds
-  snes snesh sfc satellaview sufami snesmsu1
-  megadrive megadrive-japan megadriveh genesis genh megacd segacd sega32x
+  nes famicom fds
+  snes sfc satellaview sufami snesmsu1
+  megadrive megadrive-japan genesis megacd segacd sega32x
   mastersystem sg-1000
   pcengine pcenginecd tg16 tg16cd supergrafx
-  atari2600 atari5200 atari7800 atarijaguar
+  atari2600 atari5200 atari7800
   colecovision intellivision odyssey2 videopac
   channelf scv
   n64 n64dd
   psx
   saturn
   dreamcast
-  3do
-  cdi
-  pcfx
   neogeo neocd
 )
 
@@ -62,8 +60,8 @@ TV_SYSTEMS=(
 #   Other handhelds (Lynx, WonderSwan, Pokémon Mini, Game & Watch,
 #   Supervision, Mega Duck, Virtual Boy, Arduboy, PSP) were not part of
 #   the LCD3x check, and they are not 4:3 televisions.
-#   Computers stay out (C64, Amiga, DOS, MSX, X68000, PC-98, Spectrum,
-#   Atari 8-bit and ST, Macintosh, and the rest).
+#   Computers stay out (C64, Amiga, DOS, MSX, Spectrum,
+#   Atari 8-bit and ST, and the rest).
 #   Arcade-only boards stay out (arcade, mame, fbn, cps1, cps2, cps3,
 #   daphne, naomi, atomiswave, st-v).
 #   Vectrex is a vector display, not a 4:3 raster television.
@@ -95,7 +93,7 @@ display_fresh_lines() {
         "${name}.bezel=none" \
         "${name}.overlayset=none"
       case "${name}" in
-        gb|gbh)
+        gb)
           printf '%s\n' \
             "${name}.gambatte.colorization=internal" \
             "${name}.gambatte.palette=Special 1" \
@@ -103,7 +101,7 @@ display_fresh_lines() {
             "${name}.gambatte.colorcorrectionmode=fast" \
             "${name}.gambatte.mixframes=disabled"
           ;;
-        gbc|gbch)
+        gbc)
           printf '%s\n' \
             "${name}.gambatte.colorization=GBC" \
             "${name}.gambatte.palette=Special 1" \
@@ -111,7 +109,7 @@ display_fresh_lines() {
             "${name}.gambatte.colorcorrectionmode=fast" \
             "${name}.gambatte.mixframes=disabled"
           ;;
-        gba|gbah|gbav)
+        gba|gbav)
           printf '%s\n' "${name}.mgba.colorcorrection=GBA"
           ;;
       esac
@@ -207,14 +205,14 @@ write_gambatte_opt() {
   local mode="$6"
   local mix="$7"
   case "${platform}" in
-    gb|gbh)
+    gb)
       [ -n "${colorization}" ] || colorization="internal"
       [ -n "${palette}" ] || palette="Special 1"
       [ -n "${correction}" ] || correction="disabled"
       [ -n "${mode}" ] || mode="fast"
       [ -n "${mix}" ] || mix="disabled"
       ;;
-    gbc|gbch)
+    gbc)
       [ -n "${colorization}" ] || colorization="GBC"
       [ -n "${palette}" ] || palette="Special 1"
       [ -n "${correction}" ] || correction="GBC only"

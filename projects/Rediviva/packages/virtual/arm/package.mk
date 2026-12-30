@@ -41,8 +41,11 @@ fi
 
 ### Emulators and Cores
 if [ "${EMULATION_DEVICE}" = "yes" ]; then
+  # The arm pass still builds the 32-bit userspace that PortMaster's
+  # armhf ports need (lib32 and box86). 32-bit RetroArch is gone, so
+  # this package no longer asks for retroarch.
   EMUS_32BIT=$(ENABLE_32BIT=true bash -c ". ${ROOT}/projects/Rediviva/packages/virtual/emulators/package.mk; echo \$EMUS_32BIT")
-  PKG_DEPENDS_TARGET+=" retroarch ${EMUS_32BIT}"
+  PKG_DEPENDS_TARGET+=" ${EMUS_32BIT}"
 fi
 
 PKG_DEPENDS_TARGET+=" ${ADDITIONAL_PACKAGES_32BIT}"

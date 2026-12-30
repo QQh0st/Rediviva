@@ -46,8 +46,8 @@ write_systems(root / "empty.cfg", [("gb", "Game Boy", ".gb", "")], empty_roms)
 
 missing_roms = root / "missing-roms"
 missing_roms.mkdir()
-(missing_roms / "gp32").mkdir()
-(missing_roms / "gp32" / "Game.smc").write_text("rom")
+(missing_roms / "c64").mkdir()
+(missing_roms / "c64" / "Game.d64").write_text("rom")
 (missing_roms / "gb").mkdir()
 (missing_roms / "gb" / "Tetris.gb").write_text("rom")
 (root / "missing-state").mkdir()
@@ -55,7 +55,7 @@ missing_roms.mkdir()
 (root / "missing-cores" / "gambatte_libretro.so").write_text("core")
 write_systems(
     root / "missing.cfg",
-    [("gb", "Game Boy", ".gb", "gambatte"), ("gp32", "GP32", ".smc", "mame")],
+    [("gb", "Game Boy", ".gb", "gambatte"), ("c64", "Commodore 64", ".d64", "vice_x64")],
     missing_roms,
 )
 
