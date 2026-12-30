@@ -3710,11 +3710,19 @@ static const char *list_hints(const App *app)
        SEL is the physical Select button. The A button is already "Select". */
     if (app->view == VIEW_FAVORITES)
         return "A Select  |  B Back  |  Y Favorite  |  X Info  |  SEL Sort";
+    /* Left/Right already turn a page through list_page(). The footer names
+       that, because a long game list is easier to move a page at a time.
+       Single spaces around the bars keep this line inside 640 px on Dot
+       Matrix, whose hint face is monospaced. */
     if (app->view == VIEW_GAMES && app->back_view != VIEW_SETTINGS)
-        return "A Select  |  B Back  |  Y Favorite  |  X Info";
+        return "A Select | B Back | Y Favorite | X Info | Left/Right Page Up/Down";
     if (app->view == VIEW_GAMES)
         return "A Select  |  B Back  |  Y Favorite";
-    if (app->view == VIEW_NETINFO || app->view == VIEW_BTINFO || app->view == VIEW_ABOUT)
+    /* About rows are read-only, so Up/Down have nowhere useful to land.
+       Left/Right use the same list_page() path as the time zone list. */
+    if (app->view == VIEW_ABOUT)
+        return "B Back | Left/Right Page Up/Down";
+    if (app->view == VIEW_NETINFO || app->view == VIEW_BTINFO)
         return "B Back";
     if (app->view == VIEW_BTAUDIO) {
         if (app->selected >= 0 && app->selected < app->item_count &&
@@ -10473,6 +10481,165 @@ static int check_theme_back(App *app, const char *dir, SDL_Surface **frame)
     return 0;
 }
 
+/* Same room calculation as draw_onion_footer(). A legend wider than that
+   is clipped before the page counter. */
+static int footer_legend_fits(App *app, const char *where)
+{
+    const char *legend;
+    char page_text[32];
+    int legend_w = 0;
+    int legend_h = 0;
+    int page_w = 0;
+    int page_h = 0;
+    int room = SCREEN_W - 32;
+
+    if (!app || !app->font_small)
+        return -1;
+    legend = footer_legend(app);
+    if (app->item_count > 0)
+        snprintf(page_text, sizeof(page_text), "%d/%d", app->selected + 1, app->item_count);
+    else
+        snprintf(page_text, sizeof(page_text), "0/0");
+    if (TTF_SizeUTF8(app->font_small, page_text, &page_w, &page_h) == 0 && page_w > 0) {
+        room = SCREEN_W - 16 - page_w - 16 - 24;
+        if (room < 160)
+            room = 160;
+    }
+    if (TTF_SizeUTF8(app->font_small, legend, &legend_w, &legend_h) != 0) {
+        fprintf(stderr, "%s footer could not be measured\n", where);
+        return -1;
+    }
+    if (legend_w > room) {
+        fprintf(stderr, "%s footer is %d px wide, room is %d px\n", where, legend_w, room);
+        return -1;
+    }
+    /* A long library draws a wider counter, such as 131/408. Recheck with
+       that width so the legend still clears the counter. */
+    if (TTF_SizeUTF8(app->font_small, "131/408", &page_w, &page_h) == 0 && page_w > 0) {
+        room = SCREEN_W - 16 - page_w - 16 - 24;
+        if (room < 160)
+            room = 160;
+        if (legend_w > room) {
+            fprintf(stderr, "%s footer is %d px wide, room beside 131/408 is %d px\n",
+                    where, legend_w, room);
+            return -1;
+        }
+    }
+    return 0;
+}
+
+/* Phrase search for the left footer stops at 460 px. The new paging words
+   sit farther right, so this search covers the whole 640 px frame. */
+static int footer_shows(const SDL_Surface *frame, TTF_Font *font, const char *text, SDL_Color color)
+{
+    if (frame_shows_text_span(frame, font, text, color, frame ? frame->w : SCREEN_W))
+        return 0;
+    fprintf(stderr, "footer missing \"%s\"\n", text);
+    return -1;
+}
+
+static int check_about_and_game_footers(App *app, const char *dir, SDL_Surface **frame, const char *theme_name)
+{
+    SDL_Color hint;
+    char about_name[64];
+    char games_name[64];
+    int page;
+    int rc = 0;
+
+    if (!app || !dir || !frame)
+        return -1;
+    hint = color_of(app->theme.hint_color, 0xD8, 0xBC, 0x7E);
+    snprintf(about_name, sizeof(about_name), "about-%s.ppm", theme_name);
+    snprintf(games_name, sizeof(games_name), "games-%s.ppm", theme_name);
+
+    open_about(app);
+    if (app->item_count <= page_size(app)) {
+        fprintf(stderr, "%s About has %d rows, expected more than one page\n",
+                theme_name, app->item_count);
+        rc = -1;
+    }
+    if (draw_save(app, dir, about_name, frame) != 0)
+        return -1;
+    /* Minimalist hides footer hints. The width check still runs. */
+    if (!app->theme.hide_hints) {
+        if (footer_shows(*frame, app->font_small, "B Back", hint) != 0 ||
+            footer_shows(*frame, app->font_small, "Left/Right", hint) != 0 ||
+            footer_shows(*frame, app->font_small, "Page Up/Down", hint) != 0)
+            rc = -1;
+        if (frame_shows_text_span(*frame, app->font_small, "A Select", hint, (*frame)->w)) {
+            fprintf(stderr, "%s About footer includes A Select\n", theme_name);
+            rc = -1;
+        }
+    }
+    if (footer_legend_fits(app, "About") != 0)
+        rc = -1;
+    page = page_size(app);
+    app->selected = 0;
+    app->scroll = 0;
+    side_action(app, 1);
+    if (app->selected != page || app->scroll != page) {
+        fprintf(stderr, "%s About page down landed on %d scroll %d, wanted %d\n",
+                theme_name, app->selected, app->scroll, page);
+        rc = -1;
+    }
+    side_action(app, -1);
+    if (app->selected != 0 || app->scroll != 0) {
+        fprintf(stderr, "%s About page up landed on %d scroll %d\n",
+                theme_name, app->selected, app->scroll);
+        rc = -1;
+    }
+    go_back(app);
+    if (app->view != VIEW_SYSTEM || app->selected < 0 ||
+        app->items[app->selected].kind != KIND_ABOUT) {
+        fprintf(stderr, "%s B from About did not return to System About\n", theme_name);
+        rc = -1;
+    }
+
+    open_systems(app);
+    if (app->item_count > 0 && app->items[0].kind == KIND_SYSTEM) {
+        app->selected = 0;
+        activate(app);
+    }
+    if (app->view != VIEW_GAMES) {
+        fprintf(stderr, "%s could not open a game list for the footer check\n", theme_name);
+        return -1;
+    }
+    if (draw_save(app, dir, games_name, frame) != 0)
+        return -1;
+    if (!app->theme.hide_hints) {
+        if (footer_shows(*frame, app->font_small, "A Select", hint) != 0 ||
+            footer_shows(*frame, app->font_small, "B Back", hint) != 0 ||
+            footer_shows(*frame, app->font_small, "Y Favorite", hint) != 0 ||
+            footer_shows(*frame, app->font_small, "X Info", hint) != 0 ||
+            footer_shows(*frame, app->font_small, "Left/Right", hint) != 0 ||
+            footer_shows(*frame, app->font_small, "Page Up/Down", hint) != 0)
+            rc = -1;
+    }
+    if (footer_legend_fits(app, "game list") != 0)
+        rc = -1;
+    return rc;
+}
+
+static int check_footers_all_themes(App *app, const char *dir, SDL_Surface **frame)
+{
+    static const char *themes[] = {"default", "ink", "minimalist", "dot-matrix"};
+    char path[576];
+    int i;
+    int rc = 0;
+
+    for (i = 0; i < 4; i++) {
+        snprintf(path, sizeof(path), "%s/themes/%s", app->share_dir, themes[i]);
+        if (load_theme_dir(app, path) != 0) {
+            fprintf(stderr, "could not load theme %s for the footer check\n", themes[i]);
+            rc = -1;
+            continue;
+        }
+        if (check_about_and_game_footers(app, dir, frame, themes[i]) != 0)
+            rc = -1;
+    }
+    return rc;
+}
+
 int ui_dump_navigation(const char *dir)
 {
     App app;
@@ -10677,7 +10844,10 @@ int ui_dump_navigation(const char *dir)
                expect_phrase(frame, app.font_small, "B Back", hint, 1) != 0 ||
                expect_phrase(frame, app.font_small, "Y Favorite", hint, 1) != 0 ||
                expect_phrase(frame, app.font_small, "X Info", hint, 1) != 0 ||
-               expect_phrase(frame, app.font_small, "A Open", hint, 0) != 0) {
+               expect_phrase(frame, app.font_small, "A Open", hint, 0) != 0 ||
+               footer_shows(frame, app.font_small, "Left/Right", hint) != 0 ||
+               footer_shows(frame, app.font_small, "Page Up/Down", hint) != 0 ||
+               footer_legend_fits(&app, "game list") != 0) {
         rc = 1;
     }
     /* X opens info. A game with no gamelist metadata is the name and the system.
@@ -10946,6 +11116,32 @@ int ui_dump_navigation(const char *dir)
                 fprintf(stderr, "About is missing the Memory row\n");
                 rc = 1;
             }
+            if (draw_save(&app, dir, "about.ppm", &frame) != 0 ||
+                footer_shows(frame, app.font_small, "B Back", hint) != 0 ||
+                footer_shows(frame, app.font_small, "Left/Right", hint) != 0 ||
+                footer_shows(frame, app.font_small, "Page Up/Down", hint) != 0 ||
+                footer_legend_fits(&app, "About") != 0)
+                rc = 1;
+            if (app.item_count > page_size(&app)) {
+                int page_n = page_size(&app);
+                app.selected = 0;
+                app.scroll = 0;
+                side_action(&app, 1);
+                if (app.selected != page_n || app.scroll != page_n) {
+                    fprintf(stderr, "About page down landed on %d scroll %d, wanted %d\n",
+                            app.selected, app.scroll, page_n);
+                    rc = 1;
+                }
+                side_action(&app, -1);
+                if (app.selected != 0 || app.scroll != 0) {
+                    fprintf(stderr, "About page up landed on %d scroll %d\n",
+                            app.selected, app.scroll);
+                    rc = 1;
+                }
+            } else {
+                fprintf(stderr, "About has %d rows, expected more than one page\n", app.item_count);
+                rc = 1;
+            }
         }
         go_back(&app);
         if (app.view != VIEW_SYSTEM || app.selected < 0 ||
@@ -11072,6 +11268,8 @@ int ui_dump_navigation(const char *dir)
     if (check_shared_chrome(&app, dir, &frame) != 0)
         rc = 1;
     if (check_theme_back(&app, dir, &frame) != 0)
+        rc = 1;
+    if (check_footers_all_themes(&app, dir, &frame) != 0)
         rc = 1;
 
 done:
