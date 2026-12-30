@@ -30,6 +30,7 @@ check: onion-launcher-tests onion-launcher
 
 check-nav: onion-launcher
 	./tests/check_nav.sh
+	./tests/check_library.sh
 
 check-perf: onion-launcher-tests
 	./tests/check_perf.sh

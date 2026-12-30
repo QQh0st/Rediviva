@@ -31,11 +31,11 @@ done </usr/share/idtech/idtech_dirs
 
 ### Create scripts ###
 
-### Doom / Doom shareware
-if [[ ! -f "${GAME_DIR}/doom/doom/doom.wad" ]]; then
-  tar -xf /usr/share/idtech/doom.tar.gz -C ${GAME_DIR}/doom/doom/
-fi
-
+### Doom
+# The image still ships doom.tar.gz, but this scan no longer extracts it.
+# A bundled shareware WAD would make iDtech look populated on a fresh
+# card, and the empty-library guide would never appear. Copy a WAD into
+# roms/idtech/doom/doom/ and run the scan again.
 if [[ -f "${GAME_DIR}/doom/doom/doom.wad" ]] && [[ ! -f ${SCRIPT_DIR}/Doom.sh ]]; then
 cat <<EOF >${SCRIPT_DIR}/Doom.sh
 #!/bin/bash
@@ -229,5 +229,5 @@ chmod +x ${SCRIPT_DIR}/*
 
 /usr/bin/sdl2notify --center "Scanning Complete" 255 255 255 2
 
-#Restart ES so games are displayed
-systemctl restart ${UI_SERVICE}
+# The Onion launcher is still running. It refreshes the iDtech list
+# when this script returns. Restarting the UI would drop that menu.

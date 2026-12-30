@@ -10,10 +10,33 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
-#define HIDE_PORTS_KEY "launcher.hide.ports"
-#define HIDE_SCUMMVM_KEY "launcher.hide.scummvm"
-#define HIDE_PICO8_KEY "launcher.hide.pico8"
 #define HIDE_CFG_DEFAULT "/storage/.config/system/configs/system.cfg"
+
+typedef struct HideSys {
+    const char *id;
+    const char *key;
+    const char *label;
+    /* 1 when a missing key means hidden. 0 when a missing key means shown. */
+    int default_hidden;
+} HideSys;
+
+/* Ports, ScummVM, and PICO-8 start visible. The user can hide them.
+   Naomi, Atomiswave, PSP Minis, Nintendo 64 Disk Drive, and Nintendo
+   DSiWare start hidden. They share a folder layout with a parent
+   system, and a fresh card often has empty copies of those folders.
+   Hidden Systems can show them. A launcher.hide.<id>=0 or =1 line in
+   system.cfg is the user's choice and overrides the default. */
+static const HideSys HIDE_SYSTEMS[] = {
+    {"ports", "launcher.hide.ports", "Ports", 0},
+    {"scummvm", "launcher.hide.scummvm", "ScummVM", 0},
+    {"pico-8", "launcher.hide.pico8", "PICO-8", 0},
+    {"naomi", "launcher.hide.naomi", "Naomi", 1},
+    {"atomiswave", "launcher.hide.atomiswave", "Atomiswave", 1},
+    {"pspminis", "launcher.hide.pspminis", "PSP Minis", 1},
+    {"n64dd", "launcher.hide.n64dd", "Nintendo 64 Disk Drive", 1},
+    {"ndsiware", "launcher.hide.ndsiware", "Nintendo DSiWare", 1},
+    {NULL, NULL, NULL, 0}
+};
 
 void hide_cfg_path(char *dst, size_t dst_len)
 {
@@ -40,17 +63,33 @@ int hide_is_pico8(const char *system_id)
     return strcasecmp(system_id, "pico8") == 0 || strcasecmp(system_id, "pico-8") == 0;
 }
 
-static const char *hide_key_for(const char *system_id)
+static int hide_is_screenshots(const char *system_id)
 {
     if (!system_id || !system_id[0])
+        return 0;
+    return strcasecmp(system_id, "imageviewer") == 0 ||
+           strcasecmp(system_id, "screenshots") == 0;
+}
+
+static const HideSys *hide_find(const char *system_id)
+{
+    const HideSys *item;
+
+    if (!system_id || !system_id[0])
         return NULL;
-    if (strcasecmp(system_id, "ports") == 0)
-        return HIDE_PORTS_KEY;
-    if (strcasecmp(system_id, "scummvm") == 0)
-        return HIDE_SCUMMVM_KEY;
     if (hide_is_pico8(system_id))
-        return HIDE_PICO8_KEY;
+        system_id = "pico-8";
+    for (item = HIDE_SYSTEMS; item->id; item++) {
+        if (strcasecmp(system_id, item->id) == 0)
+            return item;
+    }
     return NULL;
+}
+
+static const char *hide_key_for(const char *system_id)
+{
+    const HideSys *item = hide_find(system_id);
+    return item ? item->key : NULL;
 }
 
 /* A setting is on only when the value is 1, with optional trailing space. */
@@ -61,6 +100,21 @@ static int hide_value_on(const char *value)
     while (*value == ' ' || *value == '\t')
         value++;
     if (value[0] != '1')
+        return 0;
+    value++;
+    while (*value == ' ' || *value == '\t' || *value == '\r' || *value == '\n')
+        value++;
+    return *value == '\0';
+}
+
+/* A setting is off only when the value is 0, with optional trailing space. */
+static int hide_value_off(const char *value)
+{
+    if (!value)
+        return 0;
+    while (*value == ' ' || *value == '\t')
+        value++;
+    if (value[0] != '0')
         return 0;
     value++;
     while (*value == ' ' || *value == '\t' || *value == '\r' || *value == '\n')
@@ -84,12 +138,13 @@ static int hide_line_is_key(const char *line, const char *end, const char *key)
     return strncmp(line, key, key_len) == 0 && line[key_len] == '=';
 }
 
-static int hide_cfg_key_on(const char *cfg, const char *key)
+/* -1 when the key is missing, 1 when it is on, 0 when it is off. */
+static int hide_cfg_key_state(const char *cfg, const char *key)
 {
     const char *cursor;
 
     if (!cfg || !key)
-        return 0;
+        return -1;
     cursor = cfg;
     while (*cursor) {
         const char *line = cursor;
@@ -109,31 +164,42 @@ static int hide_cfg_key_on(const char *cfg, const char *key)
                 n = sizeof(value) - 1;
             memcpy(value, eq + 1, n);
             value[n] = '\0';
-            return hide_value_on(value);
+            if (hide_value_on(value))
+                return 1;
+            if (hide_value_off(value))
+                return 0;
+            return 0;
         }
         if (!nl)
             break;
         cursor = nl + 1;
     }
-    return 0;
+    return -1;
 }
 
 int hide_system_hidden(const char *system_id)
 {
-    const char *key = hide_key_for(system_id);
+    const HideSys *item;
     char path[512];
     char *cfg;
-    int hidden;
+    int state;
 
-    if (!key)
+    /* Screenshots is a viewer, not a game library. Keep it off Games,
+       Recents, and Favorites. The folder stays on disk. */
+    if (hide_is_screenshots(system_id))
+        return 1;
+    item = hide_find(system_id);
+    if (!item)
         return 0;
     hide_cfg_path(path, sizeof(path));
     cfg = read_file(path, NULL);
     if (!cfg)
-        return 0;
-    hidden = hide_cfg_key_on(cfg, key);
+        return item->default_hidden;
+    state = hide_cfg_key_state(cfg, item->key);
     free(cfg);
-    return hidden;
+    if (state < 0)
+        return item->default_hidden;
+    return state;
 }
 
 static int hide_path_has_system(const char *rompath, const char *system_id)
@@ -159,16 +225,23 @@ static int hide_path_has_system(const char *rompath, const char *system_id)
 
 int hide_entry_hidden(const char *system_id, const char *rompath)
 {
+    const HideSys *item;
+
     if (hide_system_hidden(system_id))
         return 1;
-    if (hide_system_hidden("ports") && hide_path_has_system(rompath, "ports"))
+    if (hide_path_has_system(rompath, "screenshots") ||
+        hide_path_has_system(rompath, "imageviewer"))
         return 1;
-    if (hide_system_hidden("scummvm") && hide_path_has_system(rompath, "scummvm"))
-        return 1;
+    for (item = HIDE_SYSTEMS; item->id; item++) {
+        if (!hide_system_hidden(item->id))
+            continue;
+        if (hide_path_has_system(rompath, item->id))
+            return 1;
+        if (strcmp(item->id, "pico-8") == 0 && hide_path_has_system(rompath, "pico8"))
+            return 1;
+    }
     /* Recents may store either PICO-8 name, or only the rom path. */
-    if (hide_system_hidden("pico-8") &&
-        (hide_is_pico8(system_id) || hide_path_has_system(rompath, "pico-8") ||
-         hide_path_has_system(rompath, "pico8")))
+    if (hide_system_hidden("pico-8") && hide_is_pico8(system_id))
         return 1;
     return 0;
 }
@@ -335,27 +408,26 @@ int hide_unhide_system(const char *system_id)
 
 int hide_any_hidden(void)
 {
-    return hide_system_hidden("ports") || hide_system_hidden("scummvm") ||
-           hide_system_hidden("pico-8");
+    const HideSys *item;
+
+    for (item = HIDE_SYSTEMS; item->id; item++) {
+        if (hide_system_hidden(item->id))
+            return 1;
+    }
+    return 0;
 }
 
 int hide_list_hidden(char ids[][16], int max_ids)
 {
+    const HideSys *item;
     int count = 0;
 
     if (!ids || max_ids <= 0)
         return 0;
-    if (hide_system_hidden("ports") && count < max_ids) {
-        str_copy(ids[count], 16, "ports");
-        count++;
-    }
-    if (hide_system_hidden("scummvm") && count < max_ids) {
-        str_copy(ids[count], 16, "scummvm");
-        count++;
-    }
-    if (hide_system_hidden("pico-8") && count < max_ids) {
-        /* Store the device name. hide_is_pico8() still matches pico8. */
-        str_copy(ids[count], 16, "pico-8");
+    for (item = HIDE_SYSTEMS; item->id; item++) {
+        if (!hide_system_hidden(item->id) || count >= max_ids)
+            continue;
+        str_copy(ids[count], 16, item->id);
         count++;
     }
     return count;
@@ -363,14 +435,18 @@ int hide_list_hidden(char ids[][16], int max_ids)
 
 void hide_system_label(const char *system_id, char *dst, size_t dst_len)
 {
+    const HideSys *item;
+
     if (!dst || dst_len == 0)
         return;
-    if (system_id && strcasecmp(system_id, "ports") == 0)
-        str_copy(dst, dst_len, "Ports");
-    else if (system_id && strcasecmp(system_id, "scummvm") == 0)
-        str_copy(dst, dst_len, "ScummVM");
-    else if (hide_is_pico8(system_id))
-        str_copy(dst, dst_len, "PICO-8");
+    item = hide_find(system_id);
+    if (item)
+        str_copy(dst, dst_len, item->label);
     else
         str_copy(dst, dst_len, system_id ? system_id : "");
+}
+
+int hide_can_toggle(const char *system_id)
+{
+    return hide_find(system_id) != NULL;
 }

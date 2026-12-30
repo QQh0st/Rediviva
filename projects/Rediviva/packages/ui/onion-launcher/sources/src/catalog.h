@@ -66,6 +66,35 @@ void catalog_onion_icon(const char *theme_or_name, char *dst, size_t dst_len);
 /* Short console name drawn under that icon. Unknown stems keep fallback. */
 void catalog_onion_label(const char *stem, const char *fallback, char *dst, size_t dst_len);
 
+/* Short name for a system. The real system name is checked first so two
+   systems that share an icon, such as WonderSwan and WonderSwan Color,
+   still get distinct labels. XML entities in the fallback are decoded. */
+void catalog_system_label(const System *system, char *dst, size_t dst_len);
+
+/* Decode XML entities such as &amp; into plain text. */
+void catalog_xml_decode(const char *src, char *dst, size_t dst_len);
+
+/* 1 when this is a ROM-hack folder such as gbh or snesh. The folder is
+   left on disk. Games, Recents, and Favorites skip it. */
+int catalog_is_hack_system(const System *system);
+
+/* 1 when a rom path sits under a hack folder on either card. */
+int catalog_path_is_hack(const char *rompath);
+
+/* 1 when the configured emulator or core is present. A missing libretro
+   .so or standalone start script hides the system. Folders stay. */
+int catalog_emulator_present(const System *system);
+
+/* 1 when the folder holds a matching game file, including files inside
+   subfolders. An empty subdirectory does not count. images, Imgs, and
+   media are skipped. */
+int catalog_folder_has_games(const char *directory, const char *extensions);
+
+/* 1 when Games should treat the system as having content. ScummVM stays
+   listed when its folder exists. iDtech counts game files under
+   roms/idtech, not only scripts under /storage/.config/idtech. */
+int catalog_system_has_content(const System *system, const char *rom_prefix);
+
 /* Settings tool scripts, lowest rank first. Unknown names sort after these. */
 int catalog_tool_order(const char *label);
 

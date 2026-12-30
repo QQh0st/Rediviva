@@ -409,6 +409,75 @@ static void test_catalog_and_lists(const char *root)
     expect(strcmp(icon, "Genesis") == 0, "genesis label");
     catalog_onion_label("music", "Music Player", icon, sizeof(icon));
     expect(strcmp(icon, "Music Player") == 0, "unknown label stays");
+    {
+        System named;
+        memset(&named, 0, sizeof(named));
+        str_copy(named.name, sizeof(named.name), "wonderswan");
+        catalog_system_label(&named, icon, sizeof(icon));
+        expect(strcmp(icon, "WonderSwan") == 0, "wonderswan label");
+        str_copy(named.name, sizeof(named.name), "wonderswancolor");
+        catalog_system_label(&named, icon, sizeof(icon));
+        expect(strcmp(icon, "WonderSwan Color") == 0, "wonderswan color label");
+        str_copy(named.name, sizeof(named.name), "snes");
+        catalog_system_label(&named, icon, sizeof(icon));
+        expect(strcmp(icon, "SNES") == 0, "snes label");
+        str_copy(named.name, sizeof(named.name), "sfc");
+        catalog_system_label(&named, icon, sizeof(icon));
+        expect(strcmp(icon, "Super Famicom") == 0, "super famicom label");
+        str_copy(named.name, sizeof(named.name), "snesmsu1");
+        catalog_system_label(&named, icon, sizeof(icon));
+        expect(strcmp(icon, "SNES MSU-1") == 0, "snes msu-1 label");
+        str_copy(named.name, sizeof(named.name), "nes");
+        catalog_system_label(&named, icon, sizeof(icon));
+        expect(strcmp(icon, "NES") == 0, "nes label");
+        str_copy(named.name, sizeof(named.name), "famicom");
+        catalog_system_label(&named, icon, sizeof(icon));
+        expect(strcmp(icon, "Famicom") == 0, "famicom label");
+        str_copy(named.name, sizeof(named.name), "genesis");
+        catalog_system_label(&named, icon, sizeof(icon));
+        expect(strcmp(icon, "Genesis") == 0, "genesis system label");
+        str_copy(named.name, sizeof(named.name), "megadrive");
+        catalog_system_label(&named, icon, sizeof(icon));
+        expect(strcmp(icon, "Mega Drive") == 0, "mega drive label");
+        str_copy(named.name, sizeof(named.name), "megadrive-japan");
+        catalog_system_label(&named, icon, sizeof(icon));
+        expect(strcmp(icon, "Mega Drive JP") == 0, "mega drive japan label");
+        str_copy(named.name, sizeof(named.name), "ngpc");
+        catalog_system_label(&named, icon, sizeof(icon));
+        expect(strcmp(icon, "NG Pocket Color") == 0, "ng pocket color label");
+        str_copy(named.name, sizeof(named.name), "gbav");
+        catalog_system_label(&named, icon, sizeof(icon));
+        expect(strcmp(icon, "GBA Video") == 0, "gba video label");
+        str_copy(named.name, sizeof(named.name), "atari2600");
+        catalog_system_label(&named, icon, sizeof(icon));
+        expect(strcmp(icon, "Atari 2600") == 0, "atari 2600 label");
+        str_copy(named.name, sizeof(named.name), "atari800");
+        catalog_system_label(&named, icon, sizeof(icon));
+        expect(strcmp(icon, "Atari 800") == 0, "atari 800 label");
+        str_copy(named.name, sizeof(named.name), "arcade");
+        catalog_system_label(&named, icon, sizeof(icon));
+        expect(strcmp(icon, "Arcade") == 0, "arcade label");
+        str_copy(named.name, sizeof(named.name), "fbn");
+        catalog_system_label(&named, icon, sizeof(icon));
+        expect(strcmp(icon, "FinalBurn Neo") == 0, "finalburn neo label");
+        str_copy(named.name, sizeof(named.name), "mame");
+        catalog_system_label(&named, icon, sizeof(icon));
+        expect(strcmp(icon, "MAME") == 0, "mame label");
+        str_copy(named.name, sizeof(named.name), "chip-8");
+        catalog_system_label(&named, icon, sizeof(icon));
+        expect(strcmp(icon, "CHIP-8") == 0, "chip-8 label");
+        str_copy(named.name, sizeof(named.name), "scv");
+        catalog_system_label(&named, icon, sizeof(icon));
+        expect(strcmp(icon, "SCV") == 0, "scv label");
+        str_copy(named.name, sizeof(named.name), "fds");
+        catalog_system_label(&named, icon, sizeof(icon));
+        expect(strcmp(icon, "FDS") == 0, "fds label");
+        str_copy(named.name, sizeof(named.name), "n64dd");
+        catalog_system_label(&named, icon, sizeof(icon));
+        expect(strcmp(icon, "N64DD") == 0, "n64dd label");
+        catalog_xml_decode("Game &amp; Watch", icon, sizeof(icon));
+        expect(strcmp(icon, "Game & Watch") == 0, "xml entity in a system name");
+    }
 
     expect(catalog_build_command(system, rom, command, sizeof(command)) == 0, "command builds");
     expect(strstr(command, "gambatte") != NULL, "command core");
@@ -2911,7 +2980,8 @@ static void test_hide_and_ports(const char *root)
     setenv("ONION_SYSTEM_CFG", cfg, 1);
 
     expect(!hide_system_hidden("ports"), "ports starts visible");
-    expect(!hide_any_hidden(), "nothing hidden at first");
+    expect(hide_system_hidden("naomi"), "naomi starts hidden");
+    expect(hide_any_hidden(), "default-hidden systems count as hidden");
     expect(snapshot_tree(ports, before, sizeof(before)) == 0, "snapshot ports before hide");
     expect(hide_system("ports") == 0, "hide ports");
     expect(hide_system_hidden("ports"), "ports flag is set even when another hide key follows");
@@ -2991,6 +3061,251 @@ static void test_hide_and_ports(const char *root)
     unsetenv("ONION_SYSTEM_CFG");
 }
 
+static void test_library_filters(const char *root)
+{
+    char cfg[512];
+    char roms[512];
+    char systems[512];
+    char cores[512];
+    char bins[512];
+    char gb[512];
+    char empty[512];
+    char nested[512];
+    char rom[576];
+    char idtech_roms[512];
+    char wad[576];
+    char scripts[512];
+    char script[576];
+    Catalog catalog;
+    System hack;
+    System gw;
+    const System *system;
+    char label[64];
+    int i;
+
+    snprintf(cfg, sizeof(cfg), "%s/library.cfg", root);
+    snprintf(roms, sizeof(roms), "%s/library-roms", root);
+    snprintf(systems, sizeof(systems), "%s/library-systems.cfg", root);
+    snprintf(cores, sizeof(cores), "%s/library-cores", root);
+    snprintf(bins, sizeof(bins), "%s/library-bins", root);
+    snprintf(gb, sizeof(gb), "%s/gb", roms);
+    snprintf(empty, sizeof(empty), "%s/snes", roms);
+    snprintf(nested, sizeof(nested), "%s/snes/saves", empty);
+    snprintf(rom, sizeof(rom), "%s/Tetris.gb", gb);
+    snprintf(idtech_roms, sizeof(idtech_roms), "%s/idtech", roms);
+    snprintf(wad, sizeof(wad), "%s/doom.wad", idtech_roms);
+    snprintf(scripts, sizeof(scripts), "%s/idtech-scripts", root);
+    snprintf(script, sizeof(script), "%s/Doom.sh", scripts);
+
+    mkdir(roms, 0755);
+    mkdir(gb, 0755);
+    mkdir(empty, 0755);
+    mkdir(nested, 0755);
+    mkdir(cores, 0755);
+    mkdir(bins, 0755);
+    mkdir(idtech_roms, 0755);
+    mkdir(scripts, 0755);
+    write_text(rom, "gb");
+    write_text(cfg, "audio.volume=10\n");
+    setenv("ONION_SYSTEM_CFG", cfg, 1);
+
+    /* Hidden by default, and an explicit 0 overrides that default. */
+    expect(hide_system_hidden("naomi"), "naomi hidden by default");
+    expect(hide_system_hidden("atomiswave"), "atomiswave hidden by default");
+    expect(hide_system_hidden("pspminis"), "psp minis hidden by default");
+    expect(hide_system_hidden("n64dd"), "n64dd hidden by default");
+    expect(hide_system_hidden("ndsiware"), "dsiware hidden by default");
+    expect(hide_system_hidden("imageviewer"), "screenshots stay hidden");
+    expect(hide_unhide_system("naomi") == 0, "show naomi");
+    expect(!hide_system_hidden("naomi"), "explicit 0 overrides the naomi default");
+    expect(hide_system("naomi") == 0, "hide naomi again");
+    expect(hide_system_hidden("naomi"), "explicit 1 keeps naomi hidden");
+    expect(hide_unhide_system("naomi") == 0, "leave naomi shown for later checks");
+
+    memset(&hack, 0, sizeof(hack));
+    str_copy(hack.name, sizeof(hack.name), "gbh");
+    str_copy(hack.fullname, sizeof(hack.fullname), "Game Boy (Hacks)");
+    expect(catalog_is_hack_system(&hack), "gbh is a hack folder");
+    str_copy(hack.name, sizeof(hack.name), "ggh");
+    expect(catalog_is_hack_system(&hack), "ggh is a hack folder");
+    str_copy(hack.name, sizeof(hack.name), "gamegearh");
+    expect(catalog_is_hack_system(&hack), "gamegearh is a hack folder");
+    str_copy(hack.name, sizeof(hack.name), "snesh");
+    expect(catalog_is_hack_system(&hack), "snesh is a hack folder");
+    str_copy(hack.name, sizeof(hack.name), "gb");
+    str_copy(hack.fullname, sizeof(hack.fullname), "Game Boy");
+    expect(!catalog_is_hack_system(&hack), "gb is not a hack folder");
+    expect(catalog_path_is_hack("/storage/roms/gbh/Hack.gb"), "hack path on the roms overlay");
+    expect(catalog_path_is_hack("/storage/games-external/roms/snesh/Hack.sfc"),
+           "hack path on the second card");
+    expect(!catalog_path_is_hack("/storage/roms/gb/Tetris.gb"), "plain gb path is not a hack");
+
+    expect(catalog_folder_has_games(gb, ".gb") == 1, "a rom file counts as content");
+    expect(catalog_folder_has_games(empty, ".sfc") == 0, "an empty subdirectory is not content");
+    write_text(wad, "wad");
+    {
+        System idtech;
+        memset(&idtech, 0, sizeof(idtech));
+        str_copy(idtech.name, sizeof(idtech.name), "idtech");
+        str_copy(idtech.path, sizeof(idtech.path), scripts);
+        str_copy(idtech.extensions, sizeof(idtech.extensions), ".sh");
+        expect(catalog_system_has_content(&idtech, roms),
+               "idtech counts a game file under roms/idtech");
+        unlink(wad);
+        expect(!catalog_system_has_content(&idtech, roms),
+               "idtech ignores empty script and rom folders");
+        write_text(script, "#!/bin/sh\n");
+        expect(catalog_system_has_content(&idtech, roms),
+               "idtech still counts a generated launch script");
+    }
+
+    write_text(systems,
+               "<?xml version=\"1.0\"?>\n<systemList>\n"
+               "<system><name>gb</name><fullname>Game Boy</fullname>"
+               "<path>/storage/roms/gb</path><extension>.gb</extension>"
+               "<theme>gb</theme>"
+               "<emulators><emulator name=\"retroarch\"><cores>"
+               "<core default=\"true\">gambatte</core></cores></emulator></emulators>"
+               "</system>\n"
+               "<system><name>gameandwatch</name><fullname>Game &amp; Watch</fullname>"
+               "<path>/storage/roms/gameandwatch</path><extension>.mgw</extension>"
+               "<theme>gw</theme></system>\n"
+               /* Later removal list. Each core is absent from the fixture dir. */
+               "<system><name>gp32</name><fullname>GP32</fullname>"
+               "<path>/storage/roms/gp32</path><extension>.smc</extension>"
+               "<emulators><emulator name=\"retroarch\"><cores>"
+               "<core default=\"true\">mame</core></cores></emulator></emulators></system>\n"
+               "<system><name>bbcmicro</name><fullname>BBC Micro</fullname>"
+               "<path>/storage/roms/bbcmicro</path><extension>.ssd</extension>"
+               "<emulators><emulator name=\"retroarch\"><cores>"
+               "<core default=\"true\">b2</core></cores></emulator></emulators></system>\n"
+               "<system><name>bk</name><fullname>BK</fullname>"
+               "<path>/storage/roms/bk</path><extension>.bin</extension>"
+               "<emulators><emulator name=\"retroarch\"><cores>"
+               "<core default=\"true\">bk</core></cores></emulator></emulators></system>\n"
+               "<system><name>zx81</name><fullname>ZX81</fullname>"
+               "<path>/storage/roms/zx81</path><extension>.p</extension>"
+               "<emulators><emulator name=\"retroarch\"><cores>"
+               "<core default=\"true\">81</core></cores></emulator></emulators></system>\n"
+               "<system><name>x1</name><fullname>X1</fullname>"
+               "<path>/storage/roms/x1</path><extension>.d88</extension>"
+               "<emulators><emulator name=\"retroarch\"><cores>"
+               "<core default=\"true\">x1</core></cores></emulator></emulators></system>\n"
+               "<system><name>pc-8800</name><fullname>PC-8800</fullname>"
+               "<path>/storage/roms/pc88</path><extension>.d88</extension>"
+               "<emulators><emulator name=\"retroarch\"><cores>"
+               "<core default=\"true\">quasi88</core></cores></emulator></emulators></system>\n"
+               "<system><name>pc-9800</name><fullname>PC-9800</fullname>"
+               "<path>/storage/roms/pc98</path><extension>.hdi</extension>"
+               "<emulators><emulator name=\"retroarch\"><cores>"
+               "<core default=\"true\">np2kai</core></cores></emulator></emulators></system>\n"
+               "<system><name>moto</name><fullname>MO/TO</fullname>"
+               "<path>/storage/roms/moto</path><extension>.fd</extension>"
+               "<emulators><emulator name=\"retroarch\"><cores>"
+               "<core default=\"true\">theodore</core></cores></emulator></emulators></system>\n"
+               "<system><name>zmachine</name><fullname>Z-machine</fullname>"
+               "<path>/storage/roms/zmachine</path><extension>.z5</extension>"
+               "<emulators><emulator name=\"retroarch\"><cores>"
+               "<core default=\"true\">mojozork</core></cores></emulator></emulators></system>\n"
+               "<system><name>macintosh</name><fullname>Macintosh</fullname>"
+               "<path>/storage/roms/mac</path><extension>.dsk</extension>"
+               "<emulators><emulator name=\"retroarch\"><cores>"
+               "<core default=\"true\">minivmac</core></cores></emulator></emulators></system>\n"
+               "<system><name>palm</name><fullname>Palm OS</fullname>"
+               "<path>/storage/roms/palm</path><extension>.prc</extension>"
+               "<emulators><emulator name=\"retroarch\"><cores>"
+               "<core default=\"true\">mu</core></cores></emulator></emulators></system>\n"
+               "<system><name>mplayer</name><fullname>Media Player</fullname>"
+               "<path>/storage/roms/mplayer</path><extension>.mp4</extension>"
+               "<emulators><emulator name=\"retroarch\"><cores>"
+               "<core default=\"true\">ffmpeg</core></cores></emulator></emulators></system>\n"
+               "<system><name>pet</name><fullname>Commodore PET</fullname>"
+               "<path>/storage/roms/pet</path><extension>.prg</extension>"
+               "<emulators><emulator name=\"retroarch\"><cores>"
+               "<core default=\"true\">vice_xpet</core></cores></emulator></emulators></system>\n"
+               "<system><name>vic20</name><fullname>VIC-20</fullname>"
+               "<path>/storage/roms/vic20</path><extension>.prg</extension>"
+               "<emulators><emulator name=\"retroarch\"><cores>"
+               "<core default=\"true\">vice_xvic</core></cores></emulator></emulators></system>\n"
+               "<system><name>c128</name><fullname>Commodore 128</fullname>"
+               "<path>/storage/roms/c128</path><extension>.d64</extension>"
+               "<emulators><emulator name=\"retroarch\"><cores>"
+               "<core default=\"true\">vice_x128</core></cores></emulator></emulators></system>\n"
+               "<system><name>c16</name><fullname>Commodore 16</fullname>"
+               "<path>/storage/roms/c16</path><extension>.prg</extension>"
+               "<emulators><emulator name=\"retroarch\"><cores>"
+               "<core default=\"true\">vice_xplus4</core></cores></emulator></emulators></system>\n"
+               "<system><name>j2me</name><fullname>J2ME</fullname>"
+               "<path>/storage/roms/j2me</path><extension>.jar</extension>"
+               "<emulators><emulator name=\"retroarch\"><cores>"
+               "<core default=\"true\">freej2me</core></cores></emulator></emulators></system>\n"
+               "<system><name>x68000</name><fullname>x68000</fullname>"
+               "<path>/storage/roms/x68000</path><extension>.dim</extension>"
+               "<emulators><emulator name=\"retroarch\"><cores>"
+               "<core default=\"true\">px68k</core></cores></emulator></emulators></system>\n"
+               "<system><name>cdi</name><fullname>CD-i</fullname>"
+               "<path>/storage/roms/cdi</path><extension>.chd</extension>"
+               "<emulators><emulator name=\"retroarch\"><cores>"
+               "<core default=\"true\">same_cdi</core></cores></emulator></emulators></system>\n"
+               "<system><name>3do</name><fullname>3DO</fullname>"
+               "<path>/storage/roms/3do</path><extension>.chd</extension>"
+               "<emulators><emulator name=\"retroarch\"><cores>"
+               "<core default=\"true\">opera</core></cores></emulator></emulators></system>\n"
+               "<system><name>atarijaguar</name><fullname>Atari Jaguar</fullname>"
+               "<path>/storage/roms/atarijaguar</path><extension>.j64</extension>"
+               "<emulators><emulator name=\"retroarch\"><cores>"
+               "<core default=\"true\">virtualjaguar</core></cores></emulator></emulators></system>\n"
+               "<system><name>pcfx</name><fullname>PC-FX</fullname>"
+               "<path>/storage/roms/pcfx</path><extension>.chd</extension>"
+               "<emulators><emulator name=\"retroarch\"><cores>"
+               "<core default=\"true\">beetle_pcfx</core></cores></emulator></emulators></system>\n"
+               "</systemList>\n");
+
+    {
+        char so[576];
+        snprintf(so, sizeof(so), "%s/gambatte_libretro.so", cores);
+        write_text(so, "core");
+    }
+    setenv("ONION_LIBRETRO_DIR", cores, 1);
+    setenv("ONION_BIN_DIR", bins, 1);
+
+    catalog_init(&catalog);
+    expect(catalog_load(&catalog, systems, roms) > 2, "load library filter systems");
+    system = catalog_find_system(&catalog, "gb");
+    expect(system && catalog_emulator_present(system), "gb stays when gambatte is present");
+    system = catalog_find_system(&catalog, "gameandwatch");
+    expect(system && strcmp(system->fullname, "Game & Watch") == 0,
+           "Game &amp; Watch decodes to Game & Watch");
+    memset(&gw, 0, sizeof(gw));
+    if (system)
+        gw = *system;
+    catalog_system_label(&gw, label, sizeof(label));
+    expect(strcmp(label, "Game & Watch") == 0, "game and watch label");
+
+    for (i = 0; i < catalog.system_count; i++) {
+        const System *item = &catalog.systems[i];
+        if (strcmp(item->name, "gb") == 0 || strcmp(item->name, "gameandwatch") == 0)
+            continue;
+        expect(!catalog_emulator_present(item), item->name);
+    }
+    /* Media Player uses ffmpeg inside RetroArch. With no retroarch binary
+       in the fixture bin dir, that system is hidden too. */
+    {
+        char ra[576];
+        snprintf(ra, sizeof(ra), "%s/retroarch", bins);
+        write_text(ra, "ra");
+        chmod(ra, 0755);
+        system = catalog_find_system(&catalog, "mplayer");
+        expect(system && catalog_emulator_present(system),
+               "media player stays when retroarch is present");
+    }
+
+    catalog_free(&catalog);
+    unsetenv("ONION_LIBRETRO_DIR");
+    unsetenv("ONION_BIN_DIR");
+    unsetenv("ONION_SYSTEM_CFG");
+}
+
 static void test_proc_cancel(void)
 {
     ProcJob job;
@@ -3048,6 +3363,7 @@ int main(void)
     test_dsperate_version(root);
     test_large_catalog(root);
     test_hide_and_ports(root);
+    test_library_filters(root);
     test_proc_cancel();
     if (failures) {
         fprintf(stderr, "%d failure(s)\n", failures);
