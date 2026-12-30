@@ -57,6 +57,15 @@ Runtime system files are crops and resizes of the high-resolution
 extracts. The review draft says a few generated marks on the atari and
 ody pictures were painted over. No reference photo is in this repository.
 
+ports.png was later redrawn from
+packs/Rediviva-system-art/svg/ports.svg. That SVG keeps the handheld
+body and puts the PortMaster wheel from
+packs/Rediviva-icon-source/svg/icon-portmaster.svg on the screen.
+scripts/render_ports.py draws the SVG with rsvg-convert at 231x361,
+snaps opaque pixels to the Default palette, and fits the runtime
+120x130 tile. Ink, Minimalist, and Dot Matrix convert.py then make
+their ports.png files from that extract.
+
 The 8 home-screen pictures are code-drawn original art. They are not
 AI-generated. They replace the earlier AI home icons. Recents is an open
 book and Settings is a gear. Those two drawings were carried forward

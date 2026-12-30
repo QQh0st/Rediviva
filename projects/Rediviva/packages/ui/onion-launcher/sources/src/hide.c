@@ -12,6 +12,7 @@
 
 #define HIDE_PORTS_KEY "launcher.hide.ports"
 #define HIDE_SCUMMVM_KEY "launcher.hide.scummvm"
+#define HIDE_PICO8_KEY "launcher.hide.pico8"
 #define HIDE_CFG_DEFAULT "/storage/.config/system/configs/system.cfg"
 
 void hide_cfg_path(char *dst, size_t dst_len)
@@ -35,6 +36,8 @@ static const char *hide_key_for(const char *system_id)
         return HIDE_PORTS_KEY;
     if (strcasecmp(system_id, "scummvm") == 0)
         return HIDE_SCUMMVM_KEY;
+    if (strcasecmp(system_id, "pico8") == 0)
+        return HIDE_PICO8_KEY;
     return NULL;
 }
 
@@ -149,6 +152,10 @@ int hide_entry_hidden(const char *system_id, const char *rompath)
     if (hide_system_hidden("ports") && hide_path_has_system(rompath, "ports"))
         return 1;
     if (hide_system_hidden("scummvm") && hide_path_has_system(rompath, "scummvm"))
+        return 1;
+    /* Device carts live under pico-8. Host tests may use pico8. */
+    if (hide_system_hidden("pico8") &&
+        (hide_path_has_system(rompath, "pico-8") || hide_path_has_system(rompath, "pico8")))
         return 1;
     return 0;
 }
@@ -315,7 +322,8 @@ int hide_unhide_system(const char *system_id)
 
 int hide_any_hidden(void)
 {
-    return hide_system_hidden("ports") || hide_system_hidden("scummvm");
+    return hide_system_hidden("ports") || hide_system_hidden("scummvm") ||
+           hide_system_hidden("pico8");
 }
 
 int hide_list_hidden(char ids[][16], int max_ids)
@@ -332,6 +340,10 @@ int hide_list_hidden(char ids[][16], int max_ids)
         str_copy(ids[count], 16, "scummvm");
         count++;
     }
+    if (hide_system_hidden("pico8") && count < max_ids) {
+        str_copy(ids[count], 16, "pico8");
+        count++;
+    }
     return count;
 }
 
@@ -343,6 +355,8 @@ void hide_system_label(const char *system_id, char *dst, size_t dst_len)
         str_copy(dst, dst_len, "Ports");
     else if (system_id && strcasecmp(system_id, "scummvm") == 0)
         str_copy(dst, dst_len, "ScummVM");
+    else if (system_id && strcasecmp(system_id, "pico8") == 0)
+        str_copy(dst, dst_len, "PICO-8");
     else
         str_copy(dst, dst_len, system_id ? system_id : "");
 }

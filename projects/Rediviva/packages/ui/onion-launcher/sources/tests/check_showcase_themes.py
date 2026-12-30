@@ -263,6 +263,16 @@ def check_theme(slug, spec):
             fail(f"{slug} {stem}.png is not a 120x130 RGB PNG")
         if path.is_symlink():
             fail(f"{slug} {stem}.png is a symlink")
+    # Ports now carries the PortMaster wheel. The SVG source and the
+    # Default extract are the pictures convert.py starts from.
+    ports_svg = PACKS / "Rediviva-system-art" / "svg" / "ports.svg"
+    if not ports_svg.is_file():
+        fail("Ports SVG source is missing")
+    elif "icon-portmaster" not in ports_svg.read_text() and "M 24 12.5" not in ports_svg.read_text():
+        fail("Ports SVG does not include the PortMaster wheel")
+    ports_tile = theme_dir / "icons" / "ports.png"
+    if not ports_tile.is_file():
+        fail(f"{slug} ports.png is missing")
 
     for stem in HOME:
         for face in ("n", "f"):

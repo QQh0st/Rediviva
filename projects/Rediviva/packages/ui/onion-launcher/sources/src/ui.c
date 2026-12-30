@@ -177,6 +177,7 @@ typedef enum ItemKind {
     KIND_SCAN_SCUMMVM,
     KIND_HIDE_PORTS,
     KIND_HIDE_SCUMMVM,
+    KIND_HIDE_PICO8,
     KIND_AUDIO,
     KIND_TOOL
 } ItemKind;
@@ -1088,7 +1089,7 @@ static void open_systems(App *app)
         char label[64];
         if (is_tools_system(system))
             continue;
-        /* Hidden Ports or ScummVM stays off this grid. The files stay. */
+        /* Hidden Ports, ScummVM, or PICO-8 stays off this grid. The files stay. */
         if (hide_system_hidden(system->name))
             continue;
         if (populated && !system_has_content(system))
@@ -1167,8 +1168,8 @@ static void scummvm_scan_script(char *dst, size_t dst_len)
         str_copy(dst, dst_len, "/usr/config/modules/Scan ScummVM Games.sh");
 }
 
-/* Ports and ScummVM roots get extra rows that are not files in the folder.
-   Scan stays at the top. Hide stays at the bottom. */
+/* Ports, ScummVM, and PICO-8 roots get extra rows that are not files in
+   the folder. Scan stays at the top. Hide stays at the bottom. */
 static void decorate_system_root(App *app)
 {
     if (!at_system_root(app))
@@ -1189,10 +1190,29 @@ static void decorate_system_root(App *app)
         app->items[0] = scan;
         app->item_count++;
     }
-    if (open_system_is(app, "ports"))
+    if (open_system_is(app, "ports")) {
+        int i;
+        /* Game lists already draw a row icon when icon_stem is set.
+           icon-portmaster looks up icon-portmaster-n.png, and
+           icon-portmaster-f.png when the row is focused. That wheel
+           is the PortMaster launcher, not a folder. */
+        for (i = 0; i < app->item_count; i++) {
+            const Item *item = &app->items[i];
+            if (item->kind == KIND_GAME && item->game_index >= 0 &&
+                item->game_index < app->catalog.game_count &&
+                !app->catalog.games[item->game_index].is_dir &&
+                strcasecmp(app->catalog.games[item->game_index].name, "PortMaster.sh") == 0) {
+                str_copy(app->items[i].icon_stem, sizeof(app->items[i].icon_stem),
+                         "icon-portmaster");
+                break;
+            }
+        }
         add_item(app, KIND_HIDE_PORTS, "Hide Ports", -1, "ports");
+    }
     if (open_system_is(app, "scummvm"))
         add_item(app, KIND_HIDE_SCUMMVM, "Hide ScummVM", -1, "scummvm");
+    if (open_system_is(app, "pico8"))
+        add_item(app, KIND_HIDE_PICO8, "Hide PICO-8", -1, "pico");
 }
 
 static void fill_from_games(App *app)
@@ -1409,7 +1429,7 @@ static void open_system_menu(App *app)
     str_copy(app->title, sizeof(app->title), "System");
     add_item(app, KIND_UPGRADE, "System Upgrade", -1, "upgrade");
     add_item(app, KIND_ABOUT, "About", -1, "about");
-    /* Hidden Systems is listed only while Ports or ScummVM is hidden. */
+    /* Hidden Systems is listed only while Ports, ScummVM, or PICO-8 is hidden. */
     if (hide_any_hidden())
         add_item(app, KIND_HIDDEN_SYSTEMS, "Hidden Systems", -1, "system");
     reset_selection(app);
@@ -1417,7 +1437,7 @@ static void open_system_menu(App *app)
 
 static void open_hidden_systems(App *app)
 {
-    char ids[2][16];
+    char ids[3][16];
     int count;
     int i;
 
@@ -1427,7 +1447,7 @@ static void open_hidden_systems(App *app)
     app->open_system = NULL;
     app->open_dir[0] = '\0';
     str_copy(app->title, sizeof(app->title), "Hidden Systems");
-    count = hide_list_hidden(ids, 2);
+    count = hide_list_hidden(ids, 3);
     for (i = 0; i < count; i++) {
         char label[64];
         hide_system_label(ids[i], label, sizeof(label));
@@ -8119,9 +8139,14 @@ static void activate(App *app)
         select_label(app, "Scan ScummVM Games");
         return;
     }
-    if ((item->kind == KIND_HIDE_PORTS || item->kind == KIND_HIDE_SCUMMVM) &&
+    if ((item->kind == KIND_HIDE_PORTS || item->kind == KIND_HIDE_SCUMMVM ||
+         item->kind == KIND_HIDE_PICO8) &&
         app->view == VIEW_GAMES) {
-        const char *id = item->kind == KIND_HIDE_PORTS ? "ports" : "scummvm";
+        const char *id = "ports";
+        if (item->kind == KIND_HIDE_SCUMMVM)
+            id = "scummvm";
+        else if (item->kind == KIND_HIDE_PICO8)
+            id = "pico8";
         /* Reversible, so there is no confirmation screen. Files stay. */
         if (hide_system(id) != 0)
             return;
@@ -11309,11 +11334,13 @@ int ui_dump_navigation(const char *dir)
         }
         /* Ports pins PortMaster.sh, hides the PortMaster folder, and
            keeps Hide Ports last. ScummVM pins Scan first and Hide last.
-           Hiding writes system.cfg and returns to Games. */
+           PICO-8 keeps Hide PICO-8 last. Hiding writes system.cfg and
+           returns to Games. */
         {
             char cfg_path[576];
             int ports_index = -1;
             int scumm_index = -1;
+            int pico_index = -1;
             int saw_folder = 0;
             if (!getenv("ONION_SYSTEM_CFG") || !getenv("ONION_SYSTEM_CFG")[0]) {
                 snprintf(cfg_path, sizeof(cfg_path), "%s/system.cfg", app.state_dir);
@@ -11321,11 +11348,14 @@ int ui_dump_navigation(const char *dir)
             }
             hide_unhide_system("ports");
             hide_unhide_system("scummvm");
+            hide_unhide_system("pico8");
             for (i = 0; i < app.catalog.system_count; i++) {
                 if (strcasecmp(app.catalog.systems[i].name, "ports") == 0)
                     ports_index = i;
                 if (strcasecmp(app.catalog.systems[i].name, "scummvm") == 0)
                     scumm_index = i;
+                if (strcasecmp(app.catalog.systems[i].name, "pico8") == 0)
+                    pico_index = i;
             }
             if (ports_index >= 0) {
                 const System *ports = &app.catalog.systems[ports_index];
@@ -11335,6 +11365,42 @@ int ui_dump_navigation(const char *dir)
                 if (app.item_count < 2 || strcmp(app.items[0].label, "PortMaster") != 0) {
                     fprintf(stderr, "Ports did not pin PortMaster first\n");
                     rc = 1;
+                }
+                if (app.item_count < 1 ||
+                    strcmp(app.items[0].icon_stem, "icon-portmaster") != 0) {
+                    fprintf(stderr, "Ports did not put the ship wheel on PortMaster\n");
+                    rc = 1;
+                } else {
+                    static const char *themes[] = {"default", "ink", "minimalist", "dot-matrix"};
+                    char icon[576];
+                    char theme_path[576];
+                    int t;
+                    for (t = 0; t < 4; t++) {
+                        snprintf(theme_path, sizeof(theme_path), "%s/themes/%s",
+                                 app.share_dir, themes[t]);
+                        if (load_theme_dir(&app, theme_path) != 0) {
+                            fprintf(stderr, "could not load theme %s for the PortMaster icon\n",
+                                    themes[t]);
+                            rc = 1;
+                            continue;
+                        }
+                        icon_path_for_item(&app, &app.items[0], 0, icon, sizeof(icon));
+                        if (!icon[0] || !strstr(icon, "icon-portmaster-n.png") ||
+                            !strstr(icon, themes[t])) {
+                            fprintf(stderr, "%s PortMaster idle icon is not icon-portmaster-n.png\n",
+                                    themes[t]);
+                            rc = 1;
+                        }
+                        icon_path_for_item(&app, &app.items[0], 1, icon, sizeof(icon));
+                        if (!icon[0] || !strstr(icon, "icon-portmaster-f.png") ||
+                            !strstr(icon, themes[t])) {
+                            fprintf(stderr, "%s PortMaster focused icon is not icon-portmaster-f.png\n",
+                                    themes[t]);
+                            rc = 1;
+                        }
+                    }
+                    snprintf(theme_path, sizeof(theme_path), "%s/themes/default", app.share_dir);
+                    load_theme_dir(&app, theme_path);
                 }
                 if (app.item_count < 1 ||
                     app.items[app.item_count - 1].kind != KIND_HIDE_PORTS ||
@@ -11415,9 +11481,36 @@ int ui_dump_navigation(const char *dir)
                     rc = 1;
                 }
             }
+            if (pico_index >= 0) {
+                const System *pico = &app.catalog.systems[pico_index];
+                char title[128];
+                system_menu_title(pico, title, sizeof(title));
+                open_directory(&app, pico, pico->path, title[0] ? title : pico->fullname);
+                if (app.item_count < 1 ||
+                    app.items[app.item_count - 1].kind != KIND_HIDE_PICO8 ||
+                    strcmp(app.items[app.item_count - 1].label, "Hide PICO-8") != 0) {
+                    fprintf(stderr, "PICO-8 is missing Hide PICO-8 at the bottom\n");
+                    rc = 1;
+                }
+                if (footer_legend_fits(&app, "PICO-8") != 0)
+                    rc = 1;
+                app.selected = app.item_count - 1;
+                activate(&app);
+                if (app.view != VIEW_SYSTEMS) {
+                    fprintf(stderr, "Hide PICO-8 did not return to Games\n");
+                    rc = 1;
+                }
+                for (i = 0; i < app.item_count; i++) {
+                    if (app.items[i].kind == KIND_SYSTEM &&
+                        app.items[i].system_index == pico_index) {
+                        fprintf(stderr, "hidden PICO-8 is still on the Games grid\n");
+                        rc = 1;
+                    }
+                }
+            }
             open_system_menu(&app);
             if (!hide_any_hidden()) {
-                if (ports_index >= 0 || scumm_index >= 0) {
+                if (ports_index >= 0 || scumm_index >= 0 || pico_index >= 0) {
                     fprintf(stderr, "hiding a system did not set a hide flag\n");
                     rc = 1;
                 }
@@ -11469,6 +11562,7 @@ int ui_dump_navigation(const char *dir)
             }
             hide_unhide_system("ports");
             hide_unhide_system("scummvm");
+            hide_unhide_system("pico8");
         }
         open_settings(&app);
         app.selected = 0;
