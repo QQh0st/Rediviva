@@ -197,6 +197,13 @@ assert_eq "$(ra_value audio_rewind_mute)" "true" "rewind mute"
 assert_eq "$(ra_value savestate_auto_index)" "true" "retroarch savestate index"
 assert_eq "$(ra_value savestate_max_keep)" "25" "retroarch savestate keep"
 assert_eq "$(ra_value rewind_enable)" "false" "global rewind_enable stays off"
+assert_eq "$(ra_value video_filter)" "" "default video filter stays empty"
+assert_eq "$(ra_value video_filter_dir)" "/usr/share/retroarch/filters/64bit/video" "video filter dir"
+assert_eq "$(ra_value audio_filter_dir)" "/usr/share/retroarch/filters/64bit/audio" "audio filter dir"
+if [ -e "${ROOT}/projects/Rediviva/packages/emulators/libretro/retroarch/sources/H700/retroarch64bit-append.cfg" ]; then
+  echo "retroarch64bit-append.cfg is still in the H700 RetroArch sources" >&2
+  missing=1
+fi
 assert_eq "$(ra_value rewind_granularity)" "2" "retroarch rewind granularity"
 assert_eq "$(ra_value rewind_buffer_size)" "20971520" "rewind buffer stays 20 MB"
 

@@ -2,6 +2,57 @@
 # SPDX-License-Identifier: GPL-2.0
 # Copyright (C) 2023 JELOS (https://github.com/JustEnoughLinuxOS)
 
+# Restore the RetroArch filter directories on an existing card.
+# Older launches deleted video_filter_dir because clear_setting matched
+# every key that started with video_filter. The stock template also
+# pointed both dirs at ~/.config/retroarch/filters, which is empty on
+# this image. Custom paths stay. A second run changes nothing.
+migrate_retroarch_filter_dirs() {
+  local cfg="${1}"
+  local video_want="/usr/share/retroarch/filters/64bit/video"
+  local audio_want="/usr/share/retroarch/filters/64bit/audio"
+  local video_stock="~/.config/retroarch/filters/video"
+  local audio_stock="~/.config/retroarch/filters/audio"
+  local current
+
+  [ -f "${cfg}" ] || return 0
+
+  cfg_filter_value() {
+    awk -v key="$1" '
+      $0 ~ "^" key "[[:space:]]*=" {
+        value=$0
+        sub("^" key "[[:space:]]*=[[:space:]]*", "", value)
+        gsub(/^"/, "", value)
+        gsub(/"[[:space:]]*$/, "", value)
+        print value
+        exit
+      }
+    ' "${cfg}"
+  }
+
+  if ! grep -q '^video_filter_dir[[:space:]]*=' "${cfg}"; then
+    printf '%s\n' "video_filter_dir = \"${video_want}\"" >> "${cfg}"
+  else
+    current="$(cfg_filter_value video_filter_dir)"
+    if [ "${current}" = "${video_stock}" ]; then
+      sed -i "s|^video_filter_dir[[:space:]]*=.*|video_filter_dir = \"${video_want}\"|" "${cfg}"
+    fi
+  fi
+
+  if grep -q '^audio_filter_dir[[:space:]]*=' "${cfg}"; then
+    current="$(cfg_filter_value audio_filter_dir)"
+    if [ "${current}" = "${audio_stock}" ]; then
+      sed -i "s|^audio_filter_dir[[:space:]]*=.*|audio_filter_dir = \"${audio_want}\"|" "${cfg}"
+    fi
+  fi
+}
+
+# Host tests call this file with --migrate-filters and a cfg path.
+if [ "${1:-}" = "--migrate-filters" ]; then
+  migrate_retroarch_filter_dirs "${2:?}"
+  exit 0
+fi
+
 . /etc/profile
 
 LOG="/var/log/boot.log"
@@ -42,6 +93,7 @@ echo "Sync modules..." >>${LOG}
 tocon "Update tool modules..."
 rsync -a /usr/config/modules/* /storage/.config/modules/
 cp -f /usr/config/retroarch/retroarch-core-options.cfg /storage/.config/retroarch/retroarch-core-options.cfg
+migrate_retroarch_filter_dirs /storage/.config/retroarch/retroarch.cfg
 
 # Add display defaults that this card does not already choose.
 # Existing values, including a per-ROM line, are left in place.

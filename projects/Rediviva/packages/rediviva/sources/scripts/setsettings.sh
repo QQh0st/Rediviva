@@ -291,11 +291,14 @@ function game_setting() {
 
 function clear_setting() {
       log "Remove setting [${1}]"
+      # Match the whole key. /^video_filter/d also deleted video_filter_dir,
+      # and the same prefix problem hits other keys such as netplay and
+      # video_shader.
       if [ ! -f "${TMP_CONFIG}.sed" ]
       then
-          echo -n 'sed -i "/^'${1}'/d;' >${TMP_CONFIG}.sed
+          echo -n 'sed -i "/^'${1}'[[:space:]]*=/d;' >${TMP_CONFIG}.sed
       else
-          echo -n ' /^'${1}'/d;' >>${TMP_CONFIG}.sed
+          echo -n ' /^'${1}'[[:space:]]*=/d;' >>${TMP_CONFIG}.sed
       fi
 }
 
@@ -321,6 +324,15 @@ function add_setting() {
     clear_setting "${RETROARCH_KEY}"
     echo "${RETROARCH_KEY} = \"${RETROARCH_VALUE}\"" >>${TMP_CONFIG}
     log "Added setting: ${RETROARCH_KEY} = \"${RETROARCH_VALUE}\""
+}
+
+# Write a launch override without touching retroarch.cfg. Used for keys
+# the user may have saved in RetroArch itself.
+function append_setting() {
+    local RETROARCH_KEY="${1}"
+    local RETROARCH_VALUE="${2}"
+    echo "${RETROARCH_KEY} = \"${RETROARCH_VALUE}\"" >>${TMP_CONFIG}
+    log "Appended setting: ${RETROARCH_KEY} = \"${RETROARCH_VALUE}\""
 }
 
 function match() {
@@ -748,12 +760,13 @@ function set_shader() {
 
 function set_filter() {
     local FILTER="$(game_setting videofilter)"
-    # Unset used to hit the path below with an empty name and write the
-    # filter directory as video_filter. RetroArch then dlopen()s every
-    # plugin in that directory and fails to find a filter array.
+    # No launcher filter means leave RetroArch alone. A filter the user
+    # picked and saved in RetroArch stays in retroarch.cfg. Launch
+    # overrides live in the append config, and config_save_on_exit is
+    # forced off, so those overrides cannot leak into the saved file.
     case "${FILTER}" in
         ""|0|false|none)
-            add_setting "none" "video_filter" ""
+            return 0
         ;;
         *)
             local FILTER_PATH="/usr/share/retroarch/filters"
@@ -764,9 +777,11 @@ function set_filter() {
             then
                 BITS="32"
             fi
-            add_setting "none" "video_filter" "${FILTER_PATH}/${BITS}bit/video/${FILTER}"
-            add_setting "none" "video_filter_dir" "${FILTER_PATH}/${BITS}bit/video/"
-            add_setting "none" "audio_filter_dir" "${FILTER_PATH}/${BITS}bit/audio"
+            # Override this launch only. Do not delete the saved keys
+            # from retroarch.cfg.
+            append_setting "video_filter" "${FILTER_PATH}/${BITS}bit/video/${FILTER}"
+            append_setting "video_filter_dir" "${FILTER_PATH}/${BITS}bit/video/"
+            append_setting "audio_filter_dir" "${FILTER_PATH}/${BITS}bit/audio"
         ;;
     esac
 }
