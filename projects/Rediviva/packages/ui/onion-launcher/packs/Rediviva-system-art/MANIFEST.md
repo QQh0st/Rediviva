@@ -70,7 +70,7 @@ License: CC BY 4.0. Daniel chose it for these pictures. The legal text is CC-BY-
 | scummvm.png | engine/generic | ScummVM (generic adventure emblem: chest + pointer) | none |
 | pico.png | engine/generic | PICO-8 (generic retro TV, no logo) | none |
 | tic.png | engine/generic | TIC-80 (generic tiny computer, no logo) | none |
-| ports.png | engine/generic | Ports (generic vertical handheld) | none |
+| ports.png | engine/generic | Ports (vertical handheld with the PortMaster wheel on the screen) | packs/Rediviva-icon-source/svg/icon-portmaster.svg |
 
 Reference photos are Wikimedia Commons files (various CC licenses). They were used only as generation shape inputs and are not bundled. Batch 1 of the accuracy redraws replaces the shape-reference URLs for fc, pce, pcecd, gg, ngp, gba, and sfc. Batch 2 (arcade, cps1, cps2, cps3, lynx, megaduck, poke, supervision) has no reference list, by the maintainer's choice. See "Accuracy redraws" below.
 

@@ -586,6 +586,13 @@ int theme_settings_icon(const char *stem, const char *label, const char **normal
         SETTINGS_ICON("Remove ._ Files",          "removedotfiles"),
         SETTINGS_ICON("Scan id Tech Games",       "scanidtech"),
         SETTINGS_ICON("Scan ScummVM Games",       "scanscummvm"),
+        SETTINGS_ICON("Hidden Systems",           "system"),
+        SETTINGS_ICON("Hide Ports",               "portmaster"),
+        SETTINGS_ICON("Hide ScummVM",             "scummvm"),
+        SETTINGS_ICON("Hide PICO-8",              "pico"),
+        SETTINGS_ICON("Ports",                    "portmaster"),
+        SETTINGS_ICON("ScummVM",                  "scummvm"),
+        SETTINGS_ICON("PICO-8",                   "pico"),
     };
     size_t i;
     for (i = 0; i < sizeof(table) / sizeof(table[0]); i++) {

@@ -4,6 +4,7 @@
 #include "clock.h"
 #include "dsperate.h"
 #include "eslist.h"
+#include "hide.h"
 #include "json.h"
 #include "lists.h"
 #include "proc.h"
@@ -13,12 +14,14 @@
 #include "upgrade.h"
 #include "util.h"
 
+#include <dirent.h>
 #include <fcntl.h>
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -2847,6 +2850,147 @@ static void test_large_catalog(const char *root)
     eslist_cache_clear();
 }
 
+static int snapshot_tree(const char *dir, char *dst, size_t dst_len)
+{
+    DIR *folder;
+    struct dirent *entry;
+    size_t used = 0;
+
+    if (!dst || dst_len == 0)
+        return -1;
+    dst[0] = '\0';
+    folder = opendir(dir);
+    if (!folder)
+        return -1;
+    while ((entry = readdir(folder)) != NULL) {
+        char line[320];
+        int n;
+        if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0)
+            continue;
+        n = snprintf(line, sizeof(line), "%s\n", entry->d_name);
+        if (n < 0 || used + (size_t)n + 1 > dst_len) {
+            closedir(folder);
+            return -1;
+        }
+        memcpy(dst + used, line, (size_t)n);
+        used += (size_t)n;
+        dst[used] = '\0';
+    }
+    closedir(folder);
+    return 0;
+}
+
+static void test_hide_and_ports(const char *root)
+{
+    char cfg[512];
+    char ports[512];
+    char game[576];
+    char folder[576];
+    char launcher[576];
+    char before[1024];
+    char after[1024];
+    char systems_cfg[512];
+    char roms[512];
+    Catalog catalog;
+    System *ports_sys = NULL;
+    int i;
+
+    snprintf(cfg, sizeof(cfg), "%s/system.cfg", root);
+    snprintf(ports, sizeof(ports), "%s/hide-roms/ports", root);
+    snprintf(game, sizeof(game), "%s/Game.sh", ports);
+    snprintf(folder, sizeof(folder), "%s/PortMaster", ports);
+    snprintf(launcher, sizeof(launcher), "%s/PortMaster.sh", ports);
+    mkdir(root, 0755);
+    snprintf(roms, sizeof(roms), "%s/hide-roms", root);
+    mkdir(roms, 0755);
+    mkdir(ports, 0755);
+    mkdir(folder, 0755);
+    write_text(game, "rom");
+    write_text(launcher, "#!/bin/sh\n");
+    write_text(cfg, "audio.volume=40\nlauncher.hide.scummvm=0\n");
+    setenv("ONION_SYSTEM_CFG", cfg, 1);
+
+    expect(!hide_system_hidden("ports"), "ports starts visible");
+    expect(!hide_any_hidden(), "nothing hidden at first");
+    expect(snapshot_tree(ports, before, sizeof(before)) == 0, "snapshot ports before hide");
+    expect(hide_system("ports") == 0, "hide ports");
+    expect(hide_system_hidden("ports"), "ports flag is set even when another hide key follows");
+    expect(hide_any_hidden(), "a system is hidden");
+    expect(snapshot_tree(ports, after, sizeof(after)) == 0, "snapshot ports after hide");
+    expect(strcmp(before, after) == 0, "hiding ports changes nothing in the ports folder");
+    expect(file_exists(game) && file_exists(launcher) && dir_exists(folder),
+           "hiding ports leaves the rom, launcher, and PortMaster folder");
+    {
+        char *text = read_file(cfg, NULL);
+        expect(text && strstr(text, "audio.volume=40"), "hide keeps the other system.cfg keys");
+        expect(text && strstr(text, "launcher.hide.ports=1"), "hide writes launcher.hide.ports");
+        free(text);
+    }
+    expect(hide_entry_hidden("ports", game), "recents skip a hidden ports path");
+    expect(hide_unhide_system("ports") == 0, "unhide ports");
+    expect(!hide_system_hidden("ports"), "ports is visible again");
+
+    {
+        char pico[512];
+        char cart[576];
+        char splore[576];
+        snprintf(pico, sizeof(pico), "%s/hide-roms/pico-8", root);
+        snprintf(cart, sizeof(cart), "%s/Game.p8", pico);
+        snprintf(splore, sizeof(splore), "%s/Splore.png", pico);
+        mkdir(pico, 0755);
+        write_text(cart, "cart");
+        write_text(splore, "splore");
+        expect(hide_is_pico8("pico-8") && hide_is_pico8("pico8"),
+               "pico-8 and pico8 are the same system");
+        expect(!hide_is_pico8("ports"), "ports is not PICO-8");
+        expect(!hide_system_hidden("pico-8"), "pico-8 starts visible");
+        expect(snapshot_tree(pico, before, sizeof(before)) == 0, "snapshot pico-8 before hide");
+        expect(hide_system("pico-8") == 0, "hide pico-8");
+        expect(hide_system_hidden("pico-8"), "pico-8 flag is set");
+        expect(hide_system_hidden("pico8"), "pico8 is hidden with pico-8");
+        expect(snapshot_tree(pico, after, sizeof(after)) == 0, "snapshot pico-8 after hide");
+        expect(strcmp(before, after) == 0, "hiding pico-8 changes nothing in the pico-8 folder");
+        expect(file_exists(cart) && file_exists(splore), "hiding pico-8 leaves the cart and Splore.png");
+        {
+            char *text = read_file(cfg, NULL);
+            expect(text && strstr(text, "launcher.hide.pico8=1"), "hide writes launcher.hide.pico8");
+            free(text);
+        }
+        expect(hide_entry_hidden("pico-8", cart), "recents skip a hidden pico-8 cart");
+        expect(hide_entry_hidden("pico8", cart), "recents skip a hidden pico8 cart");
+        expect(hide_entry_hidden(NULL, "/storage/roms/pico-8/Game.p8"),
+               "recents skip a hidden pico-8 path");
+        expect(hide_unhide_system("pico-8") == 0, "unhide pico-8");
+        expect(!hide_system_hidden("pico-8") && !hide_system_hidden("pico8"),
+               "pico-8 is visible again");
+    }
+
+    snprintf(systems_cfg, sizeof(systems_cfg), "%s/hide-systems.cfg", root);
+    write_text(systems_cfg,
+               "<?xml version=\"1.0\"?>\n<systemList>\n"
+               "<system><name>ports</name><fullname>Ports</fullname>"
+               "<path>/storage/roms/ports</path><extension>.sh</extension>"
+               "<command>/bin/true %ROM%</command><theme>ports</theme></system>\n"
+               "</systemList>\n");
+    catalog_init(&catalog);
+    expect(catalog_load(&catalog, systems_cfg, roms) == 1, "load ports system");
+    for (i = 0; i < catalog.system_count; i++) {
+        if (strcmp(catalog.systems[i].name, "ports") == 0)
+            ports_sys = &catalog.systems[i];
+    }
+    expect(ports_sys != NULL, "ports system is present");
+    if (ports_sys) {
+        catalog_scan_cache_clear();
+        expect(catalog_scan(&catalog, ports_sys, ports_sys->path) == 2, "ports root lists the launcher and the game");
+        expect(strcmp(catalog.games[0].name, "PortMaster.sh") == 0, "PortMaster.sh is pinned first");
+        for (i = 0; i < catalog.game_count; i++)
+            expect(!(catalog.games[i].is_dir && strcasecmp(catalog.games[i].name, "PortMaster") == 0),
+                   "PortMaster folder is skipped at the ports root");
+    }
+    catalog_free(&catalog);
+    unsetenv("ONION_SYSTEM_CFG");
+}
+
 static void test_proc_cancel(void)
 {
     ProcJob job;
@@ -2903,6 +3047,7 @@ int main(void)
     test_ui_ready(root);
     test_dsperate_version(root);
     test_large_catalog(root);
+    test_hide_and_ports(root);
     test_proc_cancel();
     if (failures) {
         fprintf(stderr, "%d failure(s)\n", failures);

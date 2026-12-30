@@ -1,8 +1,47 @@
 #!/bin/sh
 # SPDX-License-Identifier: GPL-2.0
 # Copyright (C) 2023 JELOS (https://github.com/JustEnoughLinuxOS)
+#
+# Create the Splore cart picture in the PICO-8 folder after storage is
+# mounted. Writes go through /storage/roms/pico-8. With one card that
+# path is the bind of games-internal/roms. With two cards it is TF2, or
+# the merged overlay of both cards. Do not write games-internal or
+# games-external here.
+#
+# launcher.hide.pico8=1 skips Splore.png. Hiding never deletes files,
+# and this script does not put Splore.png back while PICO-8 is hidden.
+# The existing .disable_splore file still skips Splore.png on its own.
 
-PICO_DIR="/storage/roms/pico-8"
+# Host tests point these at a temporary tree. The device uses the
+# mounted library and the live system.cfg.
+PICO_DIR="${REDIVIVA_PICO_DIR:-/storage/roms/pico-8}"
+CFG="${J_CONF:-/storage/.config/system/configs/system.cfg}"
+
+hidden=0
+if [ -f "${CFG}" ]
+then
+  # Read the flag without get_setting so a missing profile still works.
+  while IFS= read -r line || [ -n "${line}" ]
+  do
+    key="${line%%=*}"
+    value="${line#*=}"
+    # Drop trailing spaces so "1 " still counts as hidden.
+    while [ "${value}" != "${value% }" ]
+    do
+      value="${value% }"
+    done
+    if [ "${key}" = "launcher.hide.pico8" ] && [ "${value}" = "1" ]
+    then
+      hidden=1
+    fi
+  done < "${CFG}"
+fi
+
+if [ "${hidden}" = 1 ]
+then
+  exit 0
+fi
+
 if [ -d "${PICO_DIR}" ] && [ ! -f "${PICO_DIR}/.disable_splore" ]
 then
   touch "${PICO_DIR}/Splore.png"

@@ -621,6 +621,44 @@ static int ignored_dir(const char *name)
     return 0;
 }
 
+/* Ports root is the system folder itself, not a subfolder of ports. */
+static int ports_root(const System *system, const char *directory)
+{
+    if (!system || !directory || !system->path[0])
+        return 0;
+    if (strcasecmp(system->name, "ports") != 0)
+        return 0;
+    return strcmp(directory, system->path) == 0;
+}
+
+/* PortMaster unpacks into ports/PortMaster. The list pins PortMaster.sh
+   and does not show that folder. */
+static int ports_root_skip_dir(const System *system, const char *directory, const char *name)
+{
+    return ports_root(system, directory) && name && strcasecmp(name, "PortMaster") == 0;
+}
+
+/* Move PortMaster.sh to the front of a Ports root scan. Other rows keep
+   the folders-then-name order from game_compare. */
+static void pin_portmaster(Catalog *catalog)
+{
+    int i;
+    Game pinned;
+
+    if (!catalog || catalog->game_count < 2)
+        return;
+    for (i = 0; i < catalog->game_count; i++) {
+        if (!catalog->games[i].is_dir && strcasecmp(catalog->games[i].name, "PortMaster.sh") == 0) {
+            if (i == 0)
+                return;
+            pinned = catalog->games[i];
+            memmove(&catalog->games[1], &catalog->games[0], (size_t)i * sizeof(Game));
+            catalog->games[0] = pinned;
+            return;
+        }
+    }
+}
+
 static void join_path(char *dst, size_t dst_len, const char *dir, const char *name)
 {
     size_t len = strlen(dir);
@@ -1059,6 +1097,8 @@ int catalog_scan(Catalog *catalog, const System *system, const char *directory)
         if (kind == 1) {
             if (ignored_dir(entry->d_name))
                 continue;
+            if (ports_root_skip_dir(system, directory, entry->d_name))
+                continue;
             if (ensure_game_cap(catalog) != 0)
                 break;
             game = &catalog->games[catalog->game_count++];
@@ -1098,6 +1138,8 @@ int catalog_scan(Catalog *catalog, const System *system, const char *directory)
     closedir(dir);
     if (catalog->game_count > 1)
         qsort(catalog->games, (size_t)catalog->game_count, sizeof(Game), game_compare);
+    if (ports_root(system, directory))
+        pin_portmaster(catalog);
     scan_cache_store(catalog, system, directory);
     return catalog->game_count;
 }

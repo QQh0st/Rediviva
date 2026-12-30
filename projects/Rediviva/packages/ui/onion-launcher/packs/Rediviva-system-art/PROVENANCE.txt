@@ -37,7 +37,9 @@ License
   extracts are AI-generated, then cropped and resized for the runtime
   files. They were not drawn by hand. A few generated marks
   on the atari and ody pictures were painted over. Reference photos are
-  not included. The home pictures are the later code-drawn set below.
+  not included. ports.png was later redrawn from svg/ports.svg, which
+  puts the PortMaster wheel on the handheld screen. The home pictures
+  are the later code-drawn set below.
   The license does not cover hardware trademarks and does not mean
   third-party rights were cleared.
   CC0 1.0 still covers only the original settings icon set. Roboto, Exo 2,
