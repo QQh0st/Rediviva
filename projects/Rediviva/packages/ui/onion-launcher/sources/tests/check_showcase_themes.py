@@ -34,6 +34,7 @@ SETTINGS = (
     "bluetooth", "services", "retroarch32", "retroarch64", "scummvm",
     "portmaster", "filemanager", "rclonebackup", "rclonerestore",
     "mountnfs", "removedotfiles", "scanidtech", "scanscummvm",
+    "device", "system", "about", "audiooutput",
 )
 
 THEMES = {

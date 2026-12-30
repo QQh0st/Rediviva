@@ -559,6 +559,10 @@ int theme_settings_icon(const char *stem, const char *label, const char **normal
     } table[] = {
         SETTINGS_ICON("Shutdown",                 "shutdown"),
         SETTINGS_ICON("Restart",                  "restart"),
+        SETTINGS_ICON("Device",                   "device"),
+        SETTINGS_ICON("System",                   "system"),
+        SETTINGS_ICON("About",                    "about"),
+        SETTINGS_ICON("Audio Output",             "audiooutput"),
         SETTINGS_ICON("System Upgrade",           "upgrade"),
         SETTINGS_ICON("Language",                 "language"),
         SETTINGS_ICON("Brightness",               "brightness"),

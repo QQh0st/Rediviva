@@ -194,8 +194,8 @@ def recolor_icon(src_path, rgb, dest_path):
 
 def convert_settings(icons_dir):
     files = sorted(ICON_SOURCE.glob("icon-*-n.png"))
-    if len(files) != 25:
-        raise SystemExit(f"expected 25 settings icon pairs, found {len(files)}")
+    if len(files) != 29:
+        raise SystemExit(f"expected 29 settings icon pairs, found {len(files)}")
     for normal in files:
         stem = normal.name[: -len("-n.png")]
         focused = ICON_SOURCE / f"{stem}-f.png"

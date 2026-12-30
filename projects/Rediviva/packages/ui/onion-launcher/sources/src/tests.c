@@ -1,3 +1,4 @@
+#include "about.h"
 #include "bgm.h"
 #include "catalog.h"
 #include "clock.h"
@@ -1040,6 +1041,29 @@ static void test_rediviva_pack(void)
     expect(file_exists(path) == 1, "rumble normal icon ships with Default");
     snprintf(path, sizeof(path), "%s/icons/icon-rumble-f.png", dir);
     expect(file_exists(path) == 1, "rumble focused icon ships with Default");
+    snprintf(path, sizeof(path), "%s/icons/icon-device-n.png", dir);
+    expect(file_exists(path) == 1, "device normal icon ships with Default");
+    snprintf(path, sizeof(path), "%s/icons/icon-device-f.png", dir);
+    expect(file_exists(path) == 1, "device focused icon ships with Default");
+    snprintf(path, sizeof(path), "%s/icons/icon-system-n.png", dir);
+    expect(file_exists(path) == 1, "system normal icon ships with Default");
+    snprintf(path, sizeof(path), "%s/icons/icon-about-n.png", dir);
+    expect(file_exists(path) == 1, "about normal icon ships with Default");
+    snprintf(path, sizeof(path), "%s/icons/icon-audiooutput-n.png", dir);
+    expect(file_exists(path) == 1, "audio output normal icon ships with Default");
+    {
+        const char *normal = NULL;
+        const char *focused = NULL;
+        expect(theme_settings_icon("device", "Device", &normal, &focused) == 1, "Device icon mapping");
+        expect(normal && strcmp(normal, "icon-device-n.png") == 0, "Device uses icon-device");
+        expect(theme_settings_icon("system", "System", &normal, &focused) == 1, "System icon mapping");
+        expect(normal && strcmp(normal, "icon-system-n.png") == 0, "System uses icon-system");
+        expect(theme_settings_icon("about", "About", &normal, &focused) == 1, "About icon mapping");
+        expect(normal && strcmp(normal, "icon-about-n.png") == 0, "About uses icon-about");
+        expect(theme_settings_icon("audiooutput", "Audio Output", &normal, &focused) == 1,
+               "Audio Output icon mapping");
+        expect(normal && strcmp(normal, "icon-audiooutput-n.png") == 0, "Audio Output uses icon-audiooutput");
+    }
     {
         int clock_w = 0;
         int clock_h = 0;
@@ -2095,6 +2119,46 @@ static void expect_version(const char *ymd, const char *want, const char *messag
         expect(rc == 0 && strcmp(display, want) == 0, message);
 }
 
+static void test_about(void)
+{
+    char value[64];
+    const char *os =
+        "OS_VERSION=\"20261213\"\n"
+        "BUILD_DATE=\"2026-12-13\"\n"
+        "BUILD_ID=\"abcdef1234567890\"\n"
+        "BUILD_BRANCH=\"main\"\n";
+
+    expect(about_os_field(os, "OS_VERSION", value, sizeof(value)) == 0, "OS_VERSION field");
+    expect(strcmp(value, "20261213") == 0, "OS_VERSION value");
+    expect(about_os_field(os, "BUILD_DATE", value, sizeof(value)) == 0, "BUILD_DATE field");
+    expect(strcmp(value, "2026-12-13") == 0, "BUILD_DATE value");
+    expect(about_os_field(os, "BUILD_ID", value, sizeof(value)) == 0, "BUILD_ID field");
+    {
+        char short_id[16];
+        about_short_build_id(value, short_id, sizeof(short_id));
+        expect(strcmp(short_id, "abcdef1") == 0, "short BUILD_ID is 7 characters");
+    }
+    expect(about_os_field(os, "BUILD_BRANCH", value, sizeof(value)) == 0, "BUILD_BRANCH field");
+    expect(strcmp(value, "main") == 0, "BUILD_BRANCH value");
+    expect(about_os_field(os, "MISSING", value, sizeof(value)) != 0 && value[0] == '\0',
+           "missing os-release key");
+
+    about_ddr_type(1200000, value, sizeof(value));
+    expect(strcmp(value, "LPDDR3") == 0, "1200000 microvolts is LPDDR3");
+    about_ddr_type(1100000, value, sizeof(value));
+    expect(strcmp(value, "LPDDR4") == 0, "1100000 microvolts is LPDDR4");
+    about_ddr_type(1000000, value, sizeof(value));
+    expect(strcmp(value, "Unknown") == 0, "other DRAM voltage is Unknown");
+
+    /* 900 MiB rounds up to 1 GB. 1800 MiB rounds up to 2 GB. */
+    about_marketed_memory(900ull * 1024ull * 1024ull, value, sizeof(value));
+    expect(strcmp(value, "1 GB") == 0, "900 MiB markets as 1 GB");
+    about_marketed_memory(1800ull * 1024ull * 1024ull, value, sizeof(value));
+    expect(strcmp(value, "2 GB") == 0, "1800 MiB markets as 2 GB");
+    about_marketed_memory(0, value, sizeof(value));
+    expect(strcmp(value, "Unknown") == 0, "zero memory is Unknown");
+}
+
 static void test_upgrade(void)
 {
     UpgradeRelease release;
@@ -2832,6 +2896,7 @@ int main(void)
     test_favorite_ratings(root);
     test_favorite_sort(root);
     test_picture_reload(root);
+    test_about();
     test_upgrade();
     test_shared_chrome();
     test_bgm_gapless(root);
