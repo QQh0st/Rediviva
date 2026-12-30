@@ -10,6 +10,10 @@
 #include <strings.h>
 #include <dirent.h>
 #include <sys/stat.h>
+#include <unistd.h>
+
+static int ignored_dir(const char *name);
+static int dirent_kind(const char *full, const struct dirent *entry);
 
 void catalog_init(Catalog *catalog)
 {
@@ -158,6 +162,17 @@ static void parse_system(Catalog *catalog, const char *block, const char *end, c
     tag_text(block, end, "theme", system->theme, sizeof(system->theme));
     if (!system->name[0] || !system->path[0])
         return;
+    /* es_systems.cfg stores names such as Game &amp; Watch. Decode them
+       so the grid and the game list show Game & Watch. */
+    {
+        char decoded[128];
+        catalog_xml_decode(system->fullname, decoded, sizeof(decoded));
+        if (decoded[0])
+            str_copy(system->fullname, sizeof(system->fullname), decoded);
+        catalog_xml_decode(system->name, decoded, sizeof(decoded));
+        if (decoded[0])
+            str_copy(system->name, sizeof(system->name), decoded);
+    }
     if (!system->fullname[0])
         str_copy(system->fullname, sizeof(system->fullname), system->name);
     if (!system->theme[0])
@@ -539,7 +554,378 @@ void catalog_onion_label(const char *stem, const char *fallback, char *dst, size
             return;
         }
     }
-    str_copy(dst, dst_len, fallback ? fallback : "");
+    catalog_xml_decode(fallback ? fallback : "", dst, dst_len);
+}
+
+void catalog_xml_decode(const char *src, char *dst, size_t dst_len)
+{
+    eslist_xml_decode(src, dst, dst_len);
+}
+
+void catalog_system_label(const System *system, char *dst, size_t dst_len)
+{
+    /* Distinct short names. Several of these share an icon stem, so the
+       stem table alone would paint the same caption on both tiles. */
+    static const IconMap by_name[] = {
+        {"wonderswan", "WonderSwan"},
+        {"wonderswancolor", "WonderSwan Color"},
+        {"snes", "SNES"},
+        {"sfc", "Super Famicom"},
+        {"snesmsu1", "SNES MSU-1"},
+        {"nes", "NES"},
+        {"famicom", "Famicom"},
+        {"genesis", "Genesis"},
+        {"megadrive", "Mega Drive"},
+        {"megadrive-japan", "Mega Drive JP"},
+        {"ngp", "NG Pocket"},
+        {"ngpc", "NG Pocket Color"},
+        {"gba", "GBA"},
+        {"gbav", "GBA Video"},
+        {"atari2600", "Atari 2600"},
+        {"atari800", "Atari 800"},
+        {"arcade", "Arcade"},
+        {"fbn", "FinalBurn Neo"},
+        {"mame", "MAME"},
+        {"chip-8", "CHIP-8"},
+        {"scv", "SCV"},
+        {"gameandwatch", "Game & Watch"},
+        {"gb", "GB"},
+        {"gbc", "GBC"},
+        {"pico-8", "PICO-8"},
+        {"pico8", "PICO-8"},
+        {"psx", "PS"},
+        {"psp", "PSP"},
+        {"n64", "N64"},
+        {"nds", "NDS"},
+        {"pcengine", "PC Engine"},
+        {"pcenginecd", "PC Engine CD"},
+        {"tg16", "TG-16"},
+        {"tg16cd", "TG-CD"},
+        /* Remaining systems. Long es_systems full names would clip in a
+           160 px column, so each one gets a short caption here. */
+        {"3do", "3DO"},
+        {"amiga", "Amiga"},
+        {"amigacd32", "Amiga CD32"},
+        {"amstradcpc", "Amstrad CPC"},
+        {"arduboy", "Arduboy"},
+        {"atari5200", "Atari 5200"},
+        {"atari7800", "Atari 7800"},
+        {"atarijaguar", "Jaguar"},
+        {"atarilynx", "Lynx"},
+        {"atarist", "Atari ST"},
+        {"atomiswave", "Atomiswave"},
+        {"bbcmicro", "BBC Micro"},
+        {"bk", "BK"},
+        {"c128", "C128"},
+        {"c16", "C16"},
+        {"c64", "C64"},
+        {"cdi", "CD-i"},
+        {"channelf", "Channel F"},
+        {"colecovision", "Coleco"},
+        {"cps1", "CPS-I"},
+        {"cps2", "CPS-II"},
+        {"cps3", "CPS-III"},
+        {"daphne", "Daphne"},
+        {"doom", "Doom"},
+        {"dreamcast", "Dreamcast"},
+        {"easyrpg", "EasyRPG"},
+        {"fds", "FDS"},
+        {"gamegear", "Game Gear"},
+        {"gp32", "GP32"},
+        {"idtech", "iDtech"},
+        {"intellivision", "Intellivision"},
+        {"j2me", "J2ME"},
+        {"macintosh", "Macintosh"},
+        {"mastersystem", "Master System"},
+        {"megacd", "Mega CD"},
+        {"megaduck", "Mega Duck"},
+        {"moto", "MO/TO"},
+        {"mplayer", "Media Player"},
+        {"msx", "MSX"},
+        {"msx2", "MSX 2"},
+        {"n64dd", "N64DD"},
+        {"naomi", "Naomi"},
+        {"ndsiware", "DSiWare"},
+        {"neocd", "Neo Geo CD"},
+        {"neogeo", "Neo Geo"},
+        {"odyssey2", "Odyssey 2"},
+        {"palm", "Palm OS"},
+        {"pc", "DOS"},
+        {"pc-8800", "PC-8800"},
+        {"pc-9800", "PC-9800"},
+        {"pcfx", "PC-FX"},
+        {"pet", "PET"},
+        {"pokemini", "Poke Mini"},
+        {"ports", "Ports"},
+        {"pspminis", "PSP Minis"},
+        {"satellaview", "Satellaview"},
+        {"saturn", "Saturn"},
+        {"scummvm", "ScummVM"},
+        {"sega32x", "Sega 32X"},
+        {"segacd", "Sega CD"},
+        {"sg-1000", "SG-1000"},
+        {"sufami", "SuFami"},
+        {"supergrafx", "SuperGrafx"},
+        {"supervision", "Supervision"},
+        {"tic-80", "TIC-80"},
+        {"uzebox", "Uzebox"},
+        {"vectrex", "Vectrex"},
+        {"vic20", "VIC-20"},
+        {"videopac", "VideoPac"},
+        {"vircon32", "Vircon32"},
+        {"virtualboy", "Virtual Boy"},
+        {"wasm4", "WASM-4"},
+        {"x1", "X1"},
+        {"x68000", "X68000"},
+        {"zmachine", "Z-machine"},
+        {"zx81", "ZX81"},
+        {"zxspectrum", "ZX Spectrum"},
+        {NULL, NULL}
+    };
+    const IconMap *item;
+    const char *key;
+    char stem[64];
+    char decoded[128];
+
+    if (!dst || dst_len == 0)
+        return;
+    dst[0] = '\0';
+    if (!system)
+        return;
+    for (item = by_name; item->from; item++) {
+        if (strcasecmp(system->name, item->from) == 0) {
+            str_copy(dst, dst_len, item->to);
+            return;
+        }
+    }
+    key = system->theme[0] ? system->theme : system->name;
+    catalog_onion_icon(key, stem, sizeof(stem));
+    catalog_onion_label(key, "", dst, dst_len);
+    if (dst[0])
+        return;
+    catalog_xml_decode(system->fullname[0] ? system->fullname : system->name, decoded, sizeof(decoded));
+    catalog_onion_label(stem, decoded, dst, dst_len);
+}
+
+int catalog_is_hack_system(const System *system)
+{
+    static const char *ids[] = {
+        "gbh", "gbch", "gbah", "ggh", "gamegearh", "nesh", "snesh", "genh",
+        "megadriveh", NULL
+    };
+    int i;
+    char folded[128];
+
+    if (!system)
+        return 0;
+    for (i = 0; ids[i]; i++) {
+        if (strcasecmp(system->name, ids[i]) == 0)
+            return 1;
+    }
+    /* Catch a later hacks folder that still uses the (Hacks) full name. */
+    str_tolower_copy(folded, sizeof(folded), system->fullname);
+    if (strstr(folded, "hack"))
+        return 1;
+    return 0;
+}
+
+int catalog_path_is_hack(const char *rompath)
+{
+    static const char *ids[] = {
+        "gbh", "gbch", "gbah", "ggh", "gamegearh", "nesh", "snesh", "genh",
+        "megadriveh", NULL
+    };
+    int i;
+
+    if (!rompath || !rompath[0])
+        return 0;
+    for (i = 0; ids[i]; i++) {
+        char needle[32];
+        const char *found;
+        size_t n;
+        snprintf(needle, sizeof(needle), "/%s", ids[i]);
+        n = strlen(needle);
+        found = rompath;
+        while ((found = strstr(found, needle)) != NULL) {
+            char after = found[n];
+            if (after == '/' || after == '\0')
+                return 1;
+            found += n;
+        }
+    }
+    return 0;
+}
+
+static int path_is_file(const char *path)
+{
+    struct stat st;
+    return path && stat(path, &st) == 0 && S_ISREG(st.st_mode);
+}
+
+static int core_file_present(const char *core)
+{
+    const char *override;
+    char path[576];
+    static const char *dirs[] = {
+        "/tmp/cores",
+        "/usr/lib/libretro",
+        "/storage/cores",
+        NULL
+    };
+    int i;
+
+    if (!core || !core[0])
+        return 0;
+    override = getenv("ONION_LIBRETRO_DIR");
+    if (override && override[0]) {
+        snprintf(path, sizeof(path), "%s/%s_libretro.so", override, core);
+        return path_is_file(path);
+    }
+    for (i = 0; dirs[i]; i++) {
+        snprintf(path, sizeof(path), "%s/%s_libretro.so", dirs[i], core);
+        if (path_is_file(path))
+            return 1;
+    }
+    return 0;
+}
+
+static int bin_file_present(const char *name)
+{
+    const char *override;
+    char path[576];
+
+    if (!name || !name[0])
+        return 0;
+    override = getenv("ONION_BIN_DIR");
+    snprintf(path, sizeof(path), "%s/%s", (override && override[0]) ? override : "/usr/bin", name);
+    return path_is_file(path) || access(path, X_OK) == 0;
+}
+
+static int retroarch_present(void)
+{
+    return bin_file_present("retroarch");
+}
+
+int catalog_emulator_present(const System *system)
+{
+    char start[80];
+    const char *core;
+    const char *dash;
+
+    if (!system)
+        return 0;
+    /* Host fixtures often omit <emulators>. With no core name there is
+       nothing to look up, so the system stays eligible. */
+    if (!system->core[0])
+        return 1;
+    if (!system->emulator[0] || strcasecmp(system->emulator, "retroarch") == 0) {
+        /* ffmpeg is compiled into RetroArch. idtech is a folder of launch
+           scripts that call the real cores. Neither ships its own .so. */
+        if (strcasecmp(system->core, "ffmpeg") == 0 || strcasecmp(system->core, "idtech") == 0)
+            return retroarch_present() || bin_file_present("generate-idtech.sh") ||
+                   !getenv("ONION_LIBRETRO_DIR");
+        if (core_file_present(system->core))
+            return 1;
+        /* A host with no libretro tree and no override cannot hide every
+           system. The device image always has /usr/lib/libretro. */
+        if (!getenv("ONION_LIBRETRO_DIR") && !dir_exists("/usr/lib/libretro") &&
+            !dir_exists("/tmp/cores") && !dir_exists("/storage/cores"))
+            return 1;
+        return 0;
+    }
+    /* Standalone cores start /usr/bin/start_<name>.sh. flycast-sa maps to
+       start_flycast.sh. arq_n64 maps to start_arq_n64.sh. */
+    core = system->core;
+    dash = strrchr(core, '-');
+    if (dash && dash != core)
+        snprintf(start, sizeof(start), "start_%.*s.sh", (int)(dash - core), core);
+    else
+        snprintf(start, sizeof(start), "start_%s.sh", core);
+    if (bin_file_present(start))
+        return 1;
+    snprintf(start, sizeof(start), "start_%s.sh", core);
+    if (bin_file_present(start))
+        return 1;
+    if (bin_file_present(system->emulator))
+        return 1;
+    /* Same host fallback as the libretro path: a checkout has no
+       /usr/bin/start_flycast.sh. Tests that need the miss set ONION_BIN_DIR. */
+    if (!getenv("ONION_BIN_DIR") && !file_exists("/usr/bin/start_onion.sh"))
+        return 1;
+    return 0;
+}
+
+static int folder_has_games_depth(const char *directory, const char *extensions, int depth)
+{
+    DIR *dir;
+    struct dirent *entry;
+
+    if (!directory || depth > 8)
+        return 0;
+    dir = opendir(directory);
+    if (!dir)
+        return 0;
+    while ((entry = readdir(dir)) != NULL) {
+        char full[512];
+        int kind;
+        if (entry->d_name[0] == '.')
+            continue;
+        snprintf(full, sizeof(full), "%s/%s", directory, entry->d_name);
+        kind = dirent_kind(full, entry);
+        if (kind == 1) {
+            if (ignored_dir(entry->d_name))
+                continue;
+            /* An empty subdirectory is not a game. Look inside it. */
+            if (folder_has_games_depth(full, extensions, depth + 1)) {
+                closedir(dir);
+                return 1;
+            }
+        } else if (kind == 2) {
+            if (!extensions || !extensions[0] || catalog_extension_matches(extensions, entry->d_name)) {
+                closedir(dir);
+                return 1;
+            }
+        }
+    }
+    closedir(dir);
+    return 0;
+}
+
+int catalog_folder_has_games(const char *directory, const char *extensions)
+{
+    return folder_has_games_depth(directory, extensions, 0);
+}
+
+static void idtech_roms_path(const char *rom_prefix, char *dst, size_t dst_len)
+{
+    if (rom_prefix && rom_prefix[0])
+        snprintf(dst, dst_len, "%s/idtech", rom_prefix);
+    else
+        str_copy(dst, dst_len, "/storage/roms/idtech");
+}
+
+int catalog_system_has_content(const System *system, const char *rom_prefix)
+{
+    char roms[512];
+
+    if (!system)
+        return 0;
+    /* ScummVM stays listed when the folder exists so Scan ScummVM Games
+       is reachable before the first .scummvm file is written. */
+    if (strcasecmp(system->name, "scummvm") == 0)
+        return dir_exists(system->path);
+    /* iDtech lists launch scripts from /storage/.config/idtech. The game
+       files live in roms/idtech. Empty engine folders created by the scan
+       script do not count. A copied WAD or PAK does. */
+    if (strcasecmp(system->name, "idtech") == 0) {
+        idtech_roms_path(rom_prefix, roms, sizeof(roms));
+        if (catalog_folder_has_games(roms, NULL))
+            return 1;
+        return catalog_folder_has_games(system->path, system->extensions);
+    }
+    if (!dir_exists(system->path))
+        return 0;
+    return catalog_folder_has_games(system->path, system->extensions);
 }
 
 static int tool_has(const char *folded, const char *needle)

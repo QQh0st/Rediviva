@@ -175,9 +175,11 @@ typedef enum ItemKind {
     KIND_HIDDEN_SYSTEMS,
     KIND_UNHIDE,
     KIND_SCAN_SCUMMVM,
+    KIND_SCAN_IDTECH,
     KIND_HIDE_PORTS,
     KIND_HIDE_SCUMMVM,
     KIND_HIDE_PICO8,
+    KIND_HIDE_SYSTEM,
     KIND_AUDIO,
     KIND_TOOL
 } ItemKind;
@@ -754,55 +756,21 @@ static SDL_Texture *cached_texture(App *app, const char *path)
     return load_cached(app, slot, path, &now);
 }
 
-static int system_has_content(const System *system)
+static int is_tools_system(const System *system);
+
+/* 1 when Games should list this system. Hidden systems, hack folders,
+   and systems whose emulator is missing never count as content. */
+static int system_listed(const App *app, const System *system)
 {
-    DIR *dir;
-    struct dirent *entry;
-    if (!system || !dir_exists(system->path))
+    if (!system || is_tools_system(system))
         return 0;
-    /* ScummVM stays listed when the folder exists so Scan ScummVM Games
-       is reachable before the first .scummvm file is written. */
-    if (strcasecmp(system->name, "scummvm") == 0)
-        return 1;
-    dir = opendir(system->path);
-    if (!dir)
+    if (hide_system_hidden(system->name))
         return 0;
-    while ((entry = readdir(dir)) != NULL) {
-        char full[512];
-        struct stat st;
-        int is_dir = 0;
-        int is_reg = 0;
-        if (entry->d_name[0] == '.')
-            continue;
-        snprintf(full, sizeof(full), "%s/%s", system->path, entry->d_name);
-#ifdef DT_DIR
-        if (entry->d_type == DT_DIR)
-            is_dir = 1;
-        else if (entry->d_type == DT_REG)
-            is_reg = 1;
-        else if (entry->d_type != DT_UNKNOWN && entry->d_type != DT_LNK)
-            continue;
-        else
-#endif
-        {
-            if (stat(full, &st) != 0)
-                continue;
-            is_dir = S_ISDIR(st.st_mode);
-            is_reg = S_ISREG(st.st_mode);
-        }
-        if (is_dir) {
-            if (strcasecmp(entry->d_name, "images") && strcasecmp(entry->d_name, "Imgs") &&
-                strcasecmp(entry->d_name, "media")) {
-                closedir(dir);
-                return 1;
-            }
-        } else if (is_reg && catalog_extension_matches(system->extensions, entry->d_name)) {
-            closedir(dir);
-            return 1;
-        }
-    }
-    closedir(dir);
-    return 0;
+    if (catalog_is_hack_system(system))
+        return 0;
+    if (!catalog_emulator_present(system))
+        return 0;
+    return catalog_system_has_content(system, app ? app->rom_prefix : NULL);
 }
 
 /* Info rows and disabled rows (Date and Time while automatic time is on)
@@ -1039,7 +1007,8 @@ static void rebuild_home(App *app)
 }
 
 /* The theme key wins over the icon stem. tg-cd and pce-cd share pcecd.png,
-   and the label has to stay TG-CD on one and PC Engine CD on the other. */
+   and the label has to stay TG-CD on one and PC Engine CD on the other.
+   The caption itself comes from the real system name first. */
 static void system_names(const System *system, char *stem, size_t stem_len, char *label, size_t label_len)
 {
     const char *key;
@@ -1051,9 +1020,7 @@ static void system_names(const System *system, char *stem, size_t stem_len, char
         return;
     key = system->theme[0] ? system->theme : system->name;
     catalog_onion_icon(key, stem, stem_len);
-    catalog_onion_label(key, "", label, label_len);
-    if (!label[0])
-        catalog_onion_label(stem, system->fullname[0] ? system->fullname : system->name, label, label_len);
+    catalog_system_label(system, label, label_len);
 }
 
 static void system_menu_title(const System *system, char *dst, size_t dst_len)
@@ -1064,11 +1031,23 @@ static void system_menu_title(const System *system, char *dst, size_t dst_len)
     system_names(system, stem, sizeof(stem), dst, dst_len);
 }
 
+static void reload_catalog(App *app)
+{
+    if (!app)
+        return;
+    catalog_scan_cache_clear();
+    catalog_free(&app->catalog);
+    catalog_init(&app->catalog);
+    catalog_load(&app->catalog, app->systems_path, app->rom_prefix[0] ? app->rom_prefix : NULL);
+}
+
 static void open_systems(App *app)
 {
     int i;
-    int populated = 0;
     int shown = 0;
+    /* Games rescans each time it opens, so a copied ROM shows up without
+       restarting the launcher. */
+    reload_catalog(app);
     app->view = VIEW_SYSTEMS;
     app->back_view = VIEW_HOME;
     app->item_count = 0;
@@ -1076,32 +1055,32 @@ static void open_systems(App *app)
     app->open_dir[0] = '\0';
     str_copy(app->title, sizeof(app->title), "Games");
     for (i = 0; i < app->catalog.system_count; i++) {
-        if (is_tools_system(&app->catalog.systems[i]))
-            continue;
-        if (hide_system_hidden(app->catalog.systems[i].name))
-            continue;
-        if (system_has_content(&app->catalog.systems[i]))
-            populated++;
-    }
-    for (i = 0; i < app->catalog.system_count; i++) {
         const System *system = &app->catalog.systems[i];
         char stem[64];
         char label[64];
-        if (is_tools_system(system))
-            continue;
-        /* Hidden Ports, ScummVM, or PICO-8 stays off this grid. The files stay. */
-        if (hide_system_hidden(system->name))
-            continue;
-        if (populated && !system_has_content(system))
+        /* Always skip a system with no games. Hidden systems, hack
+           folders, and a missing emulator never count as content. */
+        if (!system_listed(app, system))
             continue;
         system_names(system, stem, sizeof(stem), label, sizeof(label));
         add_item(app, KIND_SYSTEM, label, i, stem);
         shown++;
     }
-    if (!shown)
-        add_item(app, KIND_INFO,
-                 app->catalog.system_count == 0 ? "No es_systems.cfg Systems Found." : "No Systems With Games Yet.",
-                 -1, NULL);
+    if (!shown) {
+        if (app->catalog.system_count == 0) {
+            add_item(app, KIND_INFO, "No es_systems.cfg Systems Found.", -1, NULL);
+        } else {
+            /* No tiles. The guide tells the user how to copy games. */
+            add_item(app, KIND_INFO, "No games yet.", -1, NULL);
+            add_item(app, KIND_INFO, "Copy games into the system folders under roms,", -1, NULL);
+            add_item(app, KIND_INFO, "for example roms/gb or roms/snes.", -1, NULL);
+            add_item(app, KIND_INFO, "Use USB (MTP) from Settings > Device > Services,", -1, NULL);
+            add_item(app, KIND_INFO, "or turn on Samba or SSH there,", -1, NULL);
+            add_item(app, KIND_INFO, "or copy files with a microSD card reader.", -1, NULL);
+            if (hide_any_hidden())
+                add_item(app, KIND_INFO, "Hidden systems: Settings > System > Hidden Systems.", -1, NULL);
+        }
+    }
     reset_selection(app);
 }
 
@@ -1148,6 +1127,21 @@ static int open_system_is(const App *app, const char *name)
     return app && app->open_system && name && strcasecmp(app->open_system->name, name) == 0;
 }
 
+/* The scan script lives in /usr/bin. Host tests can point at a stub. */
+static void idtech_scan_script(char *dst, size_t dst_len)
+{
+    const char *override;
+
+    if (!dst || dst_len == 0)
+        return;
+    dst[0] = '\0';
+    override = getenv("ONION_IDTECH_SCAN");
+    if (override && override[0])
+        str_copy(dst, dst_len, override);
+    else
+        str_copy(dst, dst_len, "/usr/bin/generate-idtech.sh");
+}
+
 /* Scan lives in the modules folder copied onto storage. Fall back to the
    image copy when that file is not there yet. */
 static void scummvm_scan_script(char *dst, size_t dst_len)
@@ -1190,6 +1184,22 @@ static void decorate_system_root(App *app)
         app->items[0] = scan;
         app->item_count++;
     }
+    if (open_system_is(app, "idtech")) {
+        Item scan;
+        if (app->item_count >= UI_MAX_ITEMS)
+            return;
+        memset(&scan, 0, sizeof(scan));
+        scan.kind = KIND_SCAN_IDTECH;
+        scan.system_index = -1;
+        scan.game_index = -1;
+        scan.theme_index = -1;
+        str_copy(scan.label, sizeof(scan.label), "Scan id Tech Games");
+        str_copy(scan.icon_stem, sizeof(scan.icon_stem), "scan");
+        idtech_scan_script(scan.image, sizeof(scan.image));
+        memmove(&app->items[1], &app->items[0], (size_t)app->item_count * sizeof(Item));
+        app->items[0] = scan;
+        app->item_count++;
+    }
     if (open_system_is(app, "ports")) {
         int i;
         /* Game lists already draw a row icon when icon_stem is set.
@@ -1213,6 +1223,17 @@ static void decorate_system_root(App *app)
         add_item(app, KIND_HIDE_SCUMMVM, "Hide ScummVM", -1, "scummvm");
     if (app->open_system && hide_is_pico8(app->open_system->name))
         add_item(app, KIND_HIDE_PICO8, "Hide PICO-8", -1, "pico");
+    if (app->open_system && hide_can_toggle(app->open_system->name) &&
+        !open_system_is(app, "ports") && !open_system_is(app, "scummvm") &&
+        !hide_is_pico8(app->open_system->name)) {
+        char hide_label[80];
+        char name[64];
+        hide_system_label(app->open_system->name, name, sizeof(name));
+        snprintf(hide_label, sizeof(hide_label), "Hide %s", name);
+        add_item(app, KIND_HIDE_SYSTEM, hide_label, -1, app->open_system->name);
+        str_copy(app->items[app->item_count - 1].image, sizeof(app->items[0].image),
+                 app->open_system->name);
+    }
 }
 
 static void fill_from_games(App *app)
@@ -1271,9 +1292,24 @@ static void open_saved_list(App *app, View view, GameList *list, const char *tit
         Item *item;
         if (!app->items || app->item_count >= UI_MAX_ITEMS)
             break;
-        /* Hidden systems stay in the json files. The lists skip them. */
+        /* Hidden systems stay in the json files. The lists skip them.
+           Hack folders stay on disk and stay off Recents and Favorites. */
         if (hide_entry_hidden(list->entries[i].system, list->entries[i].rompath))
             continue;
+        if (catalog_path_is_hack(list->entries[i].rompath))
+            continue;
+        {
+            const System *listed = catalog_find_system(&app->catalog, list->entries[i].system);
+            if (listed && catalog_is_hack_system(listed))
+                continue;
+            if (!listed && list->entries[i].system[0]) {
+                System fake;
+                memset(&fake, 0, sizeof(fake));
+                str_copy(fake.name, sizeof(fake.name), list->entries[i].system);
+                if (catalog_is_hack_system(&fake))
+                    continue;
+            }
+        }
         item = &app->items[app->item_count++];
         memset(item, 0, sizeof(*item));
         item->kind = KIND_GAME;
@@ -1429,7 +1465,8 @@ static void open_system_menu(App *app)
     str_copy(app->title, sizeof(app->title), "System");
     add_item(app, KIND_UPGRADE, "System Upgrade", -1, "upgrade");
     add_item(app, KIND_ABOUT, "About", -1, "about");
-    /* Hidden Systems is listed only while Ports, ScummVM, or PICO-8 is hidden. */
+    /* Hidden Systems is listed while any hideable system is hidden,
+       including the systems that start hidden. */
     if (hide_any_hidden())
         add_item(app, KIND_HIDDEN_SYSTEMS, "Hidden Systems", -1, "system");
     reset_selection(app);
@@ -1437,7 +1474,7 @@ static void open_system_menu(App *app)
 
 static void open_hidden_systems(App *app)
 {
-    char ids[3][16];
+    char ids[HIDE_MAX_SYSTEMS][16];
     int count;
     int i;
 
@@ -1447,7 +1484,7 @@ static void open_hidden_systems(App *app)
     app->open_system = NULL;
     app->open_dir[0] = '\0';
     str_copy(app->title, sizeof(app->title), "Hidden Systems");
-    count = hide_list_hidden(ids, 3);
+    count = hide_list_hidden(ids, HIDE_MAX_SYSTEMS);
     for (i = 0; i < count; i++) {
         char label[64];
         hide_system_label(ids[i], label, sizeof(label));
@@ -3293,8 +3330,10 @@ static void draw_onion_systems(App *app)
         if (row > 1)
             break;
         if (!item->icon_stem[0]) {
+            /* Empty-library guide lines have no icon. Stack them instead
+               of drawing every line on the same row. */
             if (labels && item->label[0])
-                draw_text(app, labels, item->label, 16, row_y[0] + 24,
+                draw_text(app, labels, item->label, 16, row_y[0] + 24 + i * 28,
                           label_ink(app, 0, 0), SCREEN_W - 32);
             continue;
         }
@@ -8139,14 +8178,27 @@ static void activate(App *app)
         select_label(app, "Scan ScummVM Games");
         return;
     }
+    if (item->kind == KIND_SCAN_IDTECH && app->view == VIEW_GAMES) {
+        /* Run generate-idtech.sh, then rebuild this list. The launcher
+           stays open. Settings still has the old Scan id Tech Games row. */
+        if (!app->dump_mode && item->image[0])
+            launch_command(app, item->image, NULL);
+        catalog_scan_cache_clear();
+        if (app->open_system)
+            open_directory(app, app->open_system, app->open_dir, app->title);
+        select_label(app, "Scan id Tech Games");
+        return;
+    }
     if ((item->kind == KIND_HIDE_PORTS || item->kind == KIND_HIDE_SCUMMVM ||
-         item->kind == KIND_HIDE_PICO8) &&
+         item->kind == KIND_HIDE_PICO8 || item->kind == KIND_HIDE_SYSTEM) &&
         app->view == VIEW_GAMES) {
         const char *id = "ports";
         if (item->kind == KIND_HIDE_SCUMMVM)
             id = "scummvm";
         else if (item->kind == KIND_HIDE_PICO8)
             id = "pico-8";
+        else if (item->kind == KIND_HIDE_SYSTEM)
+            id = item->image;
         /* Reversible, so there is no confirmation screen. Files stay. */
         if (hide_system(id) != 0)
             return;
@@ -10797,6 +10849,110 @@ static int check_about_and_game_footers(App *app, const char *dir, SDL_Surface *
     return rc;
 }
 
+/* Every short system label has to fit a 160 px grid column, with 8 px of
+   padding, on Default, Ink, Minimalist, and Dot Matrix. The smaller grid
+   font is allowed, matching draw_onion_systems(). */
+static int check_system_labels_fit(App *app)
+{
+    static const char *themes[] = {"default", "ink", "minimalist", "dot-matrix"};
+    /* Every shipped system name. catalog_system_label turns these into the
+       captions Games draws, including the shortened long names. */
+    static const char *system_names_for_fit[] = {
+        "3do", "amiga", "amigacd32", "amstradcpc", "arcade", "arduboy",
+        "atari2600", "atari5200", "atari7800", "atari800", "atarijaguar",
+        "atarilynx", "atarist", "atomiswave", "bbcmicro", "bk", "c128",
+        "c16", "c64", "cdi", "channelf", "chip-8", "colecovision", "cps1",
+        "cps2", "cps3", "daphne", "doom", "dreamcast", "easyrpg", "famicom",
+        "fbn", "fds", "gameandwatch", "gamegear", "gb", "gba", "gbav", "gbc",
+        "genesis", "gp32", "idtech", "intellivision", "j2me", "macintosh",
+        "mame", "mastersystem", "megacd", "megadrive", "megadrive-japan",
+        "megaduck", "moto", "mplayer", "msx", "msx2", "n64", "n64dd",
+        "naomi", "nds", "ndsiware", "neocd", "neogeo", "nes", "ngp", "ngpc",
+        "odyssey2", "palm", "pc", "pc-8800", "pc-9800", "pcengine",
+        "pcenginecd", "pcfx", "pet", "pico-8", "pokemini", "ports", "psp",
+        "pspminis", "psx", "satellaview", "saturn", "scummvm", "scv",
+        "sega32x", "segacd", "sfc", "sg-1000", "snes", "snesmsu1", "sufami",
+        "supergrafx", "supervision", "tg16", "tg16cd", "tic-80", "uzebox",
+        "vectrex", "vic20", "videopac", "vircon32", "virtualboy", "wasm4",
+        "wonderswan", "wonderswancolor", "x1", "x68000", "zmachine", "zx81",
+        "zxspectrum", NULL
+    };
+    char path[576];
+    int t;
+    int i;
+    int rc = 0;
+    const int col_w = 160;
+
+    if (!app)
+        return -1;
+    for (t = 0; t < 4; t++) {
+        snprintf(path, sizeof(path), "%s/themes/%s", app->share_dir, themes[t]);
+        if (load_theme_dir(app, path) != 0) {
+            fprintf(stderr, "could not load theme %s for the label fit check\n", themes[t]);
+            rc = -1;
+            continue;
+        }
+        for (i = 0; system_names_for_fit[i]; i++) {
+            System named;
+            char label[64];
+            TTF_Font *used = app->font_grid3 ? app->font_grid3 : app->font_grid;
+            int text_w = 0;
+            int text_h = 0;
+            memset(&named, 0, sizeof(named));
+            str_copy(named.name, sizeof(named.name), system_names_for_fit[i]);
+            str_copy(named.theme, sizeof(named.theme), system_names_for_fit[i]);
+            catalog_system_label(&named, label, sizeof(label));
+            if (!used) {
+                fprintf(stderr, "%s has no grid font for labels\n", themes[t]);
+                rc = -1;
+                break;
+            }
+            if (TTF_SizeUTF8(used, label, &text_w, &text_h) != 0) {
+                fprintf(stderr, "%s could not measure %s\n", themes[t], label);
+                rc = -1;
+                continue;
+            }
+            if (text_w > col_w - 8 && app->font_grid3_small) {
+                used = app->font_grid3_small;
+                TTF_SizeUTF8(used, label, &text_w, &text_h);
+            }
+            if (text_w > col_w - 8) {
+                fprintf(stderr, "%s label %s is %d px, column room is %d px\n",
+                        themes[t], label, text_w, col_w - 8);
+                rc = -1;
+            }
+            if (text_w > SCREEN_W) {
+                fprintf(stderr, "%s label %s is wider than 640 px\n", themes[t], label);
+                rc = -1;
+            }
+        }
+        /* Also measure whatever the current catalog would draw. */
+        for (i = 0; i < app->catalog.system_count; i++) {
+            char label[64];
+            TTF_Font *used = app->font_grid3 ? app->font_grid3 : app->font_grid;
+            int text_w = 0;
+            int text_h = 0;
+            catalog_system_label(&app->catalog.systems[i], label, sizeof(label));
+            if (!label[0] || !used)
+                continue;
+            if (TTF_SizeUTF8(used, label, &text_w, &text_h) != 0)
+                continue;
+            if (text_w > col_w - 8 && app->font_grid3_small) {
+                used = app->font_grid3_small;
+                TTF_SizeUTF8(used, label, &text_w, &text_h);
+            }
+            if (text_w > col_w - 8) {
+                fprintf(stderr, "%s catalog label %s is %d px, column room is %d px\n",
+                        themes[t], label, text_w, col_w - 8);
+                rc = -1;
+            }
+        }
+    }
+    snprintf(path, sizeof(path), "%s/themes/default", app->share_dir);
+    load_theme_dir(app, path);
+    return rc;
+}
+
 static int check_footers_all_themes(App *app, const char *dir, SDL_Surface **frame)
 {
     static const char *themes[] = {"default", "ink", "minimalist", "dot-matrix"};
@@ -10839,6 +10995,132 @@ int ui_dump_navigation(const char *dir)
         return 1;
     }
     open_fonts(&app);
+    /* Host library checks reuse dump-nav so they get a live App. */
+    if (getenv("ONION_EXPECT_EMPTY") || getenv("ONION_EXPECT_IDTECH") ||
+        getenv("ONION_EXPECT_MISSING_CORE") || getenv("ONION_EXPECT_NO_HACK")) {
+        int i;
+        rc = 0;
+        open_systems(&app);
+        if (getenv("ONION_EXPECT_EMPTY")) {
+            if (app.item_count < 6 || app.items[0].kind != KIND_INFO ||
+                strcmp(app.items[0].label, "No games yet.") != 0) {
+                fprintf(stderr, "empty library did not show the copy-games guide\n");
+                rc = 1;
+            }
+            for (i = 0; i < app.item_count; i++) {
+                if (app.items[i].kind == KIND_SYSTEM) {
+                    fprintf(stderr, "empty library still showed a system tile\n");
+                    rc = 1;
+                }
+            }
+            {
+                int saw_copy = 0;
+                int saw_usb = 0;
+                for (i = 0; i < app.item_count; i++) {
+                    if (strstr(app.items[i].label, "roms/gb"))
+                        saw_copy = 1;
+                    if (strstr(app.items[i].label, "USB (MTP)"))
+                        saw_usb = 1;
+                }
+                if (!saw_copy || !saw_usb) {
+                    fprintf(stderr, "empty library guide omitted the copy or USB line\n");
+                    rc = 1;
+                }
+            }
+            if (hide_any_hidden()) {
+                int saw = 0;
+                for (i = 0; i < app.item_count; i++) {
+                    if (strstr(app.items[i].label, "Hidden Systems"))
+                        saw = 1;
+                }
+                if (!saw) {
+                    fprintf(stderr, "empty library omitted the Hidden Systems line\n");
+                    rc = 1;
+                }
+            }
+        }
+        if (getenv("ONION_EXPECT_MISSING_CORE")) {
+            int saw_gb = 0;
+            for (i = 0; i < app.item_count; i++) {
+                if (app.items[i].kind == KIND_SYSTEM &&
+                    app.items[i].system_index >= 0 &&
+                    strcmp(app.catalog.systems[app.items[i].system_index].name, "gp32") == 0) {
+                    fprintf(stderr, "gp32 stayed visible with no mame core\n");
+                    rc = 1;
+                }
+                if (app.items[i].kind == KIND_SYSTEM &&
+                    app.items[i].system_index >= 0 &&
+                    strcmp(app.catalog.systems[app.items[i].system_index].name, "gb") == 0)
+                    saw_gb = 1;
+            }
+            if (!saw_gb) {
+                fprintf(stderr, "gb disappeared even though gambatte was present\n");
+                rc = 1;
+            }
+        }
+        if (getenv("ONION_EXPECT_NO_HACK")) {
+            int saw_gb = 0;
+            for (i = 0; i < app.item_count; i++) {
+                if (app.items[i].kind != KIND_SYSTEM || app.items[i].system_index < 0)
+                    continue;
+                if (catalog_is_hack_system(&app.catalog.systems[app.items[i].system_index])) {
+                    fprintf(stderr, "a hack folder stayed on Games\n");
+                    rc = 1;
+                }
+                if (strcmp(app.catalog.systems[app.items[i].system_index].name, "gb") == 0)
+                    saw_gb = 1;
+            }
+            if (!saw_gb) {
+                fprintf(stderr, "plain gb disappeared when a hack folder was present\n");
+                rc = 1;
+            }
+        }
+        if (getenv("ONION_EXPECT_IDTECH")) {
+            int found = -1;
+            int listed = 0;
+            for (i = 0; i < app.item_count; i++) {
+                if (app.items[i].kind == KIND_SYSTEM &&
+                    app.items[i].system_index >= 0 &&
+                    strcasecmp(app.catalog.systems[app.items[i].system_index].name, "idtech") == 0)
+                    listed = 1;
+            }
+            if (!listed) {
+                fprintf(stderr, "iDtech stayed off Games when roms/idtech had a game file\n");
+                rc = 1;
+            }
+            for (i = 0; i < app.catalog.system_count; i++) {
+                if (strcasecmp(app.catalog.systems[i].name, "idtech") == 0)
+                    found = i;
+            }
+            if (found < 0) {
+                fprintf(stderr, "idtech system missing from the fixture\n");
+                rc = 1;
+            } else {
+                const System *idtech = &app.catalog.systems[found];
+                char title[128];
+                system_menu_title(idtech, title, sizeof(title));
+                open_directory(&app, idtech, idtech->path, title[0] ? title : idtech->fullname);
+                if (app.item_count < 1 || app.items[0].kind != KIND_SCAN_IDTECH ||
+                    strcmp(app.items[0].label, "Scan id Tech Games") != 0) {
+                    fprintf(stderr, "iDtech did not put Scan id Tech Games first\n");
+                    rc = 1;
+                } else {
+                    app.selected = 0;
+                    activate(&app);
+                    if (app.view != VIEW_GAMES || app.item_count < 1 ||
+                        app.items[0].kind != KIND_SCAN_IDTECH) {
+                        fprintf(stderr, "iDtech scan did not refresh the list in place\n");
+                        rc = 1;
+                    }
+                }
+            }
+        }
+        app_shutdown(&app);
+        TTF_Quit();
+        IMG_Quit();
+        SDL_Quit();
+        return rc;
+    }
     mark = focus_mark(&app);
     page = color_of(app.theme.background, 0x2B, 0x2A, 0x28);
     hint = color_of(app.theme.hint_color, 0xD8, 0xBC, 0x7E);
@@ -11261,8 +11543,16 @@ int ui_dump_navigation(const char *dir)
         }
         go_back(&app);
         open_system_menu(&app);
-        if (app.item_count != 2 || strcmp(app.items[0].label, "System Upgrade") != 0 ||
-            strcmp(app.items[1].label, "About") != 0) {
+        /* Default-hidden systems keep Hidden Systems on this menu. */
+        if (hide_any_hidden()) {
+            if (app.item_count != 3 || strcmp(app.items[0].label, "System Upgrade") != 0 ||
+                strcmp(app.items[1].label, "About") != 0 ||
+                strcmp(app.items[2].label, "Hidden Systems") != 0) {
+                fprintf(stderr, "System menu rows are wrong\n");
+                rc = 1;
+            }
+        } else if (app.item_count != 2 || strcmp(app.items[0].label, "System Upgrade") != 0 ||
+                   strcmp(app.items[1].label, "About") != 0) {
             fprintf(stderr, "System menu rows are wrong\n");
             rc = 1;
         }
@@ -11679,6 +11969,8 @@ int ui_dump_navigation(const char *dir)
     if (check_theme_back(&app, dir, &frame) != 0)
         rc = 1;
     if (check_footers_all_themes(&app, dir, &frame) != 0)
+        rc = 1;
+    if (check_system_labels_fit(&app) != 0)
         rc = 1;
 
 done:

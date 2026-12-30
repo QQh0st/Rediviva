@@ -57,7 +57,7 @@ The supported tool is [Rediviva Flasher](https://github.com/QQh0st/Rediviva-Flas
 
 ## Your games
 
-Rediviva uses the same ROM folder layout as EmulationStation: a `roms` folder with one folder per system. If your card came from another EmulationStation-based firmware, such as ROCKNIX or Batocera, put it in the TF2 slot and your games show up as they are.
+Rediviva uses the same ROM folder layout as EmulationStation: a `roms` folder with one folder per system. If your card came from another EmulationStation-based firmware, such as ROCKNIX or Batocera, put it in the TF2 slot and your games show up as they are. Games lists a system only when that folder contains a game. If nothing is copied yet, Games shows how to copy files over USB, Samba, SSH, or a card reader.
 
 * Box art, names, ratings, and descriptions come from your existing `gamelist.xml`. There is no need to scrape again.
 * Onion-style `miyoogamelist.xml` files are read too, when there is no `gamelist.xml`.
