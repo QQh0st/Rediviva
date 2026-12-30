@@ -295,6 +295,23 @@ if ! grep -q 'ENABLE_32BIT.*lib32' "${ROOT}/projects/Rediviva/packages/virtual/i
   echo "the image package no longer depends on lib32" >&2
   missing=1
 fi
+# Legacy PortMaster armhf ports look for these base libraries in
+# /usr/lib32. virtual/arm is what the arm pass builds, and lib32 copies
+# that image. Match the dependency lines, not the comments.
+ARM_USERSPACE="${ROOT}/projects/Rediviva/packages/virtual/arm/package.mk"
+if ! grep -E '^[[:space:]]*PKG_DEPENDS_TARGET' "${ARM_USERSPACE}" | grep -qE '(^|[[:space:]"])bzip2([[:space:]"]|$)'; then
+  echo "virtual/arm no longer lists bzip2" >&2
+  missing=1
+fi
+if ! grep -E '^[[:space:]]*PKG_DEPENDS_TARGET' "${ARM_USERSPACE}" | grep -qE '(^|[[:space:]"])xz([[:space:]"]|$)'; then
+  echo "virtual/arm no longer lists xz" >&2
+  missing=1
+fi
+# lib32 copies the arm image. It does not need retroarch as a dependency.
+if grep -E '^[[:space:]]*PKG_DEPENDS_TARGET' "${ROOT}/projects/Rediviva/packages/compat/lib32/package.mk" | grep -qE '(^|[[:space:]"])retroarch([[:space:]"]|$)'; then
+  echo "lib32 still depends on retroarch" >&2
+  missing=1
+fi
 
 if [ "${missing}" -ne 0 ]; then
   fail "a system core is not built, or a fresh-install default is wrong"

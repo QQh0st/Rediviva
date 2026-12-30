@@ -5,7 +5,12 @@ PKG_NAME="lib32"
 PKG_VERSION="1.0"
 PKG_ARCH="aarch64"
 PKG_LICENSE="GPLv2"
-PKG_DEPENDS_TARGET="toolchain retroarch SDL2 libsndfile libmodplug"
+# lib32 copies the arm compat image that the ARCH=arm pass already
+# installed. retroarch was listed only so that aarch64 frontend was
+# built before this copy. The copy does not read retroarch, and 32-bit
+# RetroArch is gone. SDL2, libsndfile, and libmodplug stay listed.
+# They do not decide what lands in /usr/lib32. virtual/arm does.
+PKG_DEPENDS_TARGET="toolchain SDL2 libsndfile libmodplug"
 PKG_LONGDESC="ARM 32bit bundle for aarch64"
 PKG_TOOLCHAIN="manual"
 PKG_BUILD_FLAGS="-strip"
