@@ -28,6 +28,18 @@ void hide_cfg_path(char *dst, size_t dst_len)
         str_copy(dst, dst_len, HIDE_CFG_DEFAULT);
 }
 
+/* The device names PICO-8 pico-8: config/emulators/pico-8.conf sets
+   SYSTEM_NAME and SYSTEM_PATH to pico-8, so the catalog and the
+   roms/pico-8 folder use that name. The theme stem and older launcher
+   ids are pico8. Both names are one system. The hide flag stays
+   launcher.hide.pico8. */
+int hide_is_pico8(const char *system_id)
+{
+    if (!system_id || !system_id[0])
+        return 0;
+    return strcasecmp(system_id, "pico8") == 0 || strcasecmp(system_id, "pico-8") == 0;
+}
+
 static const char *hide_key_for(const char *system_id)
 {
     if (!system_id || !system_id[0])
@@ -36,7 +48,7 @@ static const char *hide_key_for(const char *system_id)
         return HIDE_PORTS_KEY;
     if (strcasecmp(system_id, "scummvm") == 0)
         return HIDE_SCUMMVM_KEY;
-    if (strcasecmp(system_id, "pico8") == 0)
+    if (hide_is_pico8(system_id))
         return HIDE_PICO8_KEY;
     return NULL;
 }
@@ -153,9 +165,10 @@ int hide_entry_hidden(const char *system_id, const char *rompath)
         return 1;
     if (hide_system_hidden("scummvm") && hide_path_has_system(rompath, "scummvm"))
         return 1;
-    /* Device carts live under pico-8. Host tests may use pico8. */
-    if (hide_system_hidden("pico8") &&
-        (hide_path_has_system(rompath, "pico-8") || hide_path_has_system(rompath, "pico8")))
+    /* Recents may store either PICO-8 name, or only the rom path. */
+    if (hide_system_hidden("pico-8") &&
+        (hide_is_pico8(system_id) || hide_path_has_system(rompath, "pico-8") ||
+         hide_path_has_system(rompath, "pico8")))
         return 1;
     return 0;
 }
@@ -323,7 +336,7 @@ int hide_unhide_system(const char *system_id)
 int hide_any_hidden(void)
 {
     return hide_system_hidden("ports") || hide_system_hidden("scummvm") ||
-           hide_system_hidden("pico8");
+           hide_system_hidden("pico-8");
 }
 
 int hide_list_hidden(char ids[][16], int max_ids)
@@ -340,8 +353,9 @@ int hide_list_hidden(char ids[][16], int max_ids)
         str_copy(ids[count], 16, "scummvm");
         count++;
     }
-    if (hide_system_hidden("pico8") && count < max_ids) {
-        str_copy(ids[count], 16, "pico8");
+    if (hide_system_hidden("pico-8") && count < max_ids) {
+        /* Store the device name. hide_is_pico8() still matches pico8. */
+        str_copy(ids[count], 16, "pico-8");
         count++;
     }
     return count;
@@ -355,7 +369,7 @@ void hide_system_label(const char *system_id, char *dst, size_t dst_len)
         str_copy(dst, dst_len, "Ports");
     else if (system_id && strcasecmp(system_id, "scummvm") == 0)
         str_copy(dst, dst_len, "ScummVM");
-    else if (system_id && strcasecmp(system_id, "pico8") == 0)
+    else if (hide_is_pico8(system_id))
         str_copy(dst, dst_len, "PICO-8");
     else
         str_copy(dst, dst_len, system_id ? system_id : "");

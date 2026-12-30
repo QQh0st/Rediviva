@@ -2940,23 +2940,29 @@ static void test_hide_and_ports(const char *root)
         mkdir(pico, 0755);
         write_text(cart, "cart");
         write_text(splore, "splore");
-        expect(!hide_system_hidden("pico8"), "pico8 starts visible");
+        expect(hide_is_pico8("pico-8") && hide_is_pico8("pico8"),
+               "pico-8 and pico8 are the same system");
+        expect(!hide_is_pico8("ports"), "ports is not PICO-8");
+        expect(!hide_system_hidden("pico-8"), "pico-8 starts visible");
         expect(snapshot_tree(pico, before, sizeof(before)) == 0, "snapshot pico-8 before hide");
-        expect(hide_system("pico8") == 0, "hide pico8");
-        expect(hide_system_hidden("pico8"), "pico8 flag is set");
+        expect(hide_system("pico-8") == 0, "hide pico-8");
+        expect(hide_system_hidden("pico-8"), "pico-8 flag is set");
+        expect(hide_system_hidden("pico8"), "pico8 is hidden with pico-8");
         expect(snapshot_tree(pico, after, sizeof(after)) == 0, "snapshot pico-8 after hide");
-        expect(strcmp(before, after) == 0, "hiding pico8 changes nothing in the pico-8 folder");
-        expect(file_exists(cart) && file_exists(splore), "hiding pico8 leaves the cart and Splore.png");
+        expect(strcmp(before, after) == 0, "hiding pico-8 changes nothing in the pico-8 folder");
+        expect(file_exists(cart) && file_exists(splore), "hiding pico-8 leaves the cart and Splore.png");
         {
             char *text = read_file(cfg, NULL);
             expect(text && strstr(text, "launcher.hide.pico8=1"), "hide writes launcher.hide.pico8");
             free(text);
         }
+        expect(hide_entry_hidden("pico-8", cart), "recents skip a hidden pico-8 cart");
         expect(hide_entry_hidden("pico8", cart), "recents skip a hidden pico8 cart");
         expect(hide_entry_hidden(NULL, "/storage/roms/pico-8/Game.p8"),
                "recents skip a hidden pico-8 path");
-        expect(hide_unhide_system("pico8") == 0, "unhide pico8");
-        expect(!hide_system_hidden("pico8"), "pico8 is visible again");
+        expect(hide_unhide_system("pico-8") == 0, "unhide pico-8");
+        expect(!hide_system_hidden("pico-8") && !hide_system_hidden("pico8"),
+               "pico-8 is visible again");
     }
 
     snprintf(systems_cfg, sizeof(systems_cfg), "%s/hide-systems.cfg", root);

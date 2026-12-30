@@ -26,7 +26,7 @@ systems = [
     ("ngp", "NG Pocket", ".ngp"),
     ("pcengine", "PC Engine", ".pce"),
     ("pcenginecd", "PC Engine CD", ".chd"),
-    ("pico8", "PICO-8", ".p8"),
+    ("pico-8", "PICO-8", ".p8"),
     ("ports", "Ports", ".sh"),
     ("scummvm", "ScummVM", ".scummvm"),
     ("sega32x", "Sega 32X", ".32x"),
@@ -47,7 +47,7 @@ for name, full, ext in systems:
         f"<path>/storage/roms/{name}</path>"
         f"<extension>{ext}</extension>"
         "<command>/bin/true %ROM%</command>"
-        f"<theme>{name}</theme>"
+        f"<theme>{'pico8' if name == 'pico-8' else name}</theme>"
         "</system>"
     )
 parts.append("</systemList>")

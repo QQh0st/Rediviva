@@ -1211,7 +1211,7 @@ static void decorate_system_root(App *app)
     }
     if (open_system_is(app, "scummvm"))
         add_item(app, KIND_HIDE_SCUMMVM, "Hide ScummVM", -1, "scummvm");
-    if (open_system_is(app, "pico8"))
+    if (app->open_system && hide_is_pico8(app->open_system->name))
         add_item(app, KIND_HIDE_PICO8, "Hide PICO-8", -1, "pico");
 }
 
@@ -8146,7 +8146,7 @@ static void activate(App *app)
         if (item->kind == KIND_HIDE_SCUMMVM)
             id = "scummvm";
         else if (item->kind == KIND_HIDE_PICO8)
-            id = "pico8";
+            id = "pico-8";
         /* Reversible, so there is no confirmation screen. Files stay. */
         if (hide_system(id) != 0)
             return;
@@ -11348,13 +11348,13 @@ int ui_dump_navigation(const char *dir)
             }
             hide_unhide_system("ports");
             hide_unhide_system("scummvm");
-            hide_unhide_system("pico8");
+            hide_unhide_system("pico-8");
             for (i = 0; i < app.catalog.system_count; i++) {
                 if (strcasecmp(app.catalog.systems[i].name, "ports") == 0)
                     ports_index = i;
                 if (strcasecmp(app.catalog.systems[i].name, "scummvm") == 0)
                     scumm_index = i;
-                if (strcasecmp(app.catalog.systems[i].name, "pico8") == 0)
+                if (hide_is_pico8(app.catalog.systems[i].name))
                     pico_index = i;
             }
             if (ports_index >= 0) {
@@ -11562,7 +11562,7 @@ int ui_dump_navigation(const char *dir)
             }
             hide_unhide_system("ports");
             hide_unhide_system("scummvm");
-            hide_unhide_system("pico8");
+            hide_unhide_system("pico-8");
         }
         open_settings(&app);
         app.selected = 0;

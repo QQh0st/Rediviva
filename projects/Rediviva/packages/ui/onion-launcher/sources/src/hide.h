@@ -12,6 +12,11 @@
    temporary file. The device path is the default. */
 void hide_cfg_path(char *dst, size_t dst_len);
 
+/* 1 when the name is PICO-8. The device es_systems entry and the rom
+   folder are pico-8. The theme stem and older ids are pico8. Both
+   names are the same system. */
+int hide_is_pico8(const char *system_id);
+
 /* 1 when that system id is hidden. Unknown ids are never hidden. */
 int hide_system_hidden(const char *system_id);
 
