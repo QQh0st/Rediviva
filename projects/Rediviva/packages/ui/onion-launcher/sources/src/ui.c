@@ -1620,13 +1620,11 @@ static void open_about(App *app)
     add_info(app, "Device", model);
     add_info(app, "DDR", ddr);
     add_info(app, "Memory", memory);
-    about_space("/storage", space, sizeof(space));
-    add_info(app, "Storage", space);
     about_space("/storage/games-internal", space, sizeof(space));
-    add_info(app, "Internal Games", space);
+    add_info(app, "SD Card 1", space);
     if (about_mounted("/storage/games-external")) {
         about_space("/storage/games-external", space, sizeof(space));
-        add_info(app, "External Games", space);
+        add_info(app, "SD Card 2", space);
     }
     add_info(app, "Wi-Fi Address", ipv4);
     add_info(app, "Battery", battery);
