@@ -17,7 +17,7 @@ License
   Rediviva system and home-screen artwork, Rediviva project, https://github.com/QQh0st/Rediviva, CC BY 4.0.
   The legal text is CC-BY-4.0.txt in this directory. The installed
   scope note is sources/themes/ink/LICENSE-MONO-TILES.txt.
-  Covered here: the 58 gray system tiles, the matching files in large/,
+  Covered here: the 68 gray system tiles, the matching files in large/,
   and the 8 home pictures (ic-game, ic-recent, ic-favorite, ic-setting,
   each -n and -f).
   Settings icons, rating badges, and the menu track are the Default

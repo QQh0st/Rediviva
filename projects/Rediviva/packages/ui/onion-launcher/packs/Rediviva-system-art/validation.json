@@ -1096,5 +1096,185 @@
    134
   ],
   "touches_edge": false
+ },
+ "arduboy.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 6376,
+  "partial_px": 1134,
+  "greenish_px": 0,
+  "bbox": [
+   20,
+   4,
+   99,
+   126
+  ],
+  "touches_edge": false
+ },
+ "chip-8.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 3972,
+  "partial_px": 1240,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   11,
+   116,
+   119
+  ],
+  "touches_edge": false
+ },
+ "scv.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 8326,
+  "partial_px": 1169,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   21,
+   116,
+   109
+  ],
+  "touches_edge": false
+ },
+ "doom.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 7557,
+  "partial_px": 1016,
+  "greenish_px": 0,
+  "bbox": [
+   15,
+   6,
+   104,
+   123
+  ],
+  "touches_edge": false
+ },
+ "daphne.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 6168,
+  "partial_px": 1048,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   9,
+   116,
+   121
+  ],
+  "touches_edge": false
+ },
+ "easyrpg.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 6586,
+  "partial_px": 1106,
+  "greenish_px": 0,
+  "bbox": [
+   6,
+   18,
+   114,
+   112
+  ],
+  "touches_edge": false
+ },
+ "uzebox.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 6746,
+  "partial_px": 1074,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   23,
+   116,
+   106
+  ],
+  "touches_edge": false
+ },
+ "wasm4.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 3458,
+  "partial_px": 1634,
+  "greenish_px": 0,
+  "bbox": [
+   8,
+   4,
+   112,
+   126
+  ],
+  "touches_edge": false
+ },
+ "idtech.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 4966,
+  "partial_px": 1194,
+  "greenish_px": 0,
+  "bbox": [
+   4,
+   15,
+   116,
+   114
+  ],
+  "touches_edge": false
+ },
+ "vircon32.png": {
+  "size": [
+   120,
+   130
+  ],
+  "mode": "RGBA",
+  "ok_size": true,
+  "transparent_px": 8090,
+  "partial_px": 1696,
+  "greenish_px": 2,
+  "bbox": [
+   5,
+   12,
+   115,
+   112
+  ],
+  "touches_edge": false
  }
 }

@@ -84,6 +84,16 @@ install: onion-launcher
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/dreamcast.png
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/saturn.png
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/psp.png
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/arduboy.png
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/chip-8.png
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/scv.png
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/doom.png
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/daphne.png
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/easyrpg.png
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/uzebox.png
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/wasm4.png
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/idtech.png
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/vircon32.png
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/rating-great.png
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/rating-good.png
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/rating-rough.png
@@ -100,7 +110,7 @@ install: onion-launcher
 	test ! -e $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/default/icons/background.png
 	# Ink is an alternate theme. A fresh flash still loads Default.
 	# Home, settings, rating, and sound files are relative links into
-	# themes/default. cp -a keeps those links. The 58 system tiles are real files.
+	# themes/default. cp -a keeps those links. The 68 system tiles are real files.
 	install -d $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/ink
 	cp -a themes/ink/. $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/ink/
 	test ! -e $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/ink/backgrounds
@@ -108,11 +118,11 @@ install: onion-launcher
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/ink/theme.json
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/ink/LICENSE-MONO-TILES.txt
 	ink_dir="$(DESTDIR)$(PREFIX)/share/onion-launcher/themes/ink"; \
-	for tile in 32X 5200 7800 amiga arcade atari atarist c64 col cpc cps1 cps2 cps3 \
-		dos dreamcast fairchild fc fds gb gba gbc gg gw itv lynx md megaduck ms msx \
-		n64 nds neocd neogeo ngp ody pce pcecd pico poke ports ps psp satella saturn \
-		scummvm segacd segasgone sfc sgb sgfx sufami supervision tic vb vdp vectrex \
-		ws zxs; do \
+	for tile in 32X 5200 7800 amiga arcade arduboy atari atarist c64 chip-8 col cpc \
+		cps1 cps2 cps3 daphne doom dos dreamcast easyrpg fairchild fc fds gb gba gbc \
+		gg gw idtech itv lynx md megaduck ms msx n64 nds neocd neogeo ngp ody pce \
+		pcecd pico poke ports ps psp satella saturn scummvm scv segacd segasgone sfc \
+		sgb sgfx sufami supervision tic uzebox vb vdp vectrex vircon32 wasm4 ws zxs; do \
 	  test -f "$$ink_dir/icons/$$tile.png"; \
 	done
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/ink/icons/ic-game-n.png
@@ -127,6 +137,9 @@ install: onion-launcher
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/minimalist/fonts/Inter-Bold.ttf
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/minimalist/fonts/OFL.txt
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/minimalist/icons/gb.png
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/minimalist/icons/arduboy.png
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/minimalist/icons/chip-8.png
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/minimalist/icons/vircon32.png
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/minimalist/icons/icon-shutdown-n.png
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/minimalist/backgrounds/list-row.png
 	test ! -e $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/minimalist/sound
@@ -137,6 +150,9 @@ install: onion-launcher
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/dot-matrix/fonts/IBMPlexMono-SemiBold.ttf
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/dot-matrix/fonts/OFL.txt
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/dot-matrix/icons/gb.png
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/dot-matrix/icons/arduboy.png
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/dot-matrix/icons/chip-8.png
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/dot-matrix/icons/vircon32.png
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/dot-matrix/icons/icon-shutdown-n.png
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/dot-matrix/background.png
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/dot-matrix/sound/bgm.mp3

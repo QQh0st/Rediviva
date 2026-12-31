@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- WASM-4 system tile, draft 1.
+     WASM-4 is a fantasy console for WebAssembly games. Its screen is
+     160x160 pixels with a four-colour palette. The logo is a gamepad
+     shape in an ISC-licensed repository with no separate art license
+     stated, so this is an original symbol: a square handheld with a
+     square screen showing four colour swatches, a d-pad and two buttons.
+     Palette: charcoal #2B2A28, orchid #E8A0CC, champagne #D8BC7E,
+     ivory #F4EBDD. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="280" height="330" viewBox="0 0 280 330">
+  <!-- Body. -->
+  <rect x="8" y="8" width="264" height="314" rx="22" ry="22" fill="#D8BC7E"/>
+  <rect x="15" y="15" width="250" height="300" rx="16" ry="16" fill="#F4EBDD"/>
+
+  <!-- Square screen: charcoal bezel, orchid glass. -->
+  <rect x="40" y="34" width="200" height="176" rx="8" ry="8" fill="#2B2A28"/>
+  <rect x="50" y="44" width="180" height="156" fill="#E8A0CC"/>
+
+  <!-- Four palette swatches on the screen, one per WASM-4 colour. -->
+  <rect x="62" y="92" width="36" height="60" fill="#2B2A28"/>
+  <rect x="102" y="92" width="36" height="60" fill="#D8BC7E"/>
+  <rect x="142" y="92" width="36" height="60" fill="#F4EBDD"/>
+  <rect x="182" y="92" width="36" height="60" fill="#E8A0CC" stroke="#2B2A28" stroke-width="4"/>
+
+  <!-- D-pad. -->
+  <rect x="62" y="232" width="22" height="66" rx="3" fill="#2B2A28"/>
+  <rect x="40" y="254" width="66" height="22" rx="3" fill="#2B2A28"/>
+
+  <!-- Two round buttons. -->
+  <circle cx="176" cy="276" r="15" fill="#D8BC7E" stroke="#2B2A28" stroke-width="5"/>
+  <circle cx="216" cy="252" r="15" fill="#D8BC7E" stroke="#2B2A28" stroke-width="5"/>
+</svg>

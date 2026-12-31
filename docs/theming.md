@@ -252,11 +252,11 @@ For a selected tile the launcher tries, in order:
 
 `<id>` is the system stem. Default's stems are the file names below, in the plain `<id>.png` form. Default has no `-n`, `-f`, or `icons/sel/` copies.
 
-Pictures are drawn at their own size. If the width or the height is over 150, that side is scaled down to 150 and the other side follows. Default's 58 tiles are 120x130, so they are not scaled. The caption sits under the picture.
+Pictures are drawn at their own size. If the width or the height is over 150, that side is scaled down to 150 and the other side follows. Default's 68 tiles are 120x130, so they are not scaled. The caption sits under the picture.
 
-The 58 files, all 120x130 RGBA:
+The 68 files, all 120x130 RGBA:
 
-`32X.png`, `5200.png`, `7800.png`, `amiga.png`, `arcade.png`, `atari.png`, `atarist.png`, `c64.png`, `col.png`, `cpc.png`, `cps1.png`, `cps2.png`, `cps3.png`, `dos.png`, `dreamcast.png`, `fairchild.png`, `fc.png`, `fds.png`, `gb.png`, `gba.png`, `gbc.png`, `gg.png`, `gw.png`, `itv.png`, `lynx.png`, `md.png`, `megaduck.png`, `ms.png`, `msx.png`, `n64.png`, `nds.png`, `neocd.png`, `neogeo.png`, `ngp.png`, `ody.png`, `pce.png`, `pcecd.png`, `pico.png`, `poke.png`, `ports.png`, `ps.png`, `psp.png`, `satella.png`, `saturn.png`, `scummvm.png`, `segacd.png`, `segasgone.png`, `sfc.png`, `sgb.png`, `sgfx.png`, `sufami.png`, `supervision.png`, `tic.png`, `vb.png`, `vdp.png`, `vectrex.png`, `ws.png`, `zxs.png`
+`32X.png`, `5200.png`, `7800.png`, `amiga.png`, `arcade.png`, `arduboy.png`, `atari.png`, `atarist.png`, `c64.png`, `chip-8.png`, `col.png`, `cpc.png`, `cps1.png`, `cps2.png`, `cps3.png`, `daphne.png`, `doom.png`, `dos.png`, `dreamcast.png`, `easyrpg.png`, `fairchild.png`, `fc.png`, `fds.png`, `gb.png`, `gba.png`, `gbc.png`, `gg.png`, `gw.png`, `idtech.png`, `itv.png`, `lynx.png`, `md.png`, `megaduck.png`, `ms.png`, `msx.png`, `n64.png`, `nds.png`, `neocd.png`, `neogeo.png`, `ngp.png`, `ody.png`, `pce.png`, `pcecd.png`, `pico.png`, `poke.png`, `ports.png`, `ps.png`, `psp.png`, `satella.png`, `saturn.png`, `scummvm.png`, `scv.png`, `segacd.png`, `segasgone.png`, `sfc.png`, `sgb.png`, `sgfx.png`, `sufami.png`, `supervision.png`, `tic.png`, `uzebox.png`, `vb.png`, `vdp.png`, `vectrex.png`, `vircon32.png`, `wasm4.png`, `ws.png`, `zxs.png`
 
 A missing tile on this grid is a glyph in the same box. `tg-cd` and `pce-cd` share `pcecd.png`.
 
@@ -396,8 +396,8 @@ A fresh image installs this folder at `/usr/share/onion-launcher/themes/default/
 
 `icons/` has 46 settings pictures (`icon-<slug>-n.png` and `icon-<slug>-f.png`), 48x48. `-n` is champagne gold `#D8BC7E`. `-f` is charcoal `#2B2A28`, for the orchid selection. That set is CC0 1.0: `CC0-1.0.txt` and `LICENSE-ICONS.txt`. The SVG originals are in `projects/Rediviva/packages/ui/onion-launcher/packs/Rediviva-icon-source/` and are not installed.
 
-The same `icons/` directory has the 58 system pictures listed above, the eight home pictures (`ic-game`, `ic-recent`, `ic-favorite`, `ic-setting`, each `-n` and `-f`), and the four rating badges. `gb.png` turns on the console icon grid. It does not add a background image.
+The same `icons/` directory has the 68 system pictures listed above, the eight home pictures (`ic-game`, `ic-recent`, `ic-favorite`, `ic-setting`, each `-n` and `-f`), and the four rating badges. `gb.png` turns on the console icon grid. It does not add a background image.
 
-The system pictures are AI-generated, then cropped and resized. They were not drawn by hand. The eight home pictures are code-drawn. They are not AI-generated. Each home file is 156x278. On Default, each `-f` picture is the same drawing as `-n` with orchid corner brackets baked in, and the screen does not paint a second selection fill behind it. Both sets are CC BY 4.0. The file list and the attribution line are in `LICENSE-SYSTEM-ART.txt`, next to `CC-BY-4.0.txt`. That license does not cover the settings icons, and it does not license hardware trademarks.
+Most system pictures are AI-generated, then cropped and resized. They were not drawn by hand. `ports.png` and the ten later tiles (`arduboy.png`, `chip-8.png`, `daphne.png`, `doom.png`, `easyrpg.png`, `idtech.png`, `scv.png`, `uzebox.png`, `vircon32.png`, `wasm4.png`) are SVG drawings. The eight home pictures are code-drawn. They are not AI-generated. Each home file is 156x278. On Default, each `-f` picture is the same drawing as `-n` with orchid corner brackets baked in, and the screen does not paint a second selection fill behind it. Both sets are CC BY 4.0. The file list and the attribution line are in `LICENSE-SYSTEM-ART.txt`, next to `CC-BY-4.0.txt`. That license does not cover the settings icons, and it does not license hardware trademarks.
 
 The badges are documented above. Their notice is `LICENSE-EMOJI.txt`. The menu track is `sound/bgm.mp3`, under `LICENSE-BGM.txt`.

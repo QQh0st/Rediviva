@@ -13,28 +13,33 @@ Covered
 Runtime copies installed with Default, in icons/ here and at
 /usr/share/onion-launcher/themes/default/icons/ on the image:
 
-58 system pictures, including megaduck.png and the four later tiles
-dreamcast.png, n64.png, psp.png, and saturn.png:
-  32X.png, 5200.png, 7800.png, amiga.png, arcade.png, atari.png,
-  atarist.png, c64.png, col.png, cpc.png, cps1.png, cps2.png, cps3.png,
-  dos.png, dreamcast.png, fairchild.png, fc.png, fds.png, gb.png, gba.png,
-  gbc.png, gg.png, gw.png, itv.png, lynx.png, md.png, megaduck.png, ms.png,
+68 system pictures, including megaduck.png, the four later tiles
+dreamcast.png, n64.png, psp.png, and saturn.png, and the ten SVG tiles
+arduboy.png, chip-8.png, daphne.png, doom.png, easyrpg.png, idtech.png,
+scv.png, uzebox.png, vircon32.png, and wasm4.png:
+  32X.png, 5200.png, 7800.png, amiga.png, arcade.png, arduboy.png, atari.png,
+  atarist.png, c64.png, chip-8.png, col.png, cpc.png, cps1.png, cps2.png, cps3.png,
+  daphne.png, doom.png, dos.png, dreamcast.png, easyrpg.png, fairchild.png, fc.png, fds.png, gb.png, gba.png,
+  gbc.png, gg.png, gw.png, idtech.png, itv.png, lynx.png, md.png, megaduck.png, ms.png,
   msx.png, n64.png, nds.png, neocd.png, neogeo.png, ngp.png, ody.png,
   pce.png, pcecd.png, pico.png, poke.png, ports.png, ps.png, psp.png,
-  satella.png, saturn.png, scummvm.png, segacd.png, segasgone.png, sfc.png,
-  sgb.png, sgfx.png, sufami.png, supervision.png, tic.png, vb.png, vdp.png,
-  vectrex.png, ws.png, zxs.png
+  satella.png, saturn.png, scummvm.png, scv.png, segacd.png, segasgone.png, sfc.png,
+  sgb.png, sgfx.png, sufami.png, supervision.png, tic.png, uzebox.png, vb.png, vdp.png,
+  vectrex.png, vircon32.png, wasm4.png, ws.png, zxs.png
 
 8 home-screen pictures:
   ic-favorite-f.png, ic-favorite-n.png, ic-game-f.png, ic-game-n.png,
   ic-recent-f.png, ic-recent-n.png, ic-setting-f.png, ic-setting-n.png
 
 High-resolution extracts, not installed, in
-packs/Rediviva-system-art/large/ (62 files). gb.png is a byte copy of
+packs/Rediviva-system-art/large/ (72 files). gb.png is a byte copy of
 gbc.png, and icons/gb.png is a byte copy of icons/gbc.png. Game Boy
 and Game Boy Color share the GBC picture. The other system extracts
 are the sources those runtime PNGs were cropped and resized from.
-dreamcast.png, n64.png, psp.png, and saturn.png each have an extract. The four home masters are home-recent.png, home-favorite.png,
+dreamcast.png, n64.png, psp.png, and saturn.png each have an extract.
+arduboy.png, chip-8.png, daphne.png, doom.png, easyrpg.png, idtech.png,
+scv.png, uzebox.png, vircon32.png, and wasm4.png each have an extract
+drawn from the matching SVG. The four home masters are home-recent.png, home-favorite.png,
 home-game.png, and home-setting.png. They are the art only, without the
 corner brackets.
 
@@ -52,8 +57,8 @@ in this folder. It is not one of these pictures.
 
 How the pictures were made
 
-The 58 system pictures are AI-generated. They were not drawn by hand.
-Runtime system files are crops and resizes of the high-resolution
+The original 58 system pictures are AI-generated. They were not drawn
+by hand. Runtime system files are crops and resizes of the high-resolution
 extracts. The review draft says a few generated marks on the atari and
 ody pictures were painted over. No reference photo is in this repository.
 
@@ -65,6 +70,17 @@ scripts/render_ports.py draws the SVG with rsvg-convert at 231x361,
 snaps opaque pixels to the Default palette, and fits the runtime
 120x130 tile. Ink, Minimalist, and Dot Matrix convert.py then make
 their ports.png files from that extract.
+
+The ten later tiles arduboy.png, chip-8.png, daphne.png, doom.png,
+easyrpg.png, idtech.png, scv.png, uzebox.png, vircon32.png, and
+wasm4.png are original SVG drawings. They were not AI-generated.
+scripts/render_systems.py draws each SVG with rsvg-convert at the
+SVG's native size, snaps opaque pixels to the Default palette, and
+fits the runtime 120x130 tile. The CHIP-8 source file is
+packs/Rediviva-system-art/svg/chip8.svg and the output stem is chip-8.
+Ink, Minimalist, and Dot Matrix convert.py then make their matching
+tiles from that extract. License notes for those ten drawings are
+packs/Rediviva-system-art/LICENSES-NOTES-systems.md.
 
 The 8 home-screen pictures are code-drawn original art. They are not
 AI-generated. They replace the earlier AI home icons. Recents is an open

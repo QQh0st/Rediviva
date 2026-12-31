@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- EasyRPG system tile, draft 2.
+     EasyRPG Player runs RPG Maker 2000 and 2003 games. The EasyRPG logo
+     is CC BY-SA 4.0, which is not compatible with this CC BY 4.0 pack,
+     so this is an original symbol: a treasure chest, the classic RPG
+     reward, drawn flat and front-on with a domed lid, two straps and a
+     lock. The set's ScummVM tile is also a chest, but an open one seen
+     at an angle with a cursor; this one is closed and straight-on.
+     Palette: charcoal #2B2A28, orchid #E8A0CC, champagne #D8BC7E,
+     ivory #F4EBDD. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="340" height="290" viewBox="0 0 340 290">
+  <!-- Chest outline. -->
+  <path d="M 14 120 C 14 50, 70 12, 170 12 C 270 12, 326 50, 326 120
+           L 326 276 L 14 276 Z" fill="#2B2A28"/>
+
+  <!-- Domed lid. -->
+  <path d="M 24 120 C 24 58, 76 22, 170 22 C 264 22, 316 58, 316 120 Z" fill="#D8BC7E"/>
+  <!-- Lid planks: two curved lines. -->
+  <path d="M 40 84 C 70 52, 120 40, 170 40 C 220 40, 270 52, 300 84" fill="none" stroke="#F4EBDD" stroke-width="6"/>
+
+  <!-- Body. -->
+  <rect x="24" y="132" width="292" height="134" fill="#F4EBDD"/>
+
+  <!-- Seam between lid and body. -->
+  <rect x="14" y="118" width="312" height="14" fill="#2B2A28"/>
+
+  <!-- Two vertical straps. -->
+  <rect x="70" y="24" width="26" height="252" fill="#D8BC7E" stroke="#2B2A28" stroke-width="5"/>
+  <rect x="244" y="24" width="26" height="252" fill="#D8BC7E" stroke="#2B2A28" stroke-width="5"/>
+
+  <!-- Lock plate with keyhole. -->
+  <rect x="142" y="104" width="56" height="70" rx="8" fill="#D8BC7E" stroke="#2B2A28" stroke-width="6"/>
+  <circle cx="170" cy="132" r="9" fill="#2B2A28"/>
+  <path d="M 165 136 L 175 136 L 179 158 L 161 158 Z" fill="#2B2A28"/>
+
+  <!-- Feet. -->
+  <rect x="30" y="276" width="34" height="10" fill="#2B2A28"/>
+  <rect x="276" y="276" width="34" height="10" fill="#2B2A28"/>
+</svg>

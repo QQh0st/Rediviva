@@ -8,4 +8,4 @@ Attribution: Rediviva system and home-screen artwork, Rediviva project, https://
 python3 projects/Rediviva/packages/ui/onion-launcher/packs/Rediviva-mono-system-art/scripts/convert.py
 ```
 
-Needs Pillow and numpy. The command rewrites `large/*.png`, the 58 system tiles, and the 8 home pictures under `sources/themes/ink/icons/`. The image build does not run it.
+Needs Pillow and numpy. The command rewrites `large/*.png`, the 68 system tiles, and the 8 home pictures under `sources/themes/ink/icons/`. The image build does not run it.

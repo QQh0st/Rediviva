@@ -225,8 +225,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     ids = system_ids(DEFAULT_ICONS)
-    if len(ids) != 58:
-        raise SystemExit(f"expected 58 Default system tiles, found {len(ids)}")
+    if len(ids) != 68:
+        raise SystemExit(f"expected 68 Default system tiles, found {len(ids)}")
     homes = home_stems(DEFAULT_ICONS)
     if len(homes) != 4:
         raise SystemExit(f"expected 4 Default home pictures, found {len(homes)}")

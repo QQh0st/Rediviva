@@ -209,3 +209,20 @@ Rejected prompts/results: fc_a1/a2/a3 (a2 vents snapped to noise, a1/a3 door mis
 `arcade`, `cps1`, `cps2`, `cps3`, `lynx`, `megaduck`, `poke`, and `supervision`. There is no prompt log and no reference list. The maintainer chose not to keep one. Public photos were used only as shape references for accuracy. They are not included, and the tiles are new drawings, not traces of those photos.
 
 `arcade.png`, `cps1.png`, `cps2.png`, and `cps3.png` are one shared drawing of a Street Fighter II era Capcom upright cabinet: marquee, screen, and a control panel with a joystick and buttons. The four runtime files are the same bytes, and the four extracts are the same bytes. `lynx.png` is the original Atari Lynx (Lynx I): a long body with rounded grips, a round d-pad on the left, the screen in the center, and buttons on the right with the speaker grill. `megaduck.png` is the Mega Duck with its d-pad and with Select and Start. `poke.png` is the Pokemon Mini with three face buttons and its bezel and body shape. `supervision.png` is the original Watara Supervision, with the screen on a tilting hinge above the controller body.
+
+## SVG tiles
+
+Ten 120x130 tiles added from approved SVG drawings. Each has a high-resolution extract in `large/`. Same palette and CC BY 4.0 attribution as the set above. These pictures are original drawings, not AI-generated. `scripts/render_systems.py` rasterizes the SVG, snaps opaque pixels to the four Default colors, and fits the runtime tile. CHIP-8 is stored as `svg/chip8.svg`; the output stem is `chip-8`. License research is `LICENSES-NOTES-systems.md`. Reference photos were shape inputs only and are not bundled.
+
+| file | category | represents | shape reference |
+|---|---|---|---|
+| arduboy.png | handheld | Arduboy, held vertically | https://commons.wikimedia.org/wiki/File:Arduboy_front_back.jpg |
+| chip-8.png | engine/generic | CHIP-8 64x32 display as a 16x8 pixel grid | none |
+| scv.png | console | Super Cassette Vision with its controller | https://commons.wikimedia.org/wiki/File:Super-Cassette-Vision-Console-L.jpg |
+| doom.png | engine/generic | helmeted marine face in the Doom status-bar style | none |
+| daphne.png | engine/generic | laserdisc, no logo | none |
+| easyrpg.png | engine/generic | closed treasure chest, no EasyRPG logo | none |
+| uzebox.png | console | Uzebox console shape, no wordmark | none |
+| wasm4.png | handheld | square fantasy handheld with four palette swatches | none |
+| idtech.png | engine/generic | one-point perspective corridor on a screen | none |
+| vircon32.png | console | virtual console and gamepad, no letter mark | none |

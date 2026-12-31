@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- iDtech system tile, draft 1.
+     The idtech launcher starts id Tech engine games such as Quake.
+     Original symbol that avoids id Software logos and the Quake mark:
+     a one-point perspective 3D corridor on a screen, with a doorway at
+     the far end, drawn as flat shapes.
+     Palette: charcoal #2B2A28, orchid #E8A0CC, champagne #D8BC7E,
+     ivory #F4EBDD. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="340" height="300" viewBox="0 0 340 300">
+  <!-- Monitor body. -->
+  <rect x="8" y="8" width="324" height="284" rx="18" ry="18" fill="#D8BC7E"/>
+  <rect x="15" y="15" width="310" height="270" rx="13" ry="13" fill="#2B2A28"/>
+
+  <!-- Corridor, clipped to the screen area. -->
+  <defs>
+    <clipPath id="screen">
+      <rect x="26" y="26" width="288" height="248"/>
+    </clipPath>
+  </defs>
+  <g clip-path="url(#screen)">
+    <!-- Ceiling, floor, side walls. -->
+    <rect x="26" y="26" width="288" height="248" fill="#F4EBDD"/>
+    <path d="M 26 26 L 314 26 L 222 104 L 118 104 Z" fill="#D8BC7E"/>
+    <path d="M 26 274 L 314 274 L 222 196 L 118 196 Z" fill="#D8BC7E"/>
+    <path d="M 26 26 L 118 104 L 118 196 L 26 274 Z" fill="#F4EBDD" stroke="#2B2A28" stroke-width="5"/>
+    <path d="M 314 26 L 222 104 L 222 196 L 314 274 Z" fill="#F4EBDD" stroke="#2B2A28" stroke-width="5"/>
+
+    <!-- Far wall with a doorway. -->
+    <rect x="118" y="104" width="104" height="92" fill="#E8A0CC" stroke="#2B2A28" stroke-width="5"/>
+    <path d="M 150 196 L 150 140 Q 170 124 190 140 L 190 196 Z" fill="#2B2A28"/>
+
+    <!-- Side wall panels to suggest depth. -->
+    <path d="M 62 58 L 100 90 L 100 210 L 62 242" fill="none" stroke="#D8BC7E" stroke-width="6"/>
+    <path d="M 278 58 L 240 90 L 240 210 L 278 242" fill="none" stroke="#D8BC7E" stroke-width="6"/>
+  </g>
+</svg>
