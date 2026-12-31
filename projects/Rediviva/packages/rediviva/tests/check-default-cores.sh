@@ -197,6 +197,13 @@ assert_eq "$(ra_value audio_rewind_mute)" "true" "rewind mute"
 assert_eq "$(ra_value savestate_auto_index)" "true" "retroarch savestate index"
 assert_eq "$(ra_value savestate_max_keep)" "25" "retroarch savestate keep"
 assert_eq "$(ra_value rewind_enable)" "false" "global rewind_enable stays off"
+assert_eq "$(ra_value video_filter)" "" "default video filter stays empty"
+assert_eq "$(ra_value video_filter_dir)" "/usr/share/retroarch/filters/64bit/video" "video filter dir"
+assert_eq "$(ra_value audio_filter_dir)" "/usr/share/retroarch/filters/64bit/audio" "audio filter dir"
+if [ -e "${ROOT}/projects/Rediviva/packages/emulators/libretro/retroarch/sources/H700/retroarch64bit-append.cfg" ]; then
+  echo "retroarch64bit-append.cfg is still in the H700 RetroArch sources" >&2
+  missing=1
+fi
 assert_eq "$(ra_value rewind_granularity)" "2" "retroarch rewind granularity"
 assert_eq "$(ra_value rewind_buffer_size)" "20971520" "rewind buffer stays 20 MB"
 
@@ -218,6 +225,91 @@ assert_eq "$(cfg_value "${WORK}/system.cfg" global.rewind)" "0" "saved global re
 assert_eq "$(cfg_value "${WORK}/system.cfg" nes.rewind)" "0" "saved nes rewind"
 if cfg_value "${WORK}/system.cfg" global.maxincrementalsaves >/dev/null 2>&1; then
   echo "upgrade added maxincrementalsaves onto a card that did not have it" >&2
+  missing=1
+fi
+
+# Dropped systems must not stay on the emulator list. vice-lr stays so
+# C64 can still load vice_x64. Flycast, PPSSPP, arqN64, DSperate, PrBoom,
+# lib32, and box86 stay because those systems and PortMaster still need them.
+DROPPED_CORES="mame-lr 81-lr b2-lr bk-lr beetle-pcfx-lr freej2me-lr minivmac-lr \
+               mojozork-lr mu-lr np2kai-lr opera-lr px68k-lr quasi88-lr \
+               same_cdi-lr theodore-lr virtualjaguar-lr xmil-lr"
+for core in ${DROPPED_CORES}; do
+  if in_emus "${core}" || [[ " ${LIBRETRO_CORES} " == *" ${core} "* ]]; then
+    echo "${core} is still on the emulator package list" >&2
+    missing=1
+  fi
+done
+
+DROPPED_SYSTEMS="gp32 bbcmicro bk zx81 x1 pc-8800 pc-9800 moto zmachine \
+                 macintosh palm j2me x68000 cdi 3do atarijaguar pcfx mplayer \
+                 pet vic20 c128 c16 gbh gbch gbah ggh gamegearh nesh snesh \
+                 genh megadriveh"
+for system in ${DROPPED_SYSTEMS}; do
+  if grep -qE "^[[:space:]]*add_es_system[[:space:]]+${system}([[:space:]]|$)" "${RECIPE}"; then
+    echo "${system} is still an add_es_system entry" >&2
+    missing=1
+  fi
+  if [ -f "${ROOT}/config/emulators/${system}.conf" ]; then
+    echo "config/emulators/${system}.conf is still present" >&2
+    missing=1
+  fi
+done
+
+KEEP_SYSTEMS="c64 naomi atomiswave pspminis n64dd ndsiware dreamcast psp n64 nds"
+for system in ${KEEP_SYSTEMS}; do
+  if ! grep -qE "^[[:space:]]*add_es_system[[:space:]]+${system}([[:space:]]|$)" "${RECIPE}"; then
+    echo "${system} left the emulator list" >&2
+    missing=1
+  fi
+done
+
+if [[ " ${LIBRETRO_CORES} " != *" vice-lr "* ]]; then
+  echo "vice-lr left the core list; C64 needs vice_x64" >&2
+  missing=1
+fi
+if ! grep -q 'vice_x64_libretro.so' "${LIBRETRO}/vice-lr/package.mk"; then
+  echo "vice-lr does not install vice_x64_libretro.so" >&2
+  missing=1
+fi
+if grep -q 'vice_xpet_libretro.so\|vice_xvic_libretro.so\|vice_x128_libretro.so\|vice_xplus4_libretro.so' \
+     "${LIBRETRO}/vice-lr/package.mk"; then
+  echo "vice-lr still installs a Commodore core other than vice_x64" >&2
+  missing=1
+fi
+if ! have_so "prboom_libretro.so"; then
+  echo "prboom_libretro.so is not built" >&2
+  missing=1
+fi
+if ! in_emus "flycast-sa" || ! in_emus "ppsspp-sa" || ! in_emus "arqn64-sa" || ! in_emus "dsperate-sa"; then
+  echo "a kept standalone emulator left PKG_EMUS" >&2
+  missing=1
+fi
+if ! in_emus "box86"; then
+  echo "box86 left EMUS_32BIT; PortMaster armhf ports need it" >&2
+  missing=1
+fi
+# lib32 is the 32-bit userspace copy. The image package still pulls it
+# when ENABLE_32BIT is true, which PortMaster armhf ports need.
+if ! grep -q 'ENABLE_32BIT.*lib32' "${ROOT}/projects/Rediviva/packages/virtual/image/package.mk"; then
+  echo "the image package no longer depends on lib32" >&2
+  missing=1
+fi
+# Legacy PortMaster armhf ports look for these base libraries in
+# /usr/lib32. virtual/arm is what the arm pass builds, and lib32 copies
+# that image. Match the dependency lines, not the comments.
+ARM_USERSPACE="${ROOT}/projects/Rediviva/packages/virtual/arm/package.mk"
+if ! grep -E '^[[:space:]]*PKG_DEPENDS_TARGET' "${ARM_USERSPACE}" | grep -qE '(^|[[:space:]"])bzip2([[:space:]"]|$)'; then
+  echo "virtual/arm no longer lists bzip2" >&2
+  missing=1
+fi
+if ! grep -E '^[[:space:]]*PKG_DEPENDS_TARGET' "${ARM_USERSPACE}" | grep -qE '(^|[[:space:]"])xz([[:space:]"]|$)'; then
+  echo "virtual/arm no longer lists xz" >&2
+  missing=1
+fi
+# lib32 copies the arm image. It does not need retroarch as a dependency.
+if grep -E '^[[:space:]]*PKG_DEPENDS_TARGET' "${ROOT}/projects/Rediviva/packages/compat/lib32/package.mk" | grep -qE '(^|[[:space:]"])retroarch([[:space:]"]|$)'; then
+  echo "lib32 still depends on retroarch" >&2
   missing=1
 fi
 

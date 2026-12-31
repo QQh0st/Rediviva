@@ -327,28 +327,6 @@ static void test_catalog_and_lists(const char *root)
     expect(strcmp(icon, "PC Engine CD") == 0, "pce-cd label");
     catalog_onion_label("tg-cd", "", icon, sizeof(icon));
     expect(strcmp(icon, "TG-CD") == 0, "tg-cd label");
-    expect(catalog_tool_order("Start RetroArch (64-bit).sh") == 0, "retroarch leads the tools");
-    expect(catalog_tool_order("Start ScummVM.sh") < catalog_tool_order("Scan ScummVM Games.sh"), "start scummvm before the scan");
-    expect(catalog_tool_order("RCLONE Backup.sh") < catalog_tool_order("RClone Restore.sh"), "backup before restore");
-    expect(catalog_tool_order("Mount NFS.sh") < catalog_tool_order("Remove ._ Files.sh"), "nfs before cleanup");
-    expect(catalog_tool_order("Scan id Tech Games.sh") < catalog_tool_order("Scan ScummVM Games.sh"), "id tech before scummvm scan");
-    expect(catalog_tool_order("Something Else.sh") > catalog_tool_order("Scan ScummVM Games.sh"), "unknown tools stay last");
-    catalog_tool_icon("Start RetroArch (64-bit).sh", icon, sizeof(icon));
-    expect(strcmp(icon, "retroarch") == 0, "retroarch tool icon");
-    catalog_tool_icon("PortMaster.sh", icon, sizeof(icon));
-    expect(strcmp(icon, "ports") == 0, "portmaster tool icon");
-    catalog_tool_icon("File Manager.sh", icon, sizeof(icon));
-    expect(strcmp(icon, "folder") == 0, "file manager tool icon");
-    catalog_tool_icon("RClone Restore.sh", icon, sizeof(icon));
-    expect(strcmp(icon, "rclone") == 0, "rclone tool icon");
-    catalog_tool_icon("Mount NFS.sh", icon, sizeof(icon));
-    expect(strcmp(icon, "nfs") == 0, "nfs tool icon");
-    catalog_tool_icon("Remove ._ Files.sh", icon, sizeof(icon));
-    expect(strcmp(icon, "clean") == 0, "cleanup tool icon");
-    catalog_tool_icon("Scan id Tech Games.sh", icon, sizeof(icon));
-    expect(strcmp(icon, "scan") == 0, "id tech tool icon");
-    catalog_tool_icon("Start ScummVM.sh", icon, sizeof(icon));
-    expect(strcmp(icon, "scummvm") == 0, "scummvm tool icon");
     catalog_onion_icon("sg-1000", icon, sizeof(icon));
     expect(strcmp(icon, "segasgone") == 0, "sg-1000 uses segasgone.png");
     catalog_onion_icon("supergrafx", icon, sizeof(icon));
@@ -485,8 +463,8 @@ static void test_catalog_and_lists(const char *root)
     expect(strstr(command, "Tetris.gb") != NULL, "command rom");
     expect(catalog_build_command(system, quoted_rom, command, sizeof(command)) == 0, "quoted command");
     expect(strstr(command, "'") != NULL, "shell quotes");
-    expect(catalog_direct_launch("/usr/bin/foot '/storage/.config/modules/Start 64bit Retroarch.sh'", command, sizeof(command)) == 1, "foot script is direct");
-    expect(strcmp(command, "/storage/.config/modules/Start 64bit Retroarch.sh") == 0, "foot script path");
+    expect(catalog_direct_launch("/usr/bin/foot '/storage/.config/modules/Remove ._ Files.sh'", command, sizeof(command)) == 1, "foot script is direct");
+    expect(strcmp(command, "/storage/.config/modules/Remove ._ Files.sh") == 0, "foot script path");
     expect(catalog_direct_launch("/usr/bin/run -F '/storage/roms/ports/PortMaster.sh'", command, sizeof(command)) == 1, "run -F script is direct");
     expect(catalog_direct_launch("/usr/bin/runemu.sh '/storage/roms/gb/Tetris.gb' -Pgb --core=gambatte --emulator=retroarch", command, sizeof(command)) == 0, "runemu stays a shell command");
 
@@ -1247,11 +1225,12 @@ static void test_ratings(const char *root)
     expect(file_exists(shipped), "shipped ratings.cfg is present");
     if (file_exists(shipped)) {
         expect(ratings_load(&table, shipped, NULL) == 0, "shipped ratings read");
-        expect(table.count == 52, "v1 file has one line per rated system");
+        expect(table.count == 44, "v1 file has one line per rated system");
         expect(ratings_lookup(&table, "nes") == RATING_GREAT, "nes is great");
         expect(ratings_lookup(&table, "megadrive-japan") == RATING_GREAT, "es name megadrive-japan is rated");
         expect(ratings_lookup(&table, "snesmsu1") == RATING_GREAT, "es name snesmsu1 is rated");
-        expect(ratings_lookup(&table, "gbah") == RATING_GREAT && ratings_lookup(&table, "gbav") == RATING_GREAT, "gba folders are rated");
+        expect(ratings_lookup(&table, "gbav") == RATING_GREAT, "gba video is rated");
+        expect(ratings_lookup(&table, "gbah") == RATING_NONE, "gba hacks are not a rated system");
         expect(ratings_lookup(&table, "n64") == RATING_GOOD && ratings_lookup(&table, "dreamcast") == RATING_GOOD, "good systems");
         expect(ratings_lookup(&table, "nds") == RATING_GOOD, "nds is good");
         expect(ratings_lookup(&table, "psp") == RATING_ROUGH && ratings_lookup(&table, "saturn") == RATING_ROUGH, "rough systems");
@@ -3081,7 +3060,6 @@ static void test_library_filters(const char *root)
     System gw;
     const System *system;
     char label[64];
-    int i;
 
     snprintf(cfg, sizeof(cfg), "%s/library.cfg", root);
     snprintf(roms, sizeof(roms), "%s/library-roms", root);
@@ -3170,95 +3148,11 @@ static void test_library_filters(const char *root)
                "<system><name>gameandwatch</name><fullname>Game &amp; Watch</fullname>"
                "<path>/storage/roms/gameandwatch</path><extension>.mgw</extension>"
                "<theme>gw</theme></system>\n"
-               /* Later removal list. Each core is absent from the fixture dir. */
-               "<system><name>gp32</name><fullname>GP32</fullname>"
-               "<path>/storage/roms/gp32</path><extension>.smc</extension>"
+               /* C64 stays in the image. Its core is absent from this fixture. */
+               "<system><name>c64</name><fullname>Commodore 64</fullname>"
+               "<path>/storage/roms/c64</path><extension>.d64</extension>"
                "<emulators><emulator name=\"retroarch\"><cores>"
-               "<core default=\"true\">mame</core></cores></emulator></emulators></system>\n"
-               "<system><name>bbcmicro</name><fullname>BBC Micro</fullname>"
-               "<path>/storage/roms/bbcmicro</path><extension>.ssd</extension>"
-               "<emulators><emulator name=\"retroarch\"><cores>"
-               "<core default=\"true\">b2</core></cores></emulator></emulators></system>\n"
-               "<system><name>bk</name><fullname>BK</fullname>"
-               "<path>/storage/roms/bk</path><extension>.bin</extension>"
-               "<emulators><emulator name=\"retroarch\"><cores>"
-               "<core default=\"true\">bk</core></cores></emulator></emulators></system>\n"
-               "<system><name>zx81</name><fullname>ZX81</fullname>"
-               "<path>/storage/roms/zx81</path><extension>.p</extension>"
-               "<emulators><emulator name=\"retroarch\"><cores>"
-               "<core default=\"true\">81</core></cores></emulator></emulators></system>\n"
-               "<system><name>x1</name><fullname>X1</fullname>"
-               "<path>/storage/roms/x1</path><extension>.d88</extension>"
-               "<emulators><emulator name=\"retroarch\"><cores>"
-               "<core default=\"true\">x1</core></cores></emulator></emulators></system>\n"
-               "<system><name>pc-8800</name><fullname>PC-8800</fullname>"
-               "<path>/storage/roms/pc88</path><extension>.d88</extension>"
-               "<emulators><emulator name=\"retroarch\"><cores>"
-               "<core default=\"true\">quasi88</core></cores></emulator></emulators></system>\n"
-               "<system><name>pc-9800</name><fullname>PC-9800</fullname>"
-               "<path>/storage/roms/pc98</path><extension>.hdi</extension>"
-               "<emulators><emulator name=\"retroarch\"><cores>"
-               "<core default=\"true\">np2kai</core></cores></emulator></emulators></system>\n"
-               "<system><name>moto</name><fullname>MO/TO</fullname>"
-               "<path>/storage/roms/moto</path><extension>.fd</extension>"
-               "<emulators><emulator name=\"retroarch\"><cores>"
-               "<core default=\"true\">theodore</core></cores></emulator></emulators></system>\n"
-               "<system><name>zmachine</name><fullname>Z-machine</fullname>"
-               "<path>/storage/roms/zmachine</path><extension>.z5</extension>"
-               "<emulators><emulator name=\"retroarch\"><cores>"
-               "<core default=\"true\">mojozork</core></cores></emulator></emulators></system>\n"
-               "<system><name>macintosh</name><fullname>Macintosh</fullname>"
-               "<path>/storage/roms/mac</path><extension>.dsk</extension>"
-               "<emulators><emulator name=\"retroarch\"><cores>"
-               "<core default=\"true\">minivmac</core></cores></emulator></emulators></system>\n"
-               "<system><name>palm</name><fullname>Palm OS</fullname>"
-               "<path>/storage/roms/palm</path><extension>.prc</extension>"
-               "<emulators><emulator name=\"retroarch\"><cores>"
-               "<core default=\"true\">mu</core></cores></emulator></emulators></system>\n"
-               "<system><name>mplayer</name><fullname>Media Player</fullname>"
-               "<path>/storage/roms/mplayer</path><extension>.mp4</extension>"
-               "<emulators><emulator name=\"retroarch\"><cores>"
-               "<core default=\"true\">ffmpeg</core></cores></emulator></emulators></system>\n"
-               "<system><name>pet</name><fullname>Commodore PET</fullname>"
-               "<path>/storage/roms/pet</path><extension>.prg</extension>"
-               "<emulators><emulator name=\"retroarch\"><cores>"
-               "<core default=\"true\">vice_xpet</core></cores></emulator></emulators></system>\n"
-               "<system><name>vic20</name><fullname>VIC-20</fullname>"
-               "<path>/storage/roms/vic20</path><extension>.prg</extension>"
-               "<emulators><emulator name=\"retroarch\"><cores>"
-               "<core default=\"true\">vice_xvic</core></cores></emulator></emulators></system>\n"
-               "<system><name>c128</name><fullname>Commodore 128</fullname>"
-               "<path>/storage/roms/c128</path><extension>.d64</extension>"
-               "<emulators><emulator name=\"retroarch\"><cores>"
-               "<core default=\"true\">vice_x128</core></cores></emulator></emulators></system>\n"
-               "<system><name>c16</name><fullname>Commodore 16</fullname>"
-               "<path>/storage/roms/c16</path><extension>.prg</extension>"
-               "<emulators><emulator name=\"retroarch\"><cores>"
-               "<core default=\"true\">vice_xplus4</core></cores></emulator></emulators></system>\n"
-               "<system><name>j2me</name><fullname>J2ME</fullname>"
-               "<path>/storage/roms/j2me</path><extension>.jar</extension>"
-               "<emulators><emulator name=\"retroarch\"><cores>"
-               "<core default=\"true\">freej2me</core></cores></emulator></emulators></system>\n"
-               "<system><name>x68000</name><fullname>x68000</fullname>"
-               "<path>/storage/roms/x68000</path><extension>.dim</extension>"
-               "<emulators><emulator name=\"retroarch\"><cores>"
-               "<core default=\"true\">px68k</core></cores></emulator></emulators></system>\n"
-               "<system><name>cdi</name><fullname>CD-i</fullname>"
-               "<path>/storage/roms/cdi</path><extension>.chd</extension>"
-               "<emulators><emulator name=\"retroarch\"><cores>"
-               "<core default=\"true\">same_cdi</core></cores></emulator></emulators></system>\n"
-               "<system><name>3do</name><fullname>3DO</fullname>"
-               "<path>/storage/roms/3do</path><extension>.chd</extension>"
-               "<emulators><emulator name=\"retroarch\"><cores>"
-               "<core default=\"true\">opera</core></cores></emulator></emulators></system>\n"
-               "<system><name>atarijaguar</name><fullname>Atari Jaguar</fullname>"
-               "<path>/storage/roms/atarijaguar</path><extension>.j64</extension>"
-               "<emulators><emulator name=\"retroarch\"><cores>"
-               "<core default=\"true\">virtualjaguar</core></cores></emulator></emulators></system>\n"
-               "<system><name>pcfx</name><fullname>PC-FX</fullname>"
-               "<path>/storage/roms/pcfx</path><extension>.chd</extension>"
-               "<emulators><emulator name=\"retroarch\"><cores>"
-               "<core default=\"true\">beetle_pcfx</core></cores></emulator></emulators></system>\n"
+               "<core default=\"true\">vice_x64</core></cores></emulator></emulators></system>\n"
                "</systemList>\n");
 
     {
@@ -3282,23 +3176,9 @@ static void test_library_filters(const char *root)
     catalog_system_label(&gw, label, sizeof(label));
     expect(strcmp(label, "Game & Watch") == 0, "game and watch label");
 
-    for (i = 0; i < catalog.system_count; i++) {
-        const System *item = &catalog.systems[i];
-        if (strcmp(item->name, "gb") == 0 || strcmp(item->name, "gameandwatch") == 0)
-            continue;
-        expect(!catalog_emulator_present(item), item->name);
-    }
-    /* Media Player uses ffmpeg inside RetroArch. With no retroarch binary
-       in the fixture bin dir, that system is hidden too. */
-    {
-        char ra[576];
-        snprintf(ra, sizeof(ra), "%s/retroarch", bins);
-        write_text(ra, "ra");
-        chmod(ra, 0755);
-        system = catalog_find_system(&catalog, "mplayer");
-        expect(system && catalog_emulator_present(system),
-               "media player stays when retroarch is present");
-    }
+    system = catalog_find_system(&catalog, "c64");
+    expect(system && !catalog_emulator_present(system),
+           "c64 hides when vice_x64 is absent");
 
     catalog_free(&catalog);
     unsetenv("ONION_LIBRETRO_DIR");

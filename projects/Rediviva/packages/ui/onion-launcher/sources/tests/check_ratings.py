@@ -198,8 +198,8 @@ def main():
     added, systems, missing_conf = load_es_systems(root)
     if missing_conf:
         fail("add_es_system entries with no conf: %s" % ", ".join(missing_conf))
-    if len(added) != 120:
-        fail("expected 120 add_es_system entries, found %d" % len(added))
+    if len(added) != 90:
+        fail("expected 90 add_es_system entries, found %d" % len(added))
     icon_map = load_icon_map(catalog_text)
     if "genesis-h" in icon_map:
         fail("genesis-h is still in ICON_MAP, but the shipped theme id is genh")
@@ -223,8 +223,8 @@ def main():
     for banned in ("gamecube", "virtualboy", "gameandwatch", "tools"):
         if banned in seen:
             fail("%s must not be rated" % banned)
-    if len(seen) != 52:
-        fail("expected 52 ratings, found %d" % len(seen))
+    if len(seen) != 44:
+        fail("expected 44 ratings, found %d" % len(seen))
 
     missing_art = []
     for system_id, level in sorted(seen.items()):

@@ -228,9 +228,9 @@ There is no `preview.png` lookup.
 
 Settings asks for `icons/icon-<slug>-n.png` (idle) and `icons/icon-<slug>-f.png` (focused). Focused is tried first. Default ships both for these slugs, from `theme_settings_icon()`:
 
-`shutdown`, `restart`, `language`, `brightness`, `wifi`, `menusound`, `sleeptimer`, `clock`, `themes`, `bluetooth`, `services`, `retroarch32`, `retroarch64`, `scummvm`, `portmaster`, `filemanager`, `rclonebackup`, `rclonerestore`, `mountnfs`, `removedotfiles`, `scanidtech`, `scanscummvm`
+`shutdown`, `restart`, `language`, `brightness`, `wifi`, `menusound`, `sleeptimer`, `clock`, `themes`, `bluetooth`, `services`, `scummvm`, `portmaster`, `filemanager`, `removedotfiles`, `scanscummvm`
 
-That is 22 slugs and 44 files. Any other stem maps to `icon-<stem>-n.png` and `icon-<stem>-f.png`.
+That is 16 slugs and 32 files. Any other stem maps to `icon-<stem>-n.png` and `icon-<stem>-f.png`.
 
 Default's files are 48x48 RGBA. On Default, Settings uses the older list (there is no list-row picture), and the icon is drawn at 36x36. After you add a `listRow` picture, those lists draw the icon at 40x40. The Wi-Fi mark in the top bar, when the link is up, is `icon-wifi-n.png` scaled to 22x22.
 

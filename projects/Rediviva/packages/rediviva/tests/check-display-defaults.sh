@@ -52,7 +52,7 @@ assert_eq "$(value_of pcengine.shaderset "${TEMPLATE}")" "crt/zfast-crt-hdmask.s
 assert_eq "$(value_of pcenginecd.shaderset "${TEMPLATE}")" "crt/zfast-crt-hdmask.slangp" "pcecd shader"
 assert_eq "$(value_of gb.integerscale "${TEMPLATE}")" "0" "gb integer off"
 assert_eq "$(value_of nes.integerscale "${TEMPLATE}")" "1" "nes integer on"
-for tv in n64 n64dd psx saturn dreamcast 3do cdi pcfx atarijaguar neogeo neocd; do
+for tv in n64 n64dd psx saturn dreamcast neogeo neocd; do
   assert_eq "$(value_of "${tv}.integerscale" "${TEMPLATE}")" "1" "${tv} integer on"
   assert_eq "$(value_of "${tv}.ratio" "${TEMPLATE}")" "4/3" "${tv} 4:3"
   assert_eq "$(value_of "${tv}.shaderset" "${TEMPLATE}")" "crt/zfast-crt-hdmask.slangp" "${tv} shader"

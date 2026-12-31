@@ -5,7 +5,8 @@ PKG_NAME="synctools"
 PKG_LICENSE="GPLv2"
 PKG_SITE="https://rocknix.org"
 PKG_SECTION="virtual"
-PKG_LONGDESC="Cloud/local sync tools metapackage."
+PKG_LONGDESC="Local sync tools metapackage."
 
-PKG_DEPENDS_TARGET="rsync rclone syncthing"
+# rsync and syncthing stay. rclone and the cloud backup tools left the image.
+PKG_DEPENDS_TARGET="rsync syncthing"
 

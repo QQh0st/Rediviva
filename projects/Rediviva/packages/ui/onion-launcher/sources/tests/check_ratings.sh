@@ -14,7 +14,7 @@ import sys
 from pathlib import Path
 root = Path(sys.argv[1])
 # Slot order is the grid order. Saturn is slot 3 so the fourth-cell frame
-# focuses it. 3DO has no tile, so its corner stays empty of a badge.
+# focuses it. notile has no picture, so its corner stays empty of a badge.
 systems = [
     ("gb", "gb", "Game Boy", ".gb"),
     ("gbc", "gbc", "Game Boy Color", ".gbc"),
@@ -23,7 +23,7 @@ systems = [
     ("psp", "psp", "PlayStation Portable", ".iso"),
     ("nds", "nds", "Nintendo DS", ".nds"),
     ("virtualboy", "virtualboy", "Virtual Boy", ".vb"),
-    ("3do", "3do", "3DO", ".iso"),
+    ("notile", "notile", "No Tile", ".bin"),
 ]
 parts = ['<?xml version="1.0"?>', "<systemList>"]
 for name, _theme, full, ext in systems:
@@ -256,11 +256,11 @@ for y in range(2, 19):
         if not near(got, want, 2):
             raise SystemExit("unrated Virtual Boy gained a badge at %d,%d (%s vs %s)" % (x, y, got, want))
 
-# 3DO has no tile and no rating. The badge sample stays off the pill colors.
+# notile has no picture. The badge sample stays off the pill colors.
 ex, ey = badge_sample(7)
 empty = px(first, ex, ey)
 for color, name in ((GREAT, "great"), (GOOD, "good"), (ROUGH, "rough")):
-    require(not near(empty, color, 24), "unrated 3DO sample looks %s: %s" % (name, empty))
+    require(not near(empty, color, 24), "unpainted no-tile sample looks %s: %s" % (name, empty))
 
 plain = ppm(sys.argv[2])
 require(px(plain, gx, gy) == GREAT, "theme without pills did not fall back: %s" % (px(plain, gx, gy),))

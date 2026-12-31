@@ -24,9 +24,9 @@ make_target() {
 
 makeinstall_target() {
   mkdir -p ${INSTALL}/usr/lib/libretro
-    cp -a built/vice_x128_libretro.so ${INSTALL}/usr/lib/libretro
+    # C64 is the only Commodore system left in the image. vice-lr stays
+    # in the core list so C64 can still load vice_x64. The PET, VIC-20,
+    # C128, and Plus/4 cores are built by the loop above and then left
+    # out of the install, because those systems are gone.
     cp -a built/vice_x64_libretro.so ${INSTALL}/usr/lib/libretro
-    cp -a built/vice_xplus4_libretro.so ${INSTALL}/usr/lib/libretro
-    cp -a built/vice_xvic_libretro.so ${INSTALL}/usr/lib/libretro
-    cp -a built/vice_xpet_libretro.so ${INSTALL}/usr/lib/libretro
 }

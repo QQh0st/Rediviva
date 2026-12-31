@@ -72,7 +72,9 @@
   AVAHI_DAEMON="yes"
 
 # build with NFS support (mounting nfs shares via the OS) (yes / no)
-  NFS_SUPPORT="yes"
+# NFS is off. nfs-utils and rpcbind leave the image. libtirpc stays,
+# because busybox still links against it.
+  NFS_SUPPORT="no"
 
 # build with Samba Client support (mounting samba shares via the OS) (yes / no)
   SAMBA_SUPPORT="no"

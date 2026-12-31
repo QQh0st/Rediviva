@@ -6,7 +6,7 @@ PKG_VERSION="1.0"
 PKG_LICENSE="custom"
 PKG_SITE=""
 PKG_URL=""
-PKG_DEPENDS_TARGET="toolchain rclone commander"
+PKG_DEPENDS_TARGET="toolchain commander"
 PKG_LONGDESC="OS Modules Package"
 PKG_TOOLCHAIN="manual"
 
@@ -22,9 +22,8 @@ makeinstall_target() {
 }
 
 post_makeinstall_target() {
-  case ${DEVICE} in
-    SM8650|SM8750) rm -f ${INSTALL}/usr/config/modules/*32bit* ;;
-  esac
+  # 32-bit RetroArch is not installed, so there is no *32bit* module
+  # script left to strip on any device.
 
   if [[ "${INSTALLER_SUPPORT}" != "yes" || "${DISPLAYSERVER}" != "wl" ]]; then
     rm -f ${INSTALL}/usr/config/modules/Install*

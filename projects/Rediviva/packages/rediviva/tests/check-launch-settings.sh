@@ -179,10 +179,10 @@ launch_setsettings() {
 expect_common() {
   local file="$1"
   local label="$2"
-  if ! grep -q '^video_filter = ""$' "${file}"; then
-    fail "${label} video_filter was not written empty"
+  # Unset videofilter writes nothing. A saved RetroArch filter stays.
+  if grep -q '^video_filter[[:space:]]*=' "${file}"; then
+    fail "${label} wrote video_filter when no launcher filter was chosen"
   fi
-  assert_eq "$(append_value video_filter "${file}")" "" "${label} video_filter empty"
   if grep -q 'filters/.*/video/$' "${file}" || grep -q 'filters/.*/video/"' "${file}"; then
     fail "${label} video_filter is a directory"
   fi
@@ -222,7 +222,8 @@ fi
 grep -q -- '--set-shader /tmp/shaders/crt/zfast-crt-hdmask.slangp' "${nes_dir}/stdout.txt" || fail "nes shader command"
 grep -q -- '--set-shader /tmp/shaders/crt/zfast-crt-hdmask.slangp' "${psx_dir}/stdout.txt" || fail "psx shader command"
 
-# A chosen filter still becomes a file path, 64-bit or 32-bit by core.
+# A chosen filter still becomes a file path. pcsx_rearmed is the aarch64
+# core, so PlayStation uses the 64-bit filter directory too.
 cp "${TEMPLATE}" "${WORK}/filter.cfg"
 printf '%s\n' 'nes.videofilter=Normal2x' 'psx.videofilter=Scanline' >> "${WORK}/filter.cfg"
 nes_f="$(launch_setsettings nes "${NES_ROM}" nestopia "${WORK}/filter.cfg")"
@@ -230,7 +231,114 @@ psx_f="$(launch_setsettings psx "${PSX_ROM}" pcsx_rearmed "${WORK}/filter.cfg")"
 assert_eq "$(append_value video_filter "${nes_f}/append.cfg")" \
   "/usr/share/retroarch/filters/64bit/video/Normal2x" "nes filter file"
 assert_eq "$(append_value video_filter "${psx_f}/append.cfg")" \
-  "/usr/share/retroarch/filters/32bit/video/Scanline" "psx filter file"
+  "/usr/share/retroarch/filters/64bit/video/Scanline" "psx filter file"
+assert_eq "$(append_value video_filter_dir "${nes_f}/append.cfg")" \
+  "/usr/share/retroarch/filters/64bit/video/" "nes filter dir"
+assert_eq "$(append_value audio_filter_dir "${psx_f}/append.cfg")" \
+  "/usr/share/retroarch/filters/64bit/audio" "psx audio filter dir"
+
+# Unset videofilter must leave the saved filter keys in retroarch.cfg.
+# Other launch keys, such as the shader and core paths, still update.
+UNSET_DIR="${WORK}/unset-filter"
+mkdir -p "${UNSET_DIR}/roms/savestates"
+cp "${RACFG}" "${UNSET_DIR}/retroarch.cfg"
+sed -i 's|^video_filter = .*|video_filter = "/usr/share/retroarch/filters/64bit/video/Normal2x"|' \
+  "${UNSET_DIR}/retroarch.cfg"
+J_CONF="${WORK}/system.cfg" \
+  UI_SERVICE="sway.service onion-launcher.service" \
+  QUIRK_DEVICE="dry-run" \
+  RETROARCH_PATH="${UNSET_DIR}" \
+  TMP_CONFIG="${UNSET_DIR}/append.cfg" \
+  SYSTEM_CONFIG="${WORK}/system.cfg" \
+  ROMS_DIR="${UNSET_DIR}/roms" \
+  BEZEL_DIR="${UNSET_DIR}/bezels" \
+  bash "${SETSETTINGS}" nes "${NES_ROM}" nestopia >"${UNSET_DIR}/stdout.txt"
+if grep -q '^video_filter[[:space:]]*=' "${UNSET_DIR}/append.cfg"; then
+  fail "unset filter wrote video_filter to the append config"
+fi
+grep -q '^video_filter_dir = "/usr/share/retroarch/filters/64bit/video"$' \
+  "${UNSET_DIR}/retroarch.cfg" || fail "unset filter lost video_filter_dir"
+grep -q '^audio_filter_dir = "/usr/share/retroarch/filters/64bit/audio"$' \
+  "${UNSET_DIR}/retroarch.cfg" || fail "unset filter lost audio_filter_dir"
+grep -q '^video_filter = "/usr/share/retroarch/filters/64bit/video/Normal2x"$' \
+  "${UNSET_DIR}/retroarch.cfg" || fail "unset filter lost the saved RetroArch filter"
+
+# A chosen launcher filter overrides the launch and still leaves the
+# saved retroarch.cfg keys in place.
+cp "${RACFG}" "${UNSET_DIR}/retroarch.cfg"
+sed -i 's|^video_filter = .*|video_filter = "/usr/share/retroarch/filters/64bit/video/Normal2x"|' \
+  "${UNSET_DIR}/retroarch.cfg"
+J_CONF="${WORK}/filter.cfg" \
+  UI_SERVICE="sway.service onion-launcher.service" \
+  QUIRK_DEVICE="dry-run" \
+  RETROARCH_PATH="${UNSET_DIR}" \
+  TMP_CONFIG="${UNSET_DIR}/append-chosen.cfg" \
+  SYSTEM_CONFIG="${WORK}/filter.cfg" \
+  ROMS_DIR="${UNSET_DIR}/roms" \
+  BEZEL_DIR="${UNSET_DIR}/bezels" \
+  bash "${SETSETTINGS}" nes "${NES_ROM}" nestopia >"${UNSET_DIR}/stdout-chosen.txt"
+grep -q '^video_filter = "/usr/share/retroarch/filters/64bit/video/Normal2x"$' \
+  "${UNSET_DIR}/retroarch.cfg" || fail "chosen filter deleted the saved RetroArch filter"
+grep -q '^video_filter_dir = "/usr/share/retroarch/filters/64bit/video"$' \
+  "${UNSET_DIR}/retroarch.cfg" || fail "chosen filter deleted video_filter_dir"
+
+# clear_setting matches the whole key. Clearing video_filter must keep
+# video_filter_dir.
+ANCHOR="${WORK}/anchor.cfg"
+cat > "${ANCHOR}" << 'EOF'
+video_filter = "Normal2x"
+video_filter_dir = "/usr/share/retroarch/filters/64bit/video"
+EOF
+# Load only the two helpers. setsettings.sh itself launches a game.
+eval "$(sed -n '/^function clear_setting()/,/^}/p; /^function flush_settings()/,/^}/p' "${SETSETTINGS}")"
+log() { :; }
+RETROARCH_CONFIG="${ANCHOR}"
+TMP_CONFIG="${WORK}/anchor-append.cfg"
+: > "${TMP_CONFIG}"
+clear_setting video_filter
+flush_settings
+if grep -q '^video_filter[[:space:]]*=' "${ANCHOR}"; then
+  fail "anchored clear left video_filter"
+fi
+grep -q '^video_filter_dir = "/usr/share/retroarch/filters/64bit/video"$' "${ANCHOR}" \
+  || fail "clearing video_filter deleted video_filter_dir"
+
+# Existing cards: restore a missing dir, rewrite the stock path, keep a
+# custom path, and leave a second run unchanged.
+POST="${REPO}/projects/Rediviva/packages/rediviva/sources/post-update"
+MIG="${WORK}/migrate.cfg"
+cat > "${MIG}" << 'EOF'
+audio_filter_dir = "~/.config/retroarch/filters/audio"
+video_filter = ""
+EOF
+bash "${POST}" --migrate-filters "${MIG}"
+grep -q '^video_filter_dir = "/usr/share/retroarch/filters/64bit/video"$' "${MIG}" \
+  || fail "migration did not restore missing video_filter_dir"
+grep -q '^audio_filter_dir = "/usr/share/retroarch/filters/64bit/audio"$' "${MIG}" \
+  || fail "migration did not rewrite the stock audio_filter_dir"
+cp "${MIG}" "${WORK}/migrate-once.cfg"
+bash "${POST}" --migrate-filters "${MIG}"
+cmp "${WORK}/migrate-once.cfg" "${MIG}" || fail "migration rerun was not a no-op"
+
+STOCK="${WORK}/migrate-stock.cfg"
+cat > "${STOCK}" << 'EOF'
+audio_filter_dir = "~/.config/retroarch/filters/audio"
+video_filter_dir = "~/.config/retroarch/filters/video"
+EOF
+bash "${POST}" --migrate-filters "${STOCK}"
+grep -q '^video_filter_dir = "/usr/share/retroarch/filters/64bit/video"$' "${STOCK}" \
+  || fail "migration did not rewrite the stock video_filter_dir"
+grep -q '^audio_filter_dir = "/usr/share/retroarch/filters/64bit/audio"$' "${STOCK}" \
+  || fail "migration did not rewrite the stock audio_filter_dir on the stock fixture"
+
+CUSTOM="${WORK}/migrate-custom.cfg"
+cat > "${CUSTOM}" << 'EOF'
+audio_filter_dir = "/storage/filters/audio"
+video_filter_dir = "/storage/filters/video"
+EOF
+cp "${CUSTOM}" "${WORK}/migrate-custom-before.cfg"
+bash "${POST}" --migrate-filters "${CUSTOM}"
+cmp "${WORK}/migrate-custom-before.cfg" "${CUSTOM}" || fail "migration rewrote a custom filter dir"
 
 # An explicit service choice still turns the translator on.
 cp "${TEMPLATE}" "${WORK}/ai.cfg"

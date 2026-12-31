@@ -31,9 +31,9 @@ HOME = ("ic-favorite", "ic-game", "ic-recent", "ic-setting")
 SETTINGS = (
     "shutdown", "restart", "upgrade", "language", "brightness", "wifi",
     "menusound", "sleeptimer", "rumble", "clock", "themes", "stickleds",
-    "bluetooth", "services", "retroarch32", "retroarch64", "scummvm",
-    "portmaster", "filemanager", "rclonebackup", "rclonerestore",
-    "mountnfs", "removedotfiles", "scanidtech", "scanscummvm",
+    "bluetooth", "services", "scummvm",
+    "portmaster", "filemanager",
+    "removedotfiles", "scanscummvm",
     "device", "system", "about", "audiooutput",
 )
 

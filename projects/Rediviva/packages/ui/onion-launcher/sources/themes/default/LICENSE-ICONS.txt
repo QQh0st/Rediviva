@@ -8,11 +8,11 @@ projects/Rediviva/packages/ui/onion-launcher/packs/Rediviva-icon-source/.
 
 Covered
 
-- svg/icon-*.svg (25 files) in Rediviva-icon-source. These are editable
+- svg/icon-*.svg (19 files) in Rediviva-icon-source. These are editable
   sources. The launcher does not load them.
-- settingsicons/icon-*-n.png and icon-*-f.png (50 files) in that same
+- settingsicons/icon-*-n.png and icon-*-f.png (46 files) in that same
   source directory. Normal is #A703F8. Focused is #FFFFFF.
-- sources/themes/default/icons/ (50 settings files, beside the separate
+- sources/themes/default/icons/ (46 settings files, beside the separate
   system and home pictures). These are the recolored copies installed with
   the image at /usr/share/onion-launcher/themes/default/icons/.
   Normal is #D8BC7E. Focused is #2B2A28. Size and alpha match the source PNGs.
@@ -58,7 +58,7 @@ Credits
 The source README that shipped with the SVGs says the drawings are original
 line art in the manner of Icons8 Dotted and CyberOnion [Atomic] by Aemiii91,
 and that they are not Icons8 assets. It describes the PortMaster picture as
-a ship's wheel and the RetroArch pictures as a gamepad marked 32 or 64.
+a ship's wheel.
 That README is Rediviva-icon-source/README.md. A conversation excerpt
 mentioned with those notes was not available to read for this commit, so
 this file does not treat that excerpt as verified.

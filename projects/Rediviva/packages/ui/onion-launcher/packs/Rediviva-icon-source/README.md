@@ -27,16 +27,10 @@ SVG sources in `svg/icon-{slug}.svg`.
 | icon-themes-n/f.png | Themes | Overlapping cards | from naming zip |
 | icon-bluetooth-n/f.png | Bluetooth | Bluetooth rune | from naming zip |
 | icon-services-n/f.png | Services | Two gears | from naming zip |
-| icon-retroarch32-n/f.png | Start RetroArch (32-bit) | Gamepad + 32 | from naming zip |
-| icon-retroarch64-n/f.png | Start RetroArch (64-bit) | Gamepad + 64 | from naming zip |
-| icon-scummvm-n/f.png | Start ScummVM | Point-and-click cursor | from naming zip |
+| icon-scummvm-n/f.png | ScummVM and Hide ScummVM | Point-and-click cursor | from naming zip |
 | icon-portmaster-n/f.png | PortMaster | Ship's wheel | from naming zip |
 | icon-filemanager-n/f.png | File Manager | Folder | guessed |
-| icon-rclonebackup-n/f.png | RCLONE Backup | Cloud + up arrow | from naming zip |
-| icon-rclonerestore-n/f.png | RCLONE Restore | Cloud + down arrow | from naming zip |
-| icon-mountnfs-n/f.png | Mount NFS | Drive + network nodes | from naming zip |
 | icon-removedotfiles-n/f.png | Remove ._ Files | Document with ._ + X | guessed |
-| icon-scanidtech-n/f.png | Scan id Tech Games | Crosshair + magnifier | from naming zip |
 | icon-scanscummvm-n/f.png | Scan ScummVM Games | Cursor + magnifier | guessed |
 
 ## Palette
@@ -46,8 +40,8 @@ SVG sources in `svg/icon-{slug}.svg`.
 
 ## Layout
 ```
-settingsicons/     50 PNGs (25 n + 25 f)
-svg/               25 SVG sources
+settingsicons/     46 PNGs (23 n + 23 f)
+svg/               19 SVG sources
 make_clock_icon.py renders svg/icon-clock.svg into both pairs
 make_stickleds_icon.py renders svg/icon-stickleds.svg into both pairs
 make_upgrade_icon.py draws svg/icon-upgrade.svg into both pairs

@@ -484,7 +484,8 @@ static const IconMap ICON_MAP[] = {
     {"satellaview", "satella"},
     {"pc", "dos"},
     /* Same-hardware folders. The theme id is not the artwork filename.
-       genesis-h is not one of these: the shipped theme id is genh. */
+       Hack folders are no longer created. These maps stay so a leftover
+       folder on a card still resolves to the matching console art. */
     {"megadrivejp", "md"},
     {"genh", "md"},
     {"megadriveh", "md"},
@@ -603,23 +604,16 @@ void catalog_system_label(const System *system, char *dst, size_t dst_len)
         {"tg16cd", "TG-CD"},
         /* Remaining systems. Long es_systems full names would clip in a
            160 px column, so each one gets a short caption here. */
-        {"3do", "3DO"},
         {"amiga", "Amiga"},
         {"amigacd32", "Amiga CD32"},
         {"amstradcpc", "Amstrad CPC"},
         {"arduboy", "Arduboy"},
         {"atari5200", "Atari 5200"},
         {"atari7800", "Atari 7800"},
-        {"atarijaguar", "Jaguar"},
         {"atarilynx", "Lynx"},
         {"atarist", "Atari ST"},
         {"atomiswave", "Atomiswave"},
-        {"bbcmicro", "BBC Micro"},
-        {"bk", "BK"},
-        {"c128", "C128"},
-        {"c16", "C16"},
         {"c64", "C64"},
-        {"cdi", "CD-i"},
         {"channelf", "Channel F"},
         {"colecovision", "Coleco"},
         {"cps1", "CPS-I"},
@@ -631,16 +625,11 @@ void catalog_system_label(const System *system, char *dst, size_t dst_len)
         {"easyrpg", "EasyRPG"},
         {"fds", "FDS"},
         {"gamegear", "Game Gear"},
-        {"gp32", "GP32"},
         {"idtech", "iDtech"},
         {"intellivision", "Intellivision"},
-        {"j2me", "J2ME"},
-        {"macintosh", "Macintosh"},
         {"mastersystem", "Master System"},
         {"megacd", "Mega CD"},
         {"megaduck", "Mega Duck"},
-        {"moto", "MO/TO"},
-        {"mplayer", "Media Player"},
         {"msx", "MSX"},
         {"msx2", "MSX 2"},
         {"n64dd", "N64DD"},
@@ -649,12 +638,7 @@ void catalog_system_label(const System *system, char *dst, size_t dst_len)
         {"neocd", "Neo Geo CD"},
         {"neogeo", "Neo Geo"},
         {"odyssey2", "Odyssey 2"},
-        {"palm", "Palm OS"},
         {"pc", "DOS"},
-        {"pc-8800", "PC-8800"},
-        {"pc-9800", "PC-9800"},
-        {"pcfx", "PC-FX"},
-        {"pet", "PET"},
         {"pokemini", "Poke Mini"},
         {"ports", "Ports"},
         {"pspminis", "PSP Minis"},
@@ -670,15 +654,10 @@ void catalog_system_label(const System *system, char *dst, size_t dst_len)
         {"tic-80", "TIC-80"},
         {"uzebox", "Uzebox"},
         {"vectrex", "Vectrex"},
-        {"vic20", "VIC-20"},
         {"videopac", "VideoPac"},
         {"vircon32", "Vircon32"},
         {"virtualboy", "Virtual Boy"},
         {"wasm4", "WASM-4"},
-        {"x1", "X1"},
-        {"x68000", "X68000"},
-        {"zmachine", "Z-machine"},
-        {"zx81", "ZX81"},
         {"zxspectrum", "ZX Spectrum"},
         {NULL, NULL}
     };
@@ -926,62 +905,6 @@ int catalog_system_has_content(const System *system, const char *rom_prefix)
     if (!dir_exists(system->path))
         return 0;
     return catalog_folder_has_games(system->path, system->extensions);
-}
-
-static int tool_has(const char *folded, const char *needle)
-{
-    return folded && needle && strstr(folded, needle) != NULL;
-}
-
-int catalog_tool_order(const char *label)
-{
-    char folded[192];
-    str_tolower_copy(folded, sizeof(folded), label ? label : "");
-    if (tool_has(folded, "retroarch"))
-        return 0;
-    if (tool_has(folded, "start") && tool_has(folded, "scummvm"))
-        return 1;
-    if (tool_has(folded, "portmaster") || tool_has(folded, "port master"))
-        return 2;
-    if (tool_has(folded, "file manager") || tool_has(folded, "filemanager"))
-        return 3;
-    if (tool_has(folded, "rclone") && tool_has(folded, "backup"))
-        return 4;
-    if (tool_has(folded, "rclone") && tool_has(folded, "restore"))
-        return 5;
-    if (tool_has(folded, "nfs"))
-        return 6;
-    if (tool_has(folded, "remove") || tool_has(folded, "._"))
-        return 7;
-    if (tool_has(folded, "id tech") || tool_has(folded, "idtech"))
-        return 8;
-    if (tool_has(folded, "scummvm"))
-        return 9;
-    return 100;
-}
-
-void catalog_tool_icon(const char *label, char *dst, size_t dst_len)
-{
-    char folded[192];
-    const char *stem = "tool";
-    str_tolower_copy(folded, sizeof(folded), label ? label : "");
-    if (tool_has(folded, "retroarch"))
-        stem = "retroarch";
-    else if (tool_has(folded, "scummvm"))
-        stem = "scummvm";
-    else if (tool_has(folded, "portmaster") || tool_has(folded, "port master"))
-        stem = "ports";
-    else if (tool_has(folded, "file manager") || tool_has(folded, "filemanager"))
-        stem = "folder";
-    else if (tool_has(folded, "rclone"))
-        stem = "rclone";
-    else if (tool_has(folded, "nfs"))
-        stem = "nfs";
-    else if (tool_has(folded, "remove") || tool_has(folded, "._"))
-        stem = "clean";
-    else if (tool_has(folded, "scan") || tool_has(folded, "id tech") || tool_has(folded, "idtech"))
-        stem = "scan";
-    str_copy(dst, dst_len, stem);
 }
 
 static int game_compare(const void *a, const void *b)
