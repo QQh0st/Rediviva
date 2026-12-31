@@ -150,7 +150,7 @@ The battery role is loaded. The clock and the percent are drawn with the hint fo
 
 Default sets every role to `bold: false` because the Roboto files already have their weight. `bold: true` calls `TTF_SetFontStyle` with synthetic bold. Leave it off for Roboto Medium and Roboto Bold.
 
-This image builds SDL2_ttf 2.20.2. It can open a font and cannot set a variable-font axis. Use a static `.ttf` or `.otf`.
+This image builds SDL2_ttf 2.20.2. It can open a font and cannot set a variable-font axis. A static `.ttf` or `.otf` is the usual choice. Pixelify Sans, Fredoka, and Lora ship as the variable files named in Fonts you can use without shipping a file. SDL2_ttf opens the default instance of those files.
 
 ### battery
 
@@ -343,24 +343,31 @@ Put `.ttf` or `.otf` files in the theme's `fonts/` folder. In `theme.json`, `fil
 1. `<theme>/fonts/<file>`
 2. `<theme>/<file>`
 3. `$ONION_SHARE/fonts/<file>` (on the image, `/usr/share/onion-launcher/fonts/<file>`)
-4. `/usr/share/onion-launcher/fonts/<file>` (Roboto and Exo 2)
+4. `/usr/share/onion-launcher/fonts/<file>` (the shared launcher fonts)
 5. `/usr/share/fonts/liberation/<file>`
 6. `/usr/share/fonts/truetype/noto-cjk/<file>`
 
-If that name is not a real file, the role uses `Exo2-Bold.ttf` from the launcher fonts, then from `$ONION_SHARE/fonts`. A wrong name shows Exo 2, the face shipped for that job. Name `NotoSansCJKsc-Regular.otf` or `LiberationSans-Regular.ttf` when you want those faces.
+If that name is not a real file, the role uses `Exo2-Bold.ttf` from the launcher fonts, then from `$ONION_SHARE/fonts`. A missing or misspelled file name falls through to `Exo2-Bold.ttf`. Name `NotoSansCJKsc-Regular.otf` or `LiberationSans-Regular.ttf` when you want those faces.
 
 Include the font's license file in the theme folder.
 
 ## Fonts you can use without shipping a file
 
-The same directories as above, and no others. Fonts installed somewhere else cannot be named from `theme.json`.
+The same directories as above, and no others. Fonts installed somewhere else cannot be named from `theme.json`. A theme can name these files without adding a copy.
 
-Launcher fonts, installed from `projects/Rediviva/packages/ui/onion-launcher/sources/fonts/` to `/usr/share/onion-launcher/fonts/`:
+Launcher fonts, installed from `projects/Rediviva/packages/ui/onion-launcher/sources/fonts/` to `/usr/share/onion-launcher/fonts/`. All of these are SIL Open Font License 1.1:
 
-* `Roboto-Regular.ttf`
-* `Roboto-Medium.ttf`
-* `Roboto-Bold.ttf`
-* `Exo2-Bold.ttf`
+* Roboto Regular, Medium, and Bold: `Roboto-Regular.ttf`, `Roboto-Medium.ttf`, `Roboto-Bold.ttf`
+* Exo 2 Bold: `Exo2-Bold.ttf`
+* Inter Regular, Medium, and Bold: `Inter-Regular.ttf`, `Inter-Medium.ttf`, `Inter-Bold.ttf`
+* IBM Plex Mono Regular and SemiBold: `IBMPlexMono-Regular.ttf`, `IBMPlexMono-SemiBold.ttf`
+* Atkinson Hyperlegible Regular and Bold: `AtkinsonHyperlegible-Regular.ttf`, `AtkinsonHyperlegible-Bold.ttf`
+* Pixelify Sans: `PixelifySans[wght].ttf`
+* Fredoka: `Fredoka[wdth,wght].ttf`
+* Barlow Condensed Regular and Medium: `BarlowCondensed-Regular.ttf`, `BarlowCondensed-Medium.ttf`
+* Lora: `Lora[wght].ttf`
+
+Theme Creator offers those families. Pixelify Sans, Fredoka, and Lora are variable files. The launcher opens the default instance.
 
 Noto Sans CJK Simplified Chinese 2.004, from the `noto-sans-cjk` package. The image pulls it in with `PKG_FONTS="corefonts noto-sans-cjk"`:
 
@@ -381,7 +388,9 @@ Liberation fonts 2.1.5, from `liberation-fonts-ttf`, which `corefonts` installs 
 * `LiberationMono-Italic.ttf`
 * `LiberationMono-BoldItalic.ttf`
 
-Roboto is version 3.015. Provenance, the source commit, and the SHA256 sums are in `projects/Rediviva/packages/ui/onion-launcher/sources/fonts/README.txt`, installed beside the fonts. The OFL texts are indexed in [LICENSE.md](../LICENSE.md).
+Default uses Roboto 3.015, static files, from `projects/Rediviva/packages/ui/onion-launcher/sources/themes/default/theme.json`. Roboto Medium is the title face. Roboto Regular is the list, hint, and system-grid face. The battery role also names Roboto Medium. The clock and the percent are drawn with the hint font, so that line is Roboto Regular on Default.
+
+Provenance, the source commit, and the SHA256 sums are in `projects/Rediviva/packages/ui/onion-launcher/sources/fonts/README.txt`, installed beside the fonts. The OFL texts are indexed in [LICENSE.md](../LICENSE.md).
 
 ## Music
 
@@ -401,13 +410,13 @@ A saved path that points at the retired Builtin or Dusk folders loads Default. T
 
 ## Licenses for shared themes
 
-Default's system pictures and home pictures are CC BY 4.0. Its settings icons are CC0 1.0. Roboto and Exo 2 are SIL Open Font License 1.1. The index is [LICENSE.md](../LICENSE.md). If you reuse Default art in your own theme, keep the attribution file with it (`CC-BY-4.0.txt` for the system and home pictures, `CC0-1.0.txt` for the settings icons).
+Default's system pictures and home pictures are CC BY 4.0. Its settings icons are CC0 1.0. The shared launcher fonts are SIL Open Font License 1.1. The index is [LICENSE.md](../LICENSE.md). If you reuse Default art in your own theme, keep the attribution file with it (`CC-BY-4.0.txt` for the system and home pictures, `CC0-1.0.txt` for the settings icons).
 
 The Default menu track is also CC BY 4.0. Its note is `LICENSE-BGM.txt` in the Default folder.
 
 ## About the Default theme
 
-A fresh image installs this folder at `/usr/share/onion-launcher/themes/default/` and opens it when `current-theme` is missing. There is no `backgrounds/` directory and no font file inside the theme. Title and the battery role name `Roboto-Medium.ttf`. List, hint, and grid name `Roboto-Regular.ttf`. Those files live in `/usr/share/onion-launcher/fonts/`.
+A fresh image installs this folder at `/usr/share/onion-launcher/themes/default/` and opens it when `current-theme` is missing. There is no `backgrounds/` directory and no font file inside the theme. Title and the battery role name `Roboto-Medium.ttf`. List, hint, and grid name `Roboto-Regular.ttf`. Those files live in `/usr/share/onion-launcher/fonts/`. The clock and the percent use the hint font, so that line is Roboto Regular on Default.
 
 `icons/` has 46 settings pictures (`icon-<slug>-n.png` and `icon-<slug>-f.png`), 48x48. `-n` is champagne gold `#D8BC7E`. `-f` is charcoal `#2B2A28`, for the orchid selection. That set is CC0 1.0: `CC0-1.0.txt` and `LICENSE-ICONS.txt`. The SVG originals are in `projects/Rediviva/packages/ui/onion-launcher/packs/Rediviva-icon-source/` and are not installed.
 

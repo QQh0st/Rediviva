@@ -3,6 +3,14 @@
 
 Rediviva is a custom Linux firmware for Allwinner H700 handhelds with a 4:3 640×480 display. It is a full system image that can replace the Stock OS in whole.
 
+* OnionOS-style launcher with Recents and save-state previews.
+* Uses your existing `gamelist.xml`, with no re-scraping.
+* Create Theme in Settings, directly below Themes.
+* System Upgrade on the device, under Settings, System.
+* Hotkeys: [docs/hotkeys.md](docs/hotkeys.md).
+
+The tree is a fork of [ROCKNIX](https://github.com/ROCKNIX/distribution). The interface takes its layout and navigation from [OnionOS](https://github.com/OnionUI/Onion), and the system underneath includes changes made for this H700 hardware.
+
 ## Demo
 
 Watch the [Rediviva v0.1.0 Demo: OnionOS-Style CFW for Anbernic RG35XX & RG40XX (H700)](https://youtu.be/jaALbLwtB9A) on YouTube.
@@ -22,22 +30,14 @@ Watch the [Rediviva v0.1.0 Demo: OnionOS-Style CFW for Anbernic RG35XX & RG40XX 
 
 The three tested models cover all three RAM variants and hardware features in this family. The other five models are built into the same image and expected to work, though they have not been confirmed on hardware yet.
 
-Rediviva was made in collaboration with AI. It uses AI-generated music, artwork, and code, carefully guided and curated by the maintainer.
+## Before you flash
 
-The tree is a fork of [ROCKNIX](https://github.com/ROCKNIX/distribution). The interface takes its layout and navigation from [OnionOS](https://github.com/OnionUI/Onion), and the system underneath includes changes made for this H700 hardware.
-
-## Name
-
-Rediviva is named for *Lewisia rediviva*, the bitterroot. The plant has an edible root, it grows in rocky ground, and the species name means it comes back after drying out.
-
-## Goal
-
-* A full firmware image for 4:3 640×480 Allwinner H700 handhelds, with ROCKNIX as the base.
-* An OnionOS-inspired launcher and game browser, laid out for 640×480.
-* Bring your own card. Rediviva uses EmulationStation-style ROM folders and reads your existing `gamelist.xml`, so a card set up on another EmulationStation-based firmware works in TF2 as is, with no re-scraping or renaming.
-* Fully themeable! Change the colors, fonts, icons, backgrounds, and menu music with a folder on the SD card. See [docs/theming.md](docs/theming.md).
-* H700-specific fixes kept in the system under that interface.
-* Performance optimizations and defaults that are made easier by targeting a single SoC.
+* Use Rediviva Flasher (Windows x64, or the Linux x64 AppImage) to make your card. It writes the device tree and, on LPDDR3/DDR3 models, the right bootloader, so plain image writers like balenaEtcher or Raspberry Pi Imager won't make a bootable card. Advanced users can follow the [manual flashing guide](https://github.com/QQh0st/Rediviva-Flasher/blob/main/docs/manual-flashing.md) instead.
+* The Windows build isn't code signed yet, so SmartScreen may warn the first time. Choose More info, then Run anyway.
+* Choose the model printed on the case for the pairs software can't tell apart (RG35XX Pro / RG35XX H, RG40XX V / RG40XX H, RG28XX / RG35XX Plus).
+* No in-place upgrade from ROCKNIX. Reflash and copy your files back.
+* Flash a spare microSD card. Your stock card is untouched, so you can switch back by swapping cards.
+* Known issues for each version are in the [release notes](https://github.com/QQh0st/Rediviva/releases).
 
 ## Flashing
 
@@ -46,14 +46,11 @@ The supported tool is [Rediviva Flasher](https://github.com/QQh0st/Rediviva-Flas
 * Firmware images: https://github.com/QQh0st/Rediviva/releases
 * Flasher releases: https://github.com/QQh0st/Rediviva-Flasher/releases
 
-## Known issues
+### Updating
 
-* Only Rediviva Flasher can make a bootable card for now. Rediviva ships one image for all models, and the flasher writes the device tree and, on LPDDR3/DDR3 handhelds, the DDR3 bootloader. balenaEtcher, Raspberry Pi Imager, and other plain image writers do not, so their cards will not boot.
-* Rediviva Flasher runs on Windows x64 only.
-* Rediviva Flasher is not code signed yet, so Windows SmartScreen may warn the first time you run it. Choose More info, then Run anyway.
-* Software cannot tell some models apart (RG35XX Pro / RG35XX H, RG40XX V / RG40XX H, RG28XX / RG35XX Plus). Choose the model printed on the case when flashing.
-* No in-place upgrade from ROCKNIX. Reflash and copy your files back.
-* In Recents, a game's preview screenshot does not always update after entering and exiting that game several times in a row. The save state itself is current; only the preview picture is stale.
+To update without reflashing, open Settings, System, System Upgrade. Check for upgrade, then Download & stage upgrade. The handheld reboots to install.
+
+You can also copy the update `.tar` from the releases page into `/storage/.update/` and reboot. The file name starts with `Rediviva`.
 
 ## Your games
 
@@ -65,7 +62,25 @@ Rediviva uses the same ROM folder layout as EmulationStation: a `roms` folder wi
 
 Details on which fields are used: [gamelist.md](projects/Rediviva/packages/ui/onion-launcher/docs/gamelist.md).
 
+## Hotkeys
+
+A is the east button. B is the south button. Hold M, then press the other button.
+
+| Buttons | Action |
+| --- | --- |
+| M + X | Open the in-game menu |
+| M + Start, twice within 3 seconds | Exit a game |
+| M + R1 | Save state |
+| M + L1 | Load state |
+| M + Volume + / Volume - | Brightness |
+
+The full list is in [docs/hotkeys.md](docs/hotkeys.md).
+
 ## Theme
+
+Open Settings, Create Theme, directly below Themes. Pick a background, accent colors, font, and text size. Hide the battery, clock, or Wi-Fi indicators. Preview live, then save it as your own theme. Colors are filtered for readable contrast, and custom hex colors are allowed.
+
+Artists who want full control of icons, backgrounds, menu music, and layout can use [docs/theming.md](docs/theming.md).
 
 Default ships in every image. It uses a warm charcoal background, ivory text, and orchid pink and champagne gold accents. You can switch themes in Settings, Themes.
 
@@ -76,27 +91,28 @@ Default ships in every image. It uses a warm charcoal background, ivory text, an
 | Orchid pink | `#E8A0CC` | Filled selection |
 | Champagne gold | `#D8BC7E` | Secondary labels and fallback icons |
 
-To make your own theme, see [docs/theming.md](docs/theming.md).
-
 ## Samba
 
 Log in as `root` with the root password. Guest access is not supported.
 
 Share names and how to turn Samba on are in the [SSH and Samba](https://github.com/QQh0st/Rediviva-Flasher/blob/main/docs/flashing.md#ssh-and-samba) section of the flashing guide.
 
-### Fonts
+## Getting help
 
-Default uses Roboto 3.015, static files, from `projects/Rediviva/packages/ui/onion-launcher/sources/themes/default/theme.json`. Roboto Medium is the title face. Roboto Regular is the list, hint, and system-grid face. The battery role also names Roboto Medium. The clock and the percent are drawn with the hint font, so that line is Roboto Regular on Default.
+Open an issue at https://github.com/QQh0st/Rediviva/issues and include your model and Rediviva version. The version is shown in Settings, System, About.
 
-A theme can name these files without adding a copy. They are the only directories the font resolver searches outside the theme:
+## Goal
 
-* Launcher fonts in `/usr/share/onion-launcher/fonts/`: `Roboto-Regular.ttf`, `Roboto-Medium.ttf`, `Roboto-Bold.ttf`, `Exo2-Bold.ttf`
-* Noto Sans CJK Simplified Chinese 2.004: `NotoSansCJKsc-Regular.otf` in `/usr/share/fonts/truetype/noto-cjk/`
-* Liberation fonts 2.1.5 in `/usr/share/fonts/liberation/`: `LiberationSans-Regular.ttf`, `LiberationSans-Bold.ttf`, `LiberationSans-Italic.ttf`, `LiberationSans-BoldItalic.ttf`, `LiberationSerif-Regular.ttf`, `LiberationSerif-Bold.ttf`, `LiberationSerif-Italic.ttf`, `LiberationSerif-BoldItalic.ttf`, `LiberationMono-Regular.ttf`, `LiberationMono-Bold.ttf`, `LiberationMono-Italic.ttf`, `LiberationMono-BoldItalic.ttf`
+* A full firmware image for 4:3 640×480 Allwinner H700 handhelds, with ROCKNIX as the base.
+* An OnionOS-inspired launcher and game browser, laid out for 640×480.
+* Bring your own card. Rediviva uses EmulationStation-style ROM folders and reads your existing `gamelist.xml`, so a card set up on another EmulationStation-based firmware works in TF2 as is, with no re-scraping or renaming.
+* Fully themeable! Use Theme Creator on the device, or change the colors, fonts, icons, backgrounds, and menu music with a folder on the SD card. See [docs/theming.md](docs/theming.md).
+* H700-specific fixes kept in the system under that interface.
+* Performance optimizations and defaults that are made easier by targeting a single SoC.
 
-A missing or misspelled file name falls through to `Exo2-Bold.ttf`.
+## Name
 
-Details and how to add your own fonts: [docs/theming.md](docs/theming.md).
+Rediviva is named for *Lewisia rediviva*, the bitterroot. The plant has an edible root, it grows in rocky ground, and the species name means it comes back after drying out.
 
 ## License
 
@@ -105,5 +121,7 @@ The license index for this image is [LICENSE.md](LICENSE.md).
 ## Credits
 
 This project rests on work from OnionOS, ROCKNIX, JELOS, CoreELEC, LibreELEC, and the other open source projects in this tree.
+
+Rediviva was made in collaboration with AI. It uses AI-generated music, artwork, and code, carefully guided and curated by the maintainer.
 
 Header image: Rediviva Art Deco bitterroot, CC BY 4.0, AI-generated with Grok Imagine. License and provenance are in [LICENSE.md](LICENSE.md#art-deco-poster).
