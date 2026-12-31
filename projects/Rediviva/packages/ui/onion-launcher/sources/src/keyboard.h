@@ -36,6 +36,9 @@ KeyboardAction keyboard_action(const Keyboard *kb, int row, int col, char *ch);
 void keyboard_move(Keyboard *kb, int dx, int dy);
 /* Apply the focused key. Returns 1 when Confirm was pressed. */
 int keyboard_press(Keyboard *kb);
+/* Apply Space, Delete, Shift, Sym, or Confirm without moving focus.
+   Returns 1 when Confirm was pressed. */
+int keyboard_shortcut(Keyboard *kb, KeyboardAction action);
 void keyboard_type(Keyboard *kb, char letter);
 void keyboard_delete(Keyboard *kb);
 

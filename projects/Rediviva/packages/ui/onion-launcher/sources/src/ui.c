@@ -269,6 +269,11 @@ typedef struct App {
     int key_outline_letter_h;
     int key_outline_action_w;
     int key_outline_action_h;
+    /* Badge outlines, one cached texture per badge width. */
+    SDL_Texture *badge_outline[8];
+    int badge_outline_w[8];
+    int badge_outline_h;
+    SDL_Texture *wifi_glyph;
     ThemeDraft draft;
     HexEdit hex;
     int creator_row;
@@ -278,6 +283,22 @@ typedef struct App {
     char saved_theme_dir[512];
     int apply_choice; /* 0 apply, 1 keep current */
     int font_caption_mode; /* 1 when Large is held at medium on Home and Systems */
+    char logged_list_font[512];
+    int logged_list_size;
+    /* Preview fonts stay open until the creator closes or the size changes. */
+    struct PreviewFontSlot {
+        int used;
+        int font_index;
+        int text_size;
+        int medium_hold;
+        TTF_Font *font;
+        TTF_Font *font_small;
+        TTF_Font *font_grid;
+        TTF_Font *font_grid3;
+        TTF_Font *font_grid3_small;
+        TTF_Font *font_title;
+        TTF_Font *font_battery;
+    } preview_fonts[18];
     TexCache cache[96];
     TextCache text_cache[TEXT_CACHE_SLOTS];
     unsigned text_clock;
@@ -608,6 +629,23 @@ static void close_font(TTF_Font **font)
     }
 }
 
+static void close_preview_fonts(App *app)
+{
+    int i;
+    if (!app)
+        return;
+    for (i = 0; i < 18; i++) {
+        close_font(&app->preview_fonts[i].font);
+        close_font(&app->preview_fonts[i].font_small);
+        close_font(&app->preview_fonts[i].font_grid);
+        close_font(&app->preview_fonts[i].font_grid3);
+        close_font(&app->preview_fonts[i].font_grid3_small);
+        close_font(&app->preview_fonts[i].font_title);
+        close_font(&app->preview_fonts[i].font_battery);
+        memset(&app->preview_fonts[i], 0, sizeof(app->preview_fonts[i]));
+    }
+}
+
 /* Large text stays on list views and Game Info. Home, Recents, and the
    Systems grid keep the medium caption sizes. */
 static int view_keeps_medium_captions(const App *app)
@@ -644,10 +682,15 @@ static void open_fonts(App *app)
         app->font = open_role_font(&app->theme.title, list_size);
     if (app->font) {
         const char *family = TTF_FontFaceFamilyName(app->font);
-        fprintf(stderr, "onion-launcher: list font %s (%s) bold=%d outline=%d\n",
-                family ? family : "unknown",
-                app->theme.list.file[0] ? app->theme.list.file : "?",
-                app->theme.list.bold, app->theme.list.outline);
+        const char *file = app->theme.list.file[0] ? app->theme.list.file : "?";
+        /* Journal the list font only when the launcher's real face changes. */
+        if (strcmp(app->logged_list_font, file) != 0 || app->logged_list_size != list_size) {
+            fprintf(stderr, "onion-launcher: list font %s (%s) bold=%d outline=%d\n",
+                    family ? family : "unknown", file,
+                    app->theme.list.bold, app->theme.list.outline);
+            str_copy(app->logged_list_font, sizeof(app->logged_list_font), file);
+            app->logged_list_size = list_size;
+        }
     }
 
     app->font_small = open_role_font(&app->theme.hint, small_size);
@@ -717,6 +760,16 @@ static void clear_cache(App *app)
     app->key_outline_letter_h = 0;
     app->key_outline_action_w = 0;
     app->key_outline_action_h = 0;
+    for (i = 0; i < 8; i++) {
+        if (app->badge_outline[i])
+            SDL_DestroyTexture(app->badge_outline[i]);
+        app->badge_outline[i] = NULL;
+        app->badge_outline_w[i] = 0;
+    }
+    app->badge_outline_h = 0;
+    if (app->wifi_glyph)
+        SDL_DestroyTexture(app->wifi_glyph);
+    app->wifi_glyph = NULL;
 }
 
 static SDL_Texture *recolor_texture(App *app, const char *path);
@@ -2363,6 +2416,7 @@ static void app_shutdown(App *app)
     free(app->info_lines);
     app->info_lines = NULL;
     clear_cache(app);
+    close_preview_fonts(app);
     if (app->font)
         TTF_CloseFont(app->font);
     if (app->font_small)
@@ -3075,13 +3129,106 @@ static SDL_Color contrast_fill(SDL_Color fill, SDL_Color background)
     return fill;
 }
 
-/* Wi-Fi mark drawn in the theme hint/icon color. Three arcs and a dot. */
+#define WIFI_ICON 18
+
+static float clampf(float value, float lo, float hi)
+{
+    if (value < lo)
+        return lo;
+    if (value > hi)
+        return hi;
+    return value;
+}
+
+/* Distance to a 90-degree arc with round caps. Angles are 45 to 135 degrees. */
+static float dist_wifi_arc(float px, float py, float cx, float cy, float radius)
+{
+    float dx = px - cx;
+    float dy = cy - py;
+    float ang = atan2f(dy, dx);
+    float r = sqrtf(dx * dx + dy * dy);
+    float a0 = 45.0f * (float)M_PI / 180.0f;
+    float a1 = 135.0f * (float)M_PI / 180.0f;
+    float ex;
+    float ey;
+    float d0;
+    float d1;
+
+    if (ang >= a0 && ang <= a1)
+        return fabsf(r - radius);
+    ex = cx + radius * cosf(a0);
+    ey = cy - radius * sinf(a0);
+    d0 = sqrtf((px - ex) * (px - ex) + (py - ey) * (py - ey));
+    ex = cx + radius * cosf(a1);
+    ey = cy - radius * sinf(a1);
+    d1 = sqrtf((px - ex) * (px - ex) + (py - ey) * (py - ey));
+    return d0 < d1 ? d0 : d1;
+}
+
+/* White Wi-Fi fan with per-pixel coverage. Tint happens at draw time. */
+static SDL_Texture *make_wifi_glyph(SDL_Renderer *renderer)
+{
+    SDL_Surface *surface;
+    SDL_Texture *tex;
+    int x;
+    int y;
+    const float size = (float)WIFI_ICON;
+    const float cx = size * 0.5f;
+    const float cy = size * 0.84f;
+    const float stroke = size * 0.11f;
+    const float dot_r = size * 0.09f;
+    const float radii[3] = {size * 0.30f, size * 0.53f, size * 0.76f};
+
+    if (!renderer)
+        return NULL;
+    surface = SDL_CreateRGBSurfaceWithFormat(0, WIFI_ICON, WIFI_ICON, 32, SDL_PIXELFORMAT_RGBA32);
+    if (!surface)
+        return NULL;
+    SDL_LockSurface(surface);
+    for (y = 0; y < WIFI_ICON; y++) {
+        unsigned char *row = (unsigned char *)surface->pixels + y * surface->pitch;
+        for (x = 0; x < WIFI_ICON; x++) {
+            float px = (float)x + 0.5f;
+            float py = (float)y + 0.5f;
+            float dist = sqrtf((px - cx) * (px - cx) + (py - cy) * (py - cy)) - dot_r;
+            float coverage;
+            int i;
+            unsigned char *pixel = row + x * 4;
+            for (i = 0; i < 3; i++) {
+                float arc = dist_wifi_arc(px, py, cx, cy, radii[i]) - stroke * 0.5f;
+                if (arc < dist)
+                    dist = arc;
+            }
+            coverage = clampf(0.5f - dist, 0.0f, 1.0f);
+            pixel[0] = 255;
+            pixel[1] = 255;
+            pixel[2] = 255;
+            pixel[3] = (unsigned char)(coverage * 255.0f + 0.5f);
+        }
+    }
+    SDL_UnlockSurface(surface);
+    tex = SDL_CreateTextureFromSurface(renderer, surface);
+    SDL_FreeSurface(surface);
+    if (tex)
+        SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+    return tex;
+}
+
+/* Wi-Fi fan, 18 px, tinted with the status ink. Cached until the renderer resets. */
 static void draw_wifi_glyph(App *app, int cx, int cy, SDL_Color ink)
 {
-    SDL_SetRenderDrawColor(app->renderer, ink.r, ink.g, ink.b, 255);
-    ring(app->renderer, cx, cy + 4, 9, 2, 1);
-    ring(app->renderer, cx, cy + 4, 6, 2, 1);
-    disc(app->renderer, cx, cy + 6, 2);
+    SDL_Rect dest;
+    if (!app->wifi_glyph)
+        app->wifi_glyph = make_wifi_glyph(app->renderer);
+    if (!app->wifi_glyph)
+        return;
+    dest.x = cx - WIFI_ICON / 2;
+    dest.y = cy - WIFI_ICON / 2;
+    dest.w = WIFI_ICON;
+    dest.h = WIFI_ICON;
+    SDL_SetTextureColorMod(app->wifi_glyph, ink.r, ink.g, ink.b);
+    SDL_SetTextureAlphaMod(app->wifi_glyph, 255);
+    SDL_RenderCopy(app->renderer, app->wifi_glyph, NULL, &dest);
 }
 
 /* Clock, percent, and a battery drawn in code, right-aligned in the top bar.
@@ -3140,7 +3287,8 @@ static void draw_battery_widget(App *app)
         int wifi_x = text_right - text_w - 16;
         if (wifi_x < 16)
             wifi_x = 16;
-        draw_wifi_glyph(app, wifi_x, 24, ink);
+        /* 18 px fan, vertically centered with the clock at y=30. */
+        draw_wifi_glyph(app, wifi_x, 30, ink);
     }
 }
 
@@ -3153,11 +3301,11 @@ static const char *footer_legend(const App *app)
     if (app->view == VIEW_INFO)
         return app->info_can_scroll ? "A Launch  |  B Back  |  Up/Down Scroll" : "A Launch  |  B Back";
     if (app->view == VIEW_KEYPAD)
-        return "A Type    B Back";
+        return "A Type | B Back";
     if (app->view == VIEW_HEX)
         return "A Done  |  B Back";
     if (app->view == VIEW_THEME_CREATE)
-        return "A Select  |  B Back  |  Y Half";
+        return "A Select | B Back | Y Half | L1/R1 Screen";
     if (app->view == VIEW_THEME_APPLY)
         return "A Choose  |  B Back";
     if (app->view == VIEW_HOME || app->view == VIEW_SYSTEMS)
@@ -3187,9 +3335,18 @@ static void draw_onion_footer(App *app, const char *legend, const char *page_tex
         int legend_w = 0;
         int legend_h = 0;
         int clip = 0;
-        if (TTF_SizeUTF8(app->font_small, legend, &legend_w, &legend_h) == 0 && legend_w > room)
+        const char *shown = legend;
+        /* Split screens keep the legend in the left half. */
+        if (app->view == VIEW_THEME_CREATE || app->view == VIEW_HEX || app->view == VIEW_THEME_APPLY) {
+            room = 320 - 16 - 8;
+            /* Drop " Screen" if the creator legend is wider than that half. */
+            if (app->view == VIEW_THEME_CREATE &&
+                TTF_SizeUTF8(app->font_small, shown, &legend_w, &legend_h) == 0 && legend_w > room)
+                shown = "A Select | B Back | Y Half | L1/R1";
+        }
+        if (TTF_SizeUTF8(app->font_small, shown, &legend_w, &legend_h) == 0 && legend_w > room)
             clip = room;
-        draw_text(app, app->font_small, legend, 16, y, hint, clip);
+        draw_text(app, app->font_small, shown, 16, y, hint, clip);
     }
     draw_page_counter(app, page_text, y, page);
 }
@@ -4895,7 +5052,7 @@ static SDL_Texture *make_key_outline(SDL_Renderer *renderer, int w, int h)
     const float half_w = (float)w * 0.5f - 1.25f;
     const float half_h = (float)h * 0.5f - 1.25f;
 
-    if (!renderer || w < 8 || h < 8)
+    if (!renderer || w < 6 || h < 6)
         return NULL;
     surface = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_RGBA32);
     if (!surface)
@@ -4957,6 +5114,73 @@ static void draw_key_outline(App *app, SDL_Rect cell, SDL_Color hint)
     SDL_RenderCopy(app->renderer, tex, NULL, &cell);
 }
 
+/* One outline texture per badge width. Height stays 16. */
+static SDL_Texture *badge_outline_for(App *app, int w, int h)
+{
+    int i;
+    int free_slot = -1;
+    if (app->badge_outline_h != h) {
+        for (i = 0; i < 8; i++) {
+            if (app->badge_outline[i])
+                SDL_DestroyTexture(app->badge_outline[i]);
+            app->badge_outline[i] = NULL;
+            app->badge_outline_w[i] = 0;
+        }
+        app->badge_outline_h = h;
+    }
+    for (i = 0; i < 8; i++) {
+        if (app->badge_outline[i] && app->badge_outline_w[i] == w)
+            return app->badge_outline[i];
+        if (!app->badge_outline[i] && free_slot < 0)
+            free_slot = i;
+    }
+    if (free_slot < 0)
+        free_slot = 0;
+    if (app->badge_outline[free_slot])
+        SDL_DestroyTexture(app->badge_outline[free_slot]);
+    app->badge_outline[free_slot] = make_key_outline(app->renderer, w, h);
+    app->badge_outline_w[free_slot] = app->badge_outline[free_slot] ? w : 0;
+    return app->badge_outline[free_slot];
+}
+
+static const char *key_hotkey_label(const Keyboard *kb, int col)
+{
+    if (!kb || col < 0 || col > 4)
+        return NULL;
+    if (col == 0)
+        return "L1";
+    if (col == 1)
+        return "R1";
+    if (col == 2)
+        return "Y";
+    if (col == 3)
+        return "X";
+    return "Start";
+}
+
+static void draw_key_badge(App *app, SDL_Rect cell, const char *text, SDL_Color hint, TTF_Font *font)
+{
+    int tw = 0;
+    int th = 0;
+    SDL_Rect badge;
+    SDL_Texture *tex;
+    if (!text || !font || TTF_SizeUTF8(font, text, &tw, &th) != 0)
+        return;
+    badge.h = 16;
+    badge.w = tw + 12;
+    if (badge.w < 18)
+        badge.w = 18;
+    badge.x = cell.x + cell.w - badge.w - 4;
+    badge.y = cell.y + (cell.h - badge.h) / 2;
+    tex = badge_outline_for(app, badge.w, badge.h);
+    if (tex) {
+        SDL_SetTextureColorMod(tex, hint.r, hint.g, hint.b);
+        SDL_SetTextureAlphaMod(tex, 255);
+        SDL_RenderCopy(app->renderer, tex, NULL, &badge);
+    }
+    draw_text(app, font, text, badge.x + (badge.w - tw) / 2, badge.y + (badge.h - th) / 2, hint, 0);
+}
+
 static void draw_keypad(App *app)
 {
     int row;
@@ -4990,8 +5214,20 @@ static void draw_keypad(App *app)
                 draw_focus_fill(app->renderer, cell, color_of(app->theme.highlight, 0xE8, 0xA0, 0xCC),
                                 selected_ink(app));
             draw_key_outline(app, cell, hint);
-            draw_text(app, font, label, cell.x + 8, cell.y + 12, picked ? selected_ink(app) : ink,
-                      cell.w - 12);
+            if (row == 4) {
+                const char *hotkey = key_hotkey_label(&app->keyboard, col);
+                int badge_w = 28;
+                int tw = 0;
+                int th = 0;
+                if (hotkey && font && TTF_SizeUTF8(font, hotkey, &tw, &th) == 0)
+                    badge_w = (tw + 12 < 18 ? 18 : tw + 12);
+                draw_text(app, font, label, cell.x + 6, cell.y + 12, picked ? selected_ink(app) : ink,
+                          cell.w - badge_w - 12);
+                draw_key_badge(app, cell, hotkey, hint, font);
+            } else {
+                draw_text(app, font, label, cell.x + 8, cell.y + 12, picked ? selected_ink(app) : ink,
+                          cell.w - 12);
+            }
         }
     }
     draw_onion_footer(app, footer_legend(app), NULL);
@@ -5192,7 +5428,79 @@ static void apply_draft_preview(App *app)
     resolve_draft_fonts(app, &preview);
     app->theme = preview;
     clear_cache(app);
-    open_fonts(app);
+}
+
+/* Load one preview face the first time the creator needs it. No journal line. */
+static int bind_preview_fonts(App *app)
+{
+    int medium_hold = app->theme.text_size == 2 && view_keeps_medium_captions(app);
+    int slot = -1;
+    int i;
+    int list_size = clamp_size(app->theme.list.size, 18, 36);
+    int small_size = clamp_size(app->theme.hint.size, 12, 28);
+    int title_size = clamp_size(app->theme.title.size, 14, 40);
+
+    for (i = 0; i < 18; i++) {
+        if (app->preview_fonts[i].used && app->preview_fonts[i].font_index == app->draft.font_index &&
+            app->preview_fonts[i].text_size == (int)app->draft.text_size &&
+            app->preview_fonts[i].medium_hold == medium_hold) {
+            slot = i;
+            break;
+        }
+        if (!app->preview_fonts[i].used && slot < 0)
+            slot = i;
+    }
+    if (slot < 0)
+        return -1;
+    if (!app->preview_fonts[slot].used) {
+        if (medium_hold) {
+            list_size = 24;
+            small_size = 16;
+            title_size = 28;
+        }
+        app->preview_fonts[slot].font = open_role_font(&app->theme.list, list_size);
+        if (!app->preview_fonts[slot].font)
+            app->preview_fonts[slot].font = open_role_font(&app->theme.title, list_size);
+        app->preview_fonts[slot].font_small = open_role_font(&app->theme.hint, small_size);
+        if (!app->preview_fonts[slot].font_small)
+            app->preview_fonts[slot].font_small = open_role_font(&app->theme.list, small_size);
+        app->preview_fonts[slot].font_grid =
+            open_role_font(&app->theme.grid, clamp_size(app->theme.grid1x4, 14, 32));
+        if (!app->preview_fonts[slot].font_grid)
+            app->preview_fonts[slot].font_grid =
+                open_role_font(&app->theme.list, clamp_size(app->theme.grid1x4, 14, 32));
+        {
+            int grid_size = clamp_size(app->theme.grid3x4, 12, 32);
+            app->preview_fonts[slot].font_grid3 = open_role_font(&app->theme.grid, grid_size);
+            if (!app->preview_fonts[slot].font_grid3)
+                app->preview_fonts[slot].font_grid3 = open_role_font(&app->theme.title, grid_size);
+            if (app->preview_fonts[slot].font_grid3 && grid_size > 18)
+                app->preview_fonts[slot].font_grid3_small = open_font_simple(
+                    app->theme.grid.file[0] ? app->theme.grid.file : app->theme.title.file, 18,
+                    app->theme.grid.bold, app->theme.grid.outline);
+        }
+        app->preview_fonts[slot].font_title = open_role_font(&app->theme.title, title_size);
+        if (!app->preview_fonts[slot].font_title)
+            app->preview_fonts[slot].font_title = open_role_font(&app->theme.list, title_size);
+        app->preview_fonts[slot].font_battery =
+            open_role_font(&app->theme.battery, clamp_size(app->theme.battery.size, 12, 28));
+        if (!app->preview_fonts[slot].font_battery)
+            app->preview_fonts[slot].font_battery =
+                open_role_font(&app->theme.title, clamp_size(app->theme.battery.size, 12, 28));
+        app->preview_fonts[slot].used = 1;
+        app->preview_fonts[slot].font_index = app->draft.font_index;
+        app->preview_fonts[slot].text_size = (int)app->draft.text_size;
+        app->preview_fonts[slot].medium_hold = medium_hold;
+    }
+    app->font = app->preview_fonts[slot].font;
+    app->font_small = app->preview_fonts[slot].font_small;
+    app->font_grid = app->preview_fonts[slot].font_grid;
+    app->font_grid3 = app->preview_fonts[slot].font_grid3;
+    app->font_grid3_small = app->preview_fonts[slot].font_grid3_small;
+    app->font_title = app->preview_fonts[slot].font_title;
+    app->font_battery = app->preview_fonts[slot].font_battery;
+    app->font_caption_mode = medium_hold;
+    return 0;
 }
 
 static void render_preview_slice(App *app)
@@ -5207,6 +5515,14 @@ static void render_preview_slice(App *app)
     int saved_count = app->item_count;
     char saved_title[160];
     Item *saved_items = NULL;
+    TTF_Font *saved_font = app->font;
+    TTF_Font *saved_small = app->font_small;
+    TTF_Font *saved_grid = app->font_grid;
+    TTF_Font *saved_grid3 = app->font_grid3;
+    TTF_Font *saved_grid3_small = app->font_grid3_small;
+    TTF_Font *saved_title_font = app->font_title;
+    TTF_Font *saved_battery = app->font_battery;
+    int saved_caption = app->font_caption_mode;
 
     saved_items = malloc((size_t)(saved_count > 0 ? saved_count : 1) * sizeof(Item));
     if (!saved_items)
@@ -5230,6 +5546,8 @@ static void render_preview_slice(App *app)
             activate(app);
         }
     }
+    /* View is now Home, Systems, or the list, so Large can hold medium captions. */
+    bind_preview_fonts(app);
 
     target = SDL_CreateTexture(app->renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET,
                                SCREEN_W, SCREEN_H);
@@ -5261,7 +5579,14 @@ static void render_preview_slice(App *app)
     str_copy(app->title, sizeof(app->title), saved_title);
     free(saved_items);
     clear_cache(app);
-    open_fonts(app);
+    app->font = saved_font;
+    app->font_small = saved_small;
+    app->font_grid = saved_grid;
+    app->font_grid3 = saved_grid3;
+    app->font_grid3_small = saved_grid3_small;
+    app->font_title = saved_title_font;
+    app->font_battery = saved_battery;
+    app->font_caption_mode = saved_caption;
 }
 
 static void creator_badge(const App *app, int row, char *dst, size_t dst_len)
@@ -5386,8 +5711,10 @@ static void creator_side(App *app, int sign)
         theme_draft_cycle_accent(&app->draft, row, sign);
     else if (row == TC_FONT)
         theme_draft_cycle_font(&app->draft, sign);
-    else if (row == TC_SIZE)
+    else if (row == TC_SIZE) {
         theme_draft_cycle_size(&app->draft, sign);
+        close_preview_fonts(app);
+    }
     else if (row == TC_BATTERY)
         app->draft.battery_visible = !app->draft.battery_visible;
     else if (row == TC_CLOCK)
@@ -5423,6 +5750,7 @@ static void creator_activate(App *app)
                 }
             }
         }
+        close_preview_fonts(app);
         open_settings(app);
         select_kind(app, KIND_THEME_CREATE);
         return;
@@ -7367,22 +7695,34 @@ static void activate_net(App *app, const Item *item)
         bt_switch_output(app);
 }
 
-static void keypad_press(App *app)
+static void keypad_confirm(App *app)
 {
-    if (keyboard_press(&app->keyboard)) {
-        if (app->keyboard.use == KEYBOARD_NAME) {
-            keyboard_sanitize_name(app->draft.name, sizeof(app->draft.name), app->keyboard.text);
-            if (!app->draft.name[0])
-                str_copy(app->draft.name, sizeof(app->draft.name), "Custom");
-            app->view = VIEW_THEME_CREATE;
-            str_copy(app->title, sizeof(app->title), "Create Theme");
-            return;
-        }
-        str_copy(app->secret, sizeof(app->secret), app->keyboard.text);
-        wifi_connect_now(app);
+    if (app->keyboard.use == KEYBOARD_NAME) {
+        keyboard_sanitize_name(app->draft.name, sizeof(app->draft.name), app->keyboard.text);
+        if (!app->draft.name[0])
+            str_copy(app->draft.name, sizeof(app->draft.name), "Custom");
+        app->view = VIEW_THEME_CREATE;
+        str_copy(app->title, sizeof(app->title), "Create Theme");
         return;
     }
     str_copy(app->secret, sizeof(app->secret), app->keyboard.text);
+    wifi_connect_now(app);
+}
+
+static void keypad_shortcut(App *app, KeyboardAction action)
+{
+    if (keyboard_shortcut(&app->keyboard, action))
+        keypad_confirm(app);
+    else
+        str_copy(app->secret, sizeof(app->secret), app->keyboard.text);
+}
+
+static void keypad_press(App *app)
+{
+    if (keyboard_press(&app->keyboard))
+        keypad_confirm(app);
+    else
+        str_copy(app->secret, sizeof(app->secret), app->keyboard.text);
 }
 
 static void keypad_move(App *app, int dx, int dy)
@@ -8935,6 +9275,7 @@ static void go_back(App *app)
         return;
     }
     if (app->view == VIEW_THEME_CREATE) {
+        close_preview_fonts(app);
         open_settings(app);
         select_kind(app, KIND_THEME_CREATE);
         return;
@@ -10008,6 +10349,10 @@ static int handle_event(App *app, const SDL_Event *event, int *running, Uint32 *
                 keypad_press(app);
             else if (key == SDLK_BACKSPACE || key == SDLK_b)
                 go_back(app);
+            else if (key == SDLK_y)
+                keypad_shortcut(app, KEY_SPACE);
+            else if (key == SDLK_x)
+                keypad_shortcut(app, KEY_DELETE);
             else
                 return 0;
             return 1;
@@ -10110,6 +10455,16 @@ static int handle_event(App *app, const SDL_Event *event, int *running, Uint32 *
                 keypad_press(app);
             else if (button == SDL_CONTROLLER_BUTTON_B)
                 go_back(app);
+            else if (button == SDL_CONTROLLER_BUTTON_Y)
+                keypad_shortcut(app, KEY_SPACE);
+            else if (button == SDL_CONTROLLER_BUTTON_X)
+                keypad_shortcut(app, KEY_DELETE);
+            else if (button == SDL_CONTROLLER_BUTTON_START)
+                keypad_shortcut(app, KEY_CONFIRM);
+            else if (button == SDL_CONTROLLER_BUTTON_LEFTSHOULDER)
+                keypad_shortcut(app, KEY_SHIFT);
+            else if (button == SDL_CONTROLLER_BUTTON_RIGHTSHOULDER)
+                keypad_shortcut(app, KEY_SYMBOLS);
             else
                 return 0;
             return 1;
@@ -12885,6 +13240,15 @@ int ui_dump_theme_creator(const char *dir)
         rc = 1;
 
     load_default_theme(&app);
+    app.wifi_link_up = 1;
+    app.theme.battery_visible = 1;
+    app.theme.clock_visible = 1;
+    app.theme.wifi_visible = 1;
+    rebuild_home(&app);
+    app.view = VIEW_HOME;
+    if (draw_save(&app, dir, "home-wifi.ppm", NULL) != 0)
+        rc = 1;
+
     keyboard_open(&app.keyboard, KEYBOARD_WIFI, "");
     keyboard_type(&app.keyboard, 'p');
     keyboard_type(&app.keyboard, 'a');
@@ -12899,6 +13263,21 @@ int ui_dump_theme_creator(const char *dir)
     str_copy(app.pending_id, sizeof(app.pending_id), "Theme Name");
     app.view = VIEW_KEYPAD;
     if (draw_save(&app, dir, "keyboard-name.ppm", NULL) != 0)
+        rc = 1;
+
+    open_theme_create(&app);
+    app.draft.font_index = 6; /* Fredoka */
+    theme_draft_apply_theme(&app.draft, &app.theme);
+    resolve_draft_fonts(&app, &app.theme);
+    open_fonts(&app);
+    if (draw_save(&app, dir, "creator-fredoka.ppm", NULL) != 0)
+        rc = 1;
+
+    app.draft.font_index = 7; /* Barlow Condensed */
+    theme_draft_apply_theme(&app.draft, &app.theme);
+    resolve_draft_fonts(&app, &app.theme);
+    open_fonts(&app);
+    if (draw_save(&app, dir, "creator-barlow.ppm", NULL) != 0)
         rc = 1;
 
     load_default_theme(&app);

@@ -3354,6 +3354,32 @@ static void test_theme_creator(const char *root)
     keyboard_sanitize_name(folder, sizeof(folder), "  My/Theme*  ");
     expect(strcmp(folder, "MyTheme") == 0, "folder sanitizing");
 
+    keyboard_open(&kb, KEYBOARD_WIFI, "ab");
+    expect(keyboard_shortcut(&kb, KEY_SPACE) == 0 && strcmp(kb.text, "ab ") == 0,
+           "wifi Y/Space inserts a space");
+    expect(keyboard_shortcut(&kb, KEY_DELETE) == 0 && strcmp(kb.text, "ab") == 0,
+           "wifi X/Delete removes a character");
+    expect(keyboard_shortcut(&kb, KEY_SHIFT) == 0 && kb.shift == 1, "wifi L1/Shift toggles");
+    kb.row = 1;
+    kb.col = 0;
+    keyboard_press(&kb);
+    expect(kb.text[2] == 'Q', "wifi shift types a capital");
+    expect(keyboard_shortcut(&kb, KEY_SYMBOLS) == 0 && kb.symbols == 1, "wifi R1/Sym toggles");
+    expect(keyboard_shortcut(&kb, KEY_CONFIRM) == 1, "wifi Start/Connect confirms");
+
+    keyboard_open(&kb, KEYBOARD_NAME, "Hi");
+    expect(keyboard_shortcut(&kb, KEY_SPACE) == 0 && strcmp(kb.text, "Hi ") == 0,
+           "name Y/Space inserts a space");
+    expect(keyboard_shortcut(&kb, KEY_DELETE) == 0 && strcmp(kb.text, "Hi") == 0,
+           "name X/Delete removes a character");
+    expect(keyboard_shortcut(&kb, KEY_SHIFT) == 0 && kb.shift == 1, "name L1/Shift toggles");
+    kb.row = 1;
+    kb.col = 0;
+    keyboard_press(&kb);
+    expect(kb.text[2] == 'Q', "name shift types a capital");
+    expect(keyboard_shortcut(&kb, KEY_SYMBOLS) == 0 && kb.symbols == 1, "name R1/Sym toggles");
+    expect(keyboard_shortcut(&kb, KEY_CONFIRM) == 1, "name Start/Done confirms");
+
     snprintf(path, sizeof(path), "%s/created", root);
     mkdir(path, 0755);
     theme_draft_defaults(&draft, root);

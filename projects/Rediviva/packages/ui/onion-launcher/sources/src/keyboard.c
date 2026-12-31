@@ -202,18 +202,11 @@ void keyboard_delete(Keyboard *kb)
         kb->text[n - 1] = '\0';
 }
 
-int keyboard_press(Keyboard *kb)
+int keyboard_shortcut(Keyboard *kb, KeyboardAction action)
 {
-    KeyboardAction action;
-    char ch = 0;
     int cols;
     if (!kb)
         return 0;
-    action = keyboard_action(kb, kb->row, kb->col, &ch);
-    if (action == KEY_CHAR) {
-        keyboard_type(kb, ch);
-        return 0;
-    }
     if (action == KEY_SHIFT) {
         kb->shift = !kb->shift;
         return 0;
@@ -236,4 +229,18 @@ int keyboard_press(Keyboard *kb)
     if (action == KEY_CONFIRM)
         return 1;
     return 0;
+}
+
+int keyboard_press(Keyboard *kb)
+{
+    KeyboardAction action;
+    char ch = 0;
+    if (!kb)
+        return 0;
+    action = keyboard_action(kb, kb->row, kb->col, &ch);
+    if (action == KEY_CHAR) {
+        keyboard_type(kb, ch);
+        return 0;
+    }
+    return keyboard_shortcut(kb, action);
 }
