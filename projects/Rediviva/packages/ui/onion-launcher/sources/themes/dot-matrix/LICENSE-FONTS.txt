@@ -1,8 +1,9 @@
 Dot Matrix theme fonts
 
-IBM Plex Mono Regular and SemiBold (fonts/IBMPlexMono-Regular.ttf,
-fonts/IBMPlexMono-SemiBold.ttf) are from IBM Plex Mono 1.1.0,
+IBM Plex Mono Regular and SemiBold (IBMPlexMono-Regular.ttf,
+IBMPlexMono-SemiBold.ttf) are from IBM Plex Mono 1.1.0,
 https://github.com/IBM/plex/releases/tag/%40ibm/plex-mono%401.1.0
 Copyright © 2017 IBM Corp. with Reserved Font Name "Plex".
 
-The SIL Open Font License 1.1 text is fonts/OFL.txt.
+The files live in the shared launcher fonts folder. The SIL Open Font
+License 1.1 text is IBMPlexMono-OFL.txt beside those files.

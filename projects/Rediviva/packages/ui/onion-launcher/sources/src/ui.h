@@ -18,4 +18,7 @@ int ui_dump_navigation(const char *dir);
    and that the info description clips above the footer rule. */
 int ui_dump_lists(const char *dir);
 
+/* Theme Creator, keyboard, hex entry, large list, and hidden status icons. */
+int ui_dump_theme_creator(const char *dir);
+
 #endif

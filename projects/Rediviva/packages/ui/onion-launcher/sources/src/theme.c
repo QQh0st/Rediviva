@@ -42,6 +42,9 @@ void theme_defaults(Theme *theme)
     theme->grid1x4 = 22;
     theme->grid3x4 = 16;
     theme->battery_visible = 1;
+    theme->clock_visible = 1;
+    theme->wifi_visible = 1;
+    theme->text_size = 1;
     theme->list_row_h = 60;
     theme->list_text_pad_x = 20;
     theme->home_icon_slots = 4;
@@ -380,6 +383,23 @@ int theme_load(Theme *theme, const char *dir)
     battery = json_object_get(root, "battery");
     if (battery && battery->type == JSON_OBJECT)
         theme->battery_visible = json_as_bool(json_object_get(battery, "visible"), theme->battery_visible);
+    {
+        const Json *clock = json_object_get(root, "clock");
+        const Json *wifi = json_object_get(root, "wifi");
+        const char *text_size = json_as_string(json_object_get(root, "textSize"));
+        if (clock && clock->type == JSON_OBJECT)
+            theme->clock_visible = json_as_bool(json_object_get(clock, "visible"), theme->clock_visible);
+        if (wifi && wifi->type == JSON_OBJECT)
+            theme->wifi_visible = json_as_bool(json_object_get(wifi, "visible"), theme->wifi_visible);
+        if (text_size) {
+            if (strcmp(text_size, "small") == 0)
+                theme->text_size = 0;
+            else if (strcmp(text_size, "large") == 0)
+                theme->text_size = 2;
+            else
+                theme->text_size = 1;
+        }
+    }
 
     layout = json_object_get(root, "layout");
     if (layout && layout->type == JSON_OBJECT) {

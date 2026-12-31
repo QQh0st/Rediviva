@@ -156,9 +156,24 @@ This image builds SDL2_ttf 2.20.2. It can open a font and cannot set a variable-
 
 | Key | What you see | Default file | Built-in fallback |
 | --- | --- | --- | --- |
-| `visible` | When `true`, the top bar includes the percent next to the clock. The battery graphic still draws when the handheld reports a battery. | `true` | `true` |
+| `visible` | When `true`, the top bar draws the battery outline and the percent. When `false`, the whole battery indicator is hidden. | `true` | `true` |
 
 No other key inside `battery` is read.
+
+### clock and wifi
+
+| Key | What you see | Built-in fallback |
+| --- | --- | --- |
+| `clock.visible` | When `true`, the top bar draws the clock. | `true` |
+| `wifi.visible` | When `true` and the link is up, the top bar draws the Wi-Fi mark in the hint/icon color. | `true` |
+
+`textSize` is `small`, `medium`, or `large`. Large applies to list views and Game Info. Home and the Systems grid keep the medium caption sizes.
+
+The Wi-Fi mark is an 18 px fan drawn in code: a dot and three upward arcs, tinted with the hint/icon color and cached until the renderer resets. The battery outline uses the same ink. Battery fill stays green, amber, or red, then darkens or lightens in the same hue until it clears 3:1 against the background.
+
+Settings, Create Theme writes a new folder under `$ONION_STATE_DIR/themes/`. Color rows show the swatch name. A custom hex that matches no swatch shows the hex value. When the background changes, a named accent that fails 4.5:1 moves to the same slot in the other light or dark set, and a later row that would land on a color already used takes the next unused passing swatch in hue order. L1 and R1 switch the preview among Home, Systems, and the game list. The footer reads `A Select | B Back | Y Half | L1/R1 Screen`, and drops ` Screen` if that line would leave the left half. Preview fonts stay open until the creator closes or the text size changes. The journal line for the list font is written only when the launcher's real face changes.
+
+The shared QWERTY keyboard binds Y to Space, X to Delete, Start to Done (Connect in Wi-Fi mode), L1 to Shift, and R1 to Sym. A types the focused key. B backs out. Each of those action keys shows the binding in a small rounded badge sized from the measured label, with 6 px beside the word and 6 px before the key edge. The bottom row widens a key when that pair does not fit.
 
 ### layout
 
@@ -232,7 +247,7 @@ Settings asks for `icons/icon-<slug>-n.png` (idle) and `icons/icon-<slug>-f.png`
 
 That is 16 slugs and 32 files. Any other stem maps to `icon-<stem>-n.png` and `icon-<stem>-f.png`.
 
-Default's files are 48x48 RGBA. On Default, Settings uses the older list (there is no list-row picture), and the icon is drawn at 36x36. After you add a `listRow` picture, those lists draw the icon at 40x40. The Wi-Fi mark in the top bar, when the link is up, is `icon-wifi-n.png` scaled to 22x22.
+Default's files are 48x48 RGBA. On Default, Settings uses the older list (there is no list-row picture), and the icon is drawn at 36x36. After you add a `listRow` picture, those lists draw the icon at 40x40. The Wi-Fi mark in the top bar is the drawn 18 px fan.
 
 Folders look up `icon-folder-f.png` when selected, then `icon-folder.png`. Default does not ship those two.
 
