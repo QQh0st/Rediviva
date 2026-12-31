@@ -17,11 +17,15 @@ What this directory is
 
 What the image installs
   Runtime copies live in sources/themes/default/icons/ next to the existing
-  settings icons. That is 58 system PNGs (the 53 review names, megaduck.png,
-  and the four later tiles n64.png, dreamcast.png, saturn.png, and psp.png)
+  settings icons. That is 68 system PNGs (the 53 review names, megaduck.png,
+  the four later tiles n64.png, dreamcast.png, saturn.png, and psp.png, and
+  the ten SVG tiles arduboy.png, chip-8.png, scv.png, doom.png, daphne.png,
+  easyrpg.png, uzebox.png, wasm4.png, idtech.png, and vircon32.png)
   and 8 home PNGs. megaduck.png is included because
   config/emulators/megaduck.conf sets SYSTEM_THEME="megaduck" and
-  catalog_onion_icon() already asks for megaduck.png.
+  catalog_onion_icon() already asks for megaduck.png. The ten SVG tiles
+  match SYSTEM_THEME in each config/emulators/<id>.conf. None of those
+  stems is remapped in ICON_MAP.
 
 License
   Daniel chose CC BY 4.0 for this artwork.
@@ -29,16 +33,18 @@ License
   The legal text is CC-BY-4.0.txt in this directory, the same unmodified
   file installed with Default. The installed scope note is
   sources/themes/default/LICENSE-SYSTEM-ART.txt.
-  Covered here: the 58 runtime system PNGs including megaduck.png and the
-  four later tiles, the 8 home PNGs, and the 62 high-resolution files
-  in large/. gb.png is a byte copy of gbc.png, in large/ and in the
-  runtime icons. Game Boy and Game Boy Color share the GBC picture.
-  The four later tiles have their own extracts. The other 57 system
-  extracts are AI-generated, then cropped and resized for the runtime
+  Covered here: the 68 runtime system PNGs including megaduck.png, the
+  four later tiles, and the ten SVG tiles, the 8 home PNGs, and the 72
+  high-resolution files in large/. gb.png is a byte copy of gbc.png, in
+  large/ and in the runtime icons. Game Boy and Game Boy Color share the
+  GBC picture. The four later tiles have their own extracts. The other 57
+  system extracts are AI-generated, then cropped and resized for the runtime
   files. They were not drawn by hand. A few generated marks
   on the atari and ody pictures were painted over. Reference photos are
   not included. ports.png was later redrawn from svg/ports.svg, which
-  puts the PortMaster wheel on the handheld screen. The home pictures
+  puts the PortMaster wheel on the handheld screen. The ten SVG tiles
+  were drawn from svg/<stem>.svg (chip-8 from svg/chip8.svg) by
+  scripts/render_systems.py. The home pictures
   are the later code-drawn set below.
   The license does not cover hardware trademarks and does not mean
   third-party rights were cleared.
@@ -152,6 +158,24 @@ Accuracy redraws
   poke is the Pokemon Mini with three face buttons. supervision is
   the original Watara Supervision, with the screen on a tilting hinge
   above the controller body.
+  Same CC BY 4.0 attribution:
+  Rediviva system and home-screen artwork, Rediviva project
+  (https://github.com/QQh0st/Rediviva), CC BY 4.0.
+  The license does not cover hardware trademarks.
+
+SVG tiles (arduboy, chip-8, scv, doom, daphne, easyrpg, uzebox, wasm4, idtech, vircon32)
+  Ten more 120x130 RGBA system tiles, plus their high-resolution extracts
+  in large/. The maintainer approved the SVG drawings. The pixels were
+  not redrawn. scripts/render_systems.py rasterizes each SVG with
+  rsvg-convert at the SVG native size, snaps opaque pixels to the four
+  Default colors, writes large/<stem>.png, and fits the Default runtime
+  tile with a 4 px margin. Ink, Minimalist, and Dot Matrix then take
+  the same conversion path as ports.png. CHIP-8 is stored as
+  svg/chip8.svg and written as chip-8.png, matching
+  config/emulators/chip-8.conf. These drawings are original work under
+  the pack's CC BY 4.0. They are not AI-generated. License research is
+  in LICENSES-NOTES-systems.md. Reference photos, where used, were shape
+  inputs only and are not bundled.
   Same CC BY 4.0 attribution:
   Rediviva system and home-screen artwork, Rediviva project
   (https://github.com/QQh0st/Rediviva), CC BY 4.0.

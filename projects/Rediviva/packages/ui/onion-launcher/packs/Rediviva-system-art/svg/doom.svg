@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Doom system tile, draft 1.
+     An original flat drawing of a helmeted space marine's face, front
+     view, inspired by the idea of the Doom status-bar face. It is drawn
+     from scratch with simple shapes, not traced from the sprite. The
+     character is id Software's; see LICENSES-NOTES.md.
+     Palette: charcoal #2B2A28, orchid #E8A0CC, champagne #D8BC7E,
+     ivory #F4EBDD. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="280" height="320" viewBox="0 0 280 320">
+  <!-- Helmet: charcoal outline shell, champagne dome. -->
+  <path d="M 30 176 C 30 60, 76 12, 140 12 C 204 12, 250 60, 250 176
+           L 250 214 L 30 214 Z" fill="#2B2A28"/>
+  <path d="M 40 176 C 40 68, 82 22, 140 22 C 198 22, 240 68, 240 176
+           L 240 204 L 40 204 Z" fill="#D8BC7E"/>
+  <!-- Helmet ridge down the middle. -->
+  <rect x="132" y="24" width="16" height="40" rx="6" fill="#F4EBDD"/>
+
+  <!-- Helmet side flaps beside the face. -->
+  <path d="M 40 150 L 70 150 L 70 262 L 44 236 Z" fill="#D8BC7E" stroke="#2B2A28" stroke-width="6" stroke-linejoin="round"/>
+  <path d="M 240 150 L 210 150 L 210 262 L 236 236 Z" fill="#D8BC7E" stroke="#2B2A28" stroke-width="6" stroke-linejoin="round"/>
+
+  <!-- Face opening. -->
+  <path d="M 66 118 L 214 118 L 214 236 C 214 282, 182 306, 140 306
+           C 98 306, 66 282, 66 236 Z" fill="#2B2A28"/>
+  <path d="M 74 126 L 206 126 L 206 234 C 206 276, 178 298, 140 298
+           C 102 298, 74 276, 74 234 Z" fill="#F4EBDD"/>
+
+  <!-- Brow band across the helmet front, just above the face. -->
+  <path d="M 52 104 L 228 104 L 228 124 L 52 124 Z" fill="#D8BC7E" stroke="#2B2A28" stroke-width="6" stroke-linejoin="round"/>
+
+  <!-- Angry brows, sloping down toward the nose. -->
+  <path d="M 84 146 L 128 160 L 126 172 L 82 158 Z" fill="#2B2A28"/>
+  <path d="M 196 146 L 152 160 L 154 172 L 198 158 Z" fill="#2B2A28"/>
+
+  <!-- Eyes. -->
+  <rect x="90" y="176" width="34" height="14" rx="4" fill="#2B2A28"/>
+  <rect x="156" y="176" width="34" height="14" rx="4" fill="#2B2A28"/>
+
+  <!-- Nose. -->
+  <path d="M 140 192 L 150 222 L 130 222 Z" fill="#D8BC7E" stroke="#2B2A28" stroke-width="4" stroke-linejoin="round"/>
+
+  <!-- Grim mouth with clenched teeth. -->
+  <rect x="100" y="244" width="80" height="26" rx="6" fill="#2B2A28"/>
+  <rect x="106" y="250" width="68" height="14" rx="2" fill="#F4EBDD"/>
+  <g fill="#2B2A28">
+    <rect x="122" y="250" width="3" height="14"/>
+    <rect x="139" y="250" width="3" height="14"/>
+    <rect x="156" y="250" width="3" height="14"/>
+  </g>
+</svg>

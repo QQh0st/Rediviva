@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Uzebox system tile, draft 1.
+     The Uzebox is an open-source DIY retro console. Its logo has no
+     clear reuse license, so this is an original drawing of the console
+     shape: a small rounded box seen flat from the front, with a dark
+     centre band, two rectangular buttons on top, a power LED, and two
+     controller ports on the front edge. No wordmark is drawn.
+     Palette: charcoal #2B2A28, orchid #E8A0CC, champagne #D8BC7E,
+     ivory #F4EBDD. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="380" height="280" viewBox="0 0 380 280">
+  <!-- Case. -->
+  <rect x="8" y="8" width="364" height="264" rx="26" ry="26" fill="#D8BC7E"/>
+  <rect x="16" y="16" width="348" height="248" rx="20" ry="20" fill="#F4EBDD"/>
+
+  <!-- Dark centre band running from top to the front edge. -->
+  <path d="M 140 16 L 240 16 L 240 264 L 140 264 Z" fill="#2B2A28"/>
+
+  <!-- Vent lines on both sides of the top. -->
+  <g stroke="#D8BC7E" stroke-width="5" stroke-linecap="round">
+    <path d="M 44 40 L 44 110"/>
+    <path d="M 60 40 L 60 110"/>
+    <path d="M 76 40 L 76 110"/>
+    <path d="M 92 40 L 92 110"/>
+    <path d="M 288 40 L 288 110"/>
+    <path d="M 304 40 L 304 110"/>
+    <path d="M 320 40 L 320 110"/>
+    <path d="M 336 40 L 336 110"/>
+  </g>
+
+  <!-- Two rectangular buttons on the band. -->
+  <rect x="156" y="70" width="68" height="26" rx="5" fill="#D8BC7E" stroke="#F4EBDD" stroke-width="4"/>
+  <rect x="156" y="120" width="68" height="26" rx="5" fill="#D8BC7E" stroke="#F4EBDD" stroke-width="4"/>
+
+  <!-- Front edge panel with controller ports and LED. -->
+  <path d="M 60 214 L 320 214 L 320 264 L 60 264 Z" fill="#2B2A28"/>
+  <rect x="84" y="228" width="70" height="22" rx="3" fill="#D8BC7E"/>
+  <rect x="226" y="228" width="70" height="22" rx="3" fill="#D8BC7E"/>
+  <rect x="180" y="234" width="20" height="10" rx="3" fill="#E8A0CC"/>
+</svg>

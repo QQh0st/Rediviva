@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Daphne system tile, draft 1.
+     Daphne emulates laserdisc arcade games from the Dragon's Lair era.
+     Original symbol: a laserdisc seen flat from the front, with a
+     champagne hub ring, a charcoal centre hole, and a few short glints
+     on the disc surface. No logo is used.
+     Palette: charcoal #2B2A28, orchid #E8A0CC, champagne #D8BC7E,
+     ivory #F4EBDD. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="320" height="320" viewBox="0 0 320 320">
+  <!-- Disc: charcoal rim, ivory surface. -->
+  <circle cx="160" cy="160" r="152" fill="#2B2A28"/>
+  <circle cx="160" cy="160" r="144" fill="#F4EBDD"/>
+
+  <!-- Outer data band. -->
+  <circle cx="160" cy="160" r="128" fill="none" stroke="#D8BC7E" stroke-width="8"/>
+
+  <!-- Glints: short arcs on the upper left and lower right. -->
+  <path d="M 70 110 A 104 104 0 0 1 112 68" fill="none" stroke="#D8BC7E" stroke-width="10" stroke-linecap="round"/>
+  <path d="M 250 210 A 104 104 0 0 1 208 252" fill="none" stroke="#D8BC7E" stroke-width="10" stroke-linecap="round"/>
+
+  <!-- Hub ring and centre hole. -->
+  <circle cx="160" cy="160" r="46" fill="#2B2A28"/>
+  <circle cx="160" cy="160" r="38" fill="#D8BC7E"/>
+  <circle cx="160" cy="160" r="18" fill="#2B2A28"/>
+</svg>

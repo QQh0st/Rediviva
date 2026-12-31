@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- CHIP-8 system tile, calibration draft 5.
+     CHIP-8 is an interpreted virtual machine with no hardware of its
+     own, so the tile is a symbol, not a device: its 64x32 monochrome
+     display, drawn as a 16x8 grid of chunky square pixels with the same
+     2:1 shape, showing a paddle-and-ball scene with a dashed centre line.
+     Palette: charcoal #2B2A28, orchid #E8A0CC, champagne #D8BC7E,
+     ivory #F4EBDD. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="312" height="300" viewBox="0 0 312 300">
+  <!-- Panel: champagne rim, ivory face. -->
+  <rect x="6" y="6" width="300" height="288" rx="18" ry="18" fill="#D8BC7E"/>
+  <rect x="13" y="13" width="286" height="274" rx="13" ry="13" fill="#F4EBDD"/>
+
+  <!-- Display: charcoal bezel, orchid glass. -->
+  <rect x="8" y="70" width="296" height="160" rx="6" ry="6" fill="#2B2A28"/>
+  <rect x="20" y="82" width="272" height="136" fill="#E8A0CC"/>
+
+  <!-- Scene pixels: left paddle, right paddle, ball, dashed centre line. -->
+  <rect x="173" y="82" width="17" height="17" fill="#2B2A28"/>
+  <rect x="37" y="116" width="17" height="17" fill="#2B2A28"/>
+  <rect x="173" y="116" width="17" height="17" fill="#2B2A28"/>
+  <rect x="37" y="133" width="17" height="17" fill="#2B2A28"/>
+  <rect x="139" y="133" width="17" height="17" fill="#2B2A28"/>
+  <rect x="258" y="133" width="17" height="17" fill="#2B2A28"/>
+  <rect x="37" y="150" width="17" height="17" fill="#2B2A28"/>
+  <rect x="173" y="150" width="17" height="17" fill="#2B2A28"/>
+  <rect x="258" y="150" width="17" height="17" fill="#2B2A28"/>
+  <rect x="37" y="167" width="17" height="17" fill="#2B2A28"/>
+  <rect x="258" y="167" width="17" height="17" fill="#2B2A28"/>
+  <rect x="173" y="184" width="17" height="17" fill="#2B2A28"/>
+  <rect x="258" y="184" width="17" height="17" fill="#2B2A28"/>
+</svg>

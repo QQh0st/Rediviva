@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Vircon32 system tile, draft 1.
+     Vircon32 is a 32-bit virtual console. Its logo is CC BY 4.0, but it
+     is a letter mark (V32), and this set avoids text, so this is an
+     original symbol: a small virtual console, a rounded box with a
+     cartridge slot on top and a controller port in front, with a
+     gamepad below it.
+     Palette: charcoal #2B2A28, orchid #E8A0CC, champagne #D8BC7E,
+     ivory #F4EBDD. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="340" height="320" viewBox="0 0 340 320">
+  <!-- Console body. -->
+  <rect x="40" y="8" width="260" height="150" rx="16" ry="16" fill="#D8BC7E"/>
+  <rect x="48" y="16" width="244" height="134" rx="11" ry="11" fill="#F4EBDD"/>
+  <!-- Cartridge slot on top. -->
+  <rect x="96" y="30" width="148" height="26" rx="5" fill="#2B2A28"/>
+  <rect x="108" y="38" width="124" height="10" rx="2" fill="#D8BC7E"/>
+  <!-- Front port. -->
+  <rect x="130" y="104" width="80" height="26" rx="4" fill="#2B2A28"/>
+  <rect x="140" y="112" width="60" height="10" rx="2" fill="#D8BC7E"/>
+  <!-- Power light. -->
+  <circle cx="262" cy="116" r="8" fill="#E8A0CC" stroke="#2B2A28" stroke-width="4"/>
+
+  <!-- Gamepad. -->
+  <path d="M 40 200 C 20 200, 8 230, 14 270 C 18 300, 50 306, 66 284 L 90 262
+           L 250 262 L 274 284 C 290 306, 322 300, 326 270 C 332 230, 320 200, 300 200 Z"
+        fill="#D8BC7E"/>
+  <path d="M 46 208 C 30 208, 20 232, 25 266 C 28 290, 50 294, 62 278 L 88 254
+           L 252 254 L 278 278 C 290 294, 312 290, 315 266 C 320 232, 310 208, 294 208 Z"
+        fill="#F4EBDD"/>
+  <!-- D-pad. -->
+  <rect x="62" y="214" width="18" height="54" rx="3" fill="#2B2A28"/>
+  <rect x="44" y="232" width="54" height="18" rx="3" fill="#2B2A28"/>
+  <!-- Buttons. -->
+  <circle cx="262" cy="240" r="12" fill="#D8BC7E" stroke="#2B2A28" stroke-width="4"/>
+  <circle cx="290" cy="222" r="12" fill="#D8BC7E" stroke="#2B2A28" stroke-width="4"/>
+  <!-- Cable up to the console. -->
+  <path d="M 170 200 L 170 150" stroke="#2B2A28" stroke-width="6"/>
+</svg>

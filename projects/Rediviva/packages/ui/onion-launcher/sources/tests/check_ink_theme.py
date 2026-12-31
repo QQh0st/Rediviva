@@ -148,8 +148,8 @@ def expect_relative_link(path, under):
 def check_tiles():
     default_ids = system_ids(DEFAULT / "icons")
     ink_ids = system_ids(THEME / "icons")
-    if len(default_ids) != 58:
-        fail(f"Default has {len(default_ids)} system tiles, expected 58")
+    if len(default_ids) != 68:
+        fail(f"Default has {len(default_ids)} system tiles, expected 68")
     if ink_ids != default_ids:
         missing = sorted(default_ids - ink_ids)
         extra = sorted(ink_ids - default_ids)
