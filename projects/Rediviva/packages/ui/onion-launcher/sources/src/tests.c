@@ -3266,24 +3266,57 @@ static void test_theme_creator(const char *root)
             failures++;
         }
     }
-    expect(theme_filter_accents(bgs[8].color, filtered, THEME_ACCENT_COUNT) == 15, "DMG Green drops Berry");
+    expect(theme_filter_accents(bgs[8].color, filtered, THEME_ACCENT_COUNT) == 15, "DMG Green drops Deep Orchid");
+    expect(strcmp(theme_accent_name((Rgb){0xE8, 0xA0, 0xCC}), "Orchid") == 0, "orchid has a name");
+    expect(strcmp(theme_accent_name((Rgb){0xA8, 0x32, 0x6E}), "Deep Orchid") == 0, "deep orchid has a name");
+    expect(theme_accent_name((Rgb){0x12, 0x34, 0x56}) == NULL, "custom hex has no swatch name");
 
     theme_draft_defaults(&draft, root);
     expect(strcmp(draft.name, "Custom 1") == 0, "first custom name");
     draft.bg_index = 6;
     draft.highlight = (Rgb){0xE8, 0xA0, 0xCC};
-    theme_draft_cycle_bg(&draft, 1); /* Charcoal -> Slate, pink still passes */
-    expect(draft.highlight.r == 0xE8, "pink stays on slate");
-    draft.bg_index = 6;
-    draft.list = ivory;
-    for (i = 0; i < 5; i++)
-        theme_draft_cycle_bg(&draft, 1); /* Charcoal -> Paper, ivory fails */
-    expect(draft.bg_index == 11, "background cycle lands on Paper");
+    theme_draft_cycle_bg(&draft, 1); /* Charcoal -> Slate, Orchid still passes */
+    expect(draft.highlight.r == 0xE8, "orchid stays on slate");
+    /* Direct Charcoal to Paper: each light accent takes its dark pair. */
+    theme_draft_defaults(&draft, root);
+    draft.bg_index = 11;
+    theme_draft_refilter(&draft);
     expect(!contrast_passes_text(ivory, paper), "ivory fails on Paper");
-    expect(draft.list.r != ivory.r || draft.list.g != ivory.g || draft.list.b != ivory.b,
-           "list jumps off ivory on Paper");
+    expect(draft.highlight.r == 0xA8 && draft.highlight.g == 0x32 && draft.highlight.b == 0x6E,
+           "Orchid maps to Deep Orchid on Paper");
+    expect(draft.list.r == 0x24 && draft.list.g == 0x21 && draft.list.b == 0x1F,
+           "Ivory maps to Espresso on Paper");
+    expect(draft.hint.r == 0x5E && draft.hint.g == 0x4B && draft.hint.b == 0x2A,
+           "Champagne maps to Antique Gold on Paper");
     expect(contrast_passes_text(draft.list, paper), "list color passes after background jump");
     expect(theme_nearest_passing(ivory, paper) >= 0, "nearest passing swatch exists");
+
+    theme_draft_defaults(&draft, root);
+    for (i = 0; i < THEME_BG_COUNT; i++) {
+        Rgb bg;
+        theme_draft_cycle_bg(&draft, 1);
+        bg = bgs[draft.bg_index].color;
+        if (draft.highlight.r == draft.list.r && draft.highlight.g == draft.list.g &&
+            draft.highlight.b == draft.list.b) {
+            fprintf(stderr, "FAIL highlight and list match on %s\n", bgs[draft.bg_index].name);
+            failures++;
+        }
+        if (draft.highlight.r == draft.hint.r && draft.highlight.g == draft.hint.g &&
+            draft.highlight.b == draft.hint.b) {
+            fprintf(stderr, "FAIL highlight and hint match on %s\n", bgs[draft.bg_index].name);
+            failures++;
+        }
+        if (draft.list.r == draft.hint.r && draft.list.g == draft.hint.g &&
+            draft.list.b == draft.hint.b) {
+            fprintf(stderr, "FAIL list and hint match on %s\n", bgs[draft.bg_index].name);
+            failures++;
+        }
+        if (!contrast_passes_text(draft.highlight, bg) || !contrast_passes_text(draft.list, bg) ||
+            !contrast_passes_text(draft.hint, bg)) {
+            fprintf(stderr, "FAIL accent contrast on %s\n", bgs[draft.bg_index].name);
+            failures++;
+        }
+    }
 
     hex_edit_open(&hex, TC_HIGHLIGHT, ivory);
     expect(hex_edit_warns(&hex, paper), "hex warning on paper ivory");

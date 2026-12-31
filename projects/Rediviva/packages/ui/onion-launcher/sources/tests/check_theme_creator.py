@@ -61,7 +61,7 @@ ACCENTS = [
     (0x00, 0x00, 0x00),
 ]
 
-BERRY = (0xA8, 0x32, 0x6E)
+DEEP_ORCHID = (0xA8, 0x32, 0x6E)
 GREEN_FILL = (139, 195, 74)
 PAPER = (0xF2, 0xEE, 0xE6)
 
@@ -95,11 +95,11 @@ def main():
     if abs(ivory_charcoal - 12.14) > 0.02:
         rc |= fail(f"ivory/charcoal contrast is {ivory_charcoal:.2f}, expected 12.14")
 
-    berry_dmg = ratio(BERRY, (0xC4, 0xCF, 0xA1))
-    if berry_dmg >= 4.5:
-        rc |= fail(f"Berry on DMG Green is {berry_dmg:.2f}, expected below 4.5")
-    if abs(berry_dmg - 3.8) > 0.15:
-        rc |= fail(f"Berry on DMG Green is {berry_dmg:.2f}, expected about 3.8")
+    orchid_dmg = ratio(DEEP_ORCHID, (0xC4, 0xCF, 0xA1))
+    if orchid_dmg >= 4.5:
+        rc |= fail(f"Deep Orchid on DMG Green is {orchid_dmg:.2f}, expected below 4.5")
+    if abs(orchid_dmg - 3.8) > 0.15:
+        rc |= fail(f"Deep Orchid on DMG Green is {orchid_dmg:.2f}, expected about 3.8")
 
     green_paper = ratio(GREEN_FILL, PAPER)
     if green_paper >= 3.0:
@@ -110,8 +110,22 @@ def main():
         want = 15 if name == "DMG Green" else 16
         if len(passing) != want:
             rc |= fail(f"{name} has {len(passing)} accents, expected {want}")
-        if name == "DMG Green" and BERRY in passing:
-            rc |= fail("Berry passed the DMG Green filter")
+        if name == "DMG Green" and DEEP_ORCHID in passing:
+            rc |= fail("Deep Orchid passed the DMG Green filter")
+
+    names = [
+        "Coral", "Apricot", "Marigold", "Lime", "Clover", "Mint", "Lagoon", "Sky",
+        "Cornflower", "Lavender", "Fuchsia", "Rose", "Ivory", "Orchid", "Champagne",
+        "White", "Crimson", "Rust", "Bronze", "Olive", "Pine", "Evergreen", "Peacock",
+        "Ocean", "Cobalt", "Violet", "Mulberry", "Raspberry", "Espresso", "Deep Orchid",
+        "Antique Gold", "Ink",
+    ]
+    source = (SOURCES / "src" / "theme_create.c").read_text(encoding="utf-8")
+    for name in names:
+        if len(name) > 12:
+            rc |= fail(f"swatch name {name} is longer than 12 characters")
+        if f'"{name}"' not in source:
+            rc |= fail(f"missing swatch name {name}")
 
     fonts = [
         "Roboto-Regular.ttf",

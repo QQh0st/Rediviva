@@ -26,40 +26,40 @@ static const ThemeSwatch BACKGROUNDS[THEME_BG_COUNT] = {
     {"Paper", {0xF2, 0xEE, 0xE6}},
 };
 
-/* Hue order: light tier, then dark tier. */
+/* Hue order: light tier, then the matching dark tier at the same offset. */
 static const ThemeSwatch ACCENTS[THEME_ACCENT_COUNT] = {
-    {"Red", {0xED, 0x96, 0x96}},
-    {"Orange", {0xE5, 0x9E, 0x6B}},
-    {"Gold", {0xD3, 0xA8, 0x25}},
+    {"Coral", {0xED, 0x96, 0x96}},
+    {"Apricot", {0xE5, 0x9E, 0x6B}},
+    {"Marigold", {0xD3, 0xA8, 0x25}},
     {"Lime", {0x95, 0xBB, 0x21}},
-    {"Green", {0x23, 0xC8, 0x23}},
+    {"Clover", {0x23, 0xC8, 0x23}},
     {"Mint", {0x23, 0xC5, 0x82}},
-    {"Teal", {0x22, 0xC1, 0xB4}},
+    {"Lagoon", {0x22, 0xC1, 0xB4}},
     {"Sky", {0x60, 0xB7, 0xE3}},
-    {"Blue", {0x8F, 0xAE, 0xEB}},
-    {"Violet", {0xC0, 0x9F, 0xEE}},
-    {"Orchid", {0xEB, 0x8B, 0xEB}},
+    {"Cornflower", {0x8F, 0xAE, 0xEB}},
+    {"Lavender", {0xC0, 0x9F, 0xEE}},
+    {"Fuchsia", {0xEB, 0x8B, 0xEB}},
     {"Rose", {0xEC, 0x93, 0xB8}},
     {"Ivory", {0xF4, 0xEB, 0xDD}},
-    {"Pink", {0xE8, 0xA0, 0xCC}},
+    {"Orchid", {0xE8, 0xA0, 0xCC}},
     {"Champagne", {0xD8, 0xBC, 0x7E}},
     {"White", {0xFF, 0xFF, 0xFF}},
-    {"Red", {0x8B, 0x1E, 0x1E}},
-    {"Orange", {0x6E, 0x3B, 0x17}},
-    {"Gold", {0x57, 0x46, 0x13}},
-    {"Lime", {0x3E, 0x4E, 0x11}},
-    {"Green", {0x12, 0x54, 0x12}},
-    {"Mint", {0x11, 0x52, 0x37}},
-    {"Teal", {0x11, 0x51, 0x4C}},
-    {"Sky", {0x16, 0x4D, 0x69}},
-    {"Blue", {0x1F, 0x44, 0x90}},
+    {"Crimson", {0x8B, 0x1E, 0x1E}},
+    {"Rust", {0x6E, 0x3B, 0x17}},
+    {"Bronze", {0x57, 0x46, 0x13}},
+    {"Olive", {0x3E, 0x4E, 0x11}},
+    {"Pine", {0x12, 0x54, 0x12}},
+    {"Evergreen", {0x11, 0x52, 0x37}},
+    {"Peacock", {0x11, 0x51, 0x4C}},
+    {"Ocean", {0x16, 0x4D, 0x69}},
+    {"Cobalt", {0x1F, 0x44, 0x90}},
     {"Violet", {0x5C, 0x24, 0xAB}},
-    {"Orchid", {0x7C, 0x1A, 0x7C}},
-    {"Rose", {0x87, 0x1D, 0x49}},
-    {"Ink", {0x24, 0x21, 0x1F}},
-    {"Berry", {0xA8, 0x32, 0x6E}},
-    {"Bronze", {0x5E, 0x4B, 0x2A}},
-    {"Black", {0x00, 0x00, 0x00}},
+    {"Mulberry", {0x7C, 0x1A, 0x7C}},
+    {"Raspberry", {0x87, 0x1D, 0x49}},
+    {"Espresso", {0x24, 0x21, 0x1F}},
+    {"Deep Orchid", {0xA8, 0x32, 0x6E}},
+    {"Antique Gold", {0x5E, 0x4B, 0x2A}},
+    {"Ink", {0x00, 0x00, 0x00}},
 };
 
 static const char *const FONT_LABELS[THEME_FONT_COUNT] = {
@@ -235,26 +235,88 @@ static Rgb draft_bg(const ThemeDraft *draft)
     return BACKGROUNDS[index].color;
 }
 
-static void jump_if_needed(Rgb *color, Rgb background)
+static int color_used(Rgb color, const Rgb *used, int used_count)
+{
+    int i;
+    for (i = 0; i < used_count; i++) {
+        if (rgb_equal(color, used[i]))
+            return 1;
+    }
+    return 0;
+}
+
+/* Light index i pairs with dark index i+16. */
+static int parallel_accent(int index)
+{
+    if (index < 0 || index >= THEME_ACCENT_COUNT)
+        return -1;
+    return index < THEME_ACCENT_COUNT / 2 ? index + THEME_ACCENT_COUNT / 2
+                                          : index - THEME_ACCENT_COUNT / 2;
+}
+
+/* Next passing swatch in hue order that no earlier row already took. */
+static int next_passing_unused(Rgb background, int start, const Rgb *used, int used_count)
+{
+    int step;
+    if (start < 0)
+        start = 0;
+    for (step = 0; step < THEME_ACCENT_COUNT; step++) {
+        int index = (start + step) % THEME_ACCENT_COUNT;
+        if (!theme_accent_passes(ACCENTS[index].color, background))
+            continue;
+        if (color_used(ACCENTS[index].color, used, used_count))
+            continue;
+        return index;
+    }
+    return 0;
+}
+
+/* Keep a passing unused color. A named swatch that fails moves to the same
+   slot in the other tier. A later row that would collide walks hue order. */
+static void remap_accent(Rgb *color, Rgb background, Rgb *used, int *used_count)
 {
     int index;
+    int other;
+    int chosen;
+
     if (!color)
         return;
-    if (theme_accent_passes(*color, background))
+    index = accent_index_of(*color);
+    if (theme_accent_passes(*color, background) && !color_used(*color, used, *used_count)) {
+        used[(*used_count)++] = *color;
         return;
-    index = theme_nearest_passing(*color, background);
-    *color = ACCENTS[index].color;
+    }
+    other = parallel_accent(index);
+    if (other >= 0 && theme_accent_passes(ACCENTS[other].color, background) &&
+        !color_used(ACCENTS[other].color, used, *used_count)) {
+        chosen = other;
+    } else {
+        chosen = next_passing_unused(background, other >= 0 ? other : 0, used, *used_count);
+    }
+    *color = ACCENTS[chosen].color;
+    used[(*used_count)++] = *color;
 }
 
 void theme_draft_refilter(ThemeDraft *draft)
 {
     Rgb bg;
+    Rgb used[3];
+    int used_count = 0;
+
     if (!draft)
         return;
     bg = draft_bg(draft);
-    jump_if_needed(&draft->highlight, bg);
-    jump_if_needed(&draft->list, bg);
-    jump_if_needed(&draft->hint, bg);
+    remap_accent(&draft->highlight, bg, used, &used_count);
+    remap_accent(&draft->list, bg, used, &used_count);
+    remap_accent(&draft->hint, bg, used, &used_count);
+}
+
+const char *theme_accent_name(Rgb color)
+{
+    int index = accent_index_of(color);
+    if (index < 0)
+        return NULL;
+    return ACCENTS[index].name;
 }
 
 int theme_next_custom_index(const char *state_dir)
@@ -288,7 +350,7 @@ void theme_draft_defaults(ThemeDraft *draft, const char *state_dir)
     n = theme_next_custom_index(state_dir);
     snprintf(draft->name, sizeof(draft->name), "Custom %d", n);
     draft->bg_index = 6; /* Charcoal, the Default page */
-    draft->highlight = ACCENTS[13].color; /* Pink */
+    draft->highlight = ACCENTS[13].color; /* Orchid */
     draft->list = ACCENTS[12].color;      /* Ivory */
     draft->hint = ACCENTS[14].color;      /* Champagne */
     draft->font_index = 0;

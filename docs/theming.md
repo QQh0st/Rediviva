@@ -171,7 +171,7 @@ No other key inside `battery` is read.
 
 The Wi-Fi mark and the battery outline are drawn in the theme hint/icon color. Battery fill stays green, amber, or red, then darkens or lightens in the same hue until it clears 3:1 against the background.
 
-Settings, Create Theme writes a new folder under `$ONION_STATE_DIR/themes/`.
+Settings, Create Theme writes a new folder under `$ONION_STATE_DIR/themes/`. Color rows show the swatch name. A custom hex that matches no swatch shows the hex value. When the background changes, a named accent that fails 4.5:1 moves to the same slot in the other light or dark set, and a later row that would land on a color already used takes the next unused passing swatch in hue order.
 
 ### layout
 

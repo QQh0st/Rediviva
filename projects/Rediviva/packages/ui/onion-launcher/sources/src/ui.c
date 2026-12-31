@@ -262,6 +262,13 @@ typedef struct App {
     int keypad_x;
     int keypad_y;
     Keyboard keyboard;
+    /* White rounded-rect outlines, tinted with the hint color when drawn. */
+    SDL_Texture *key_outline_letter;
+    SDL_Texture *key_outline_action;
+    int key_outline_letter_w;
+    int key_outline_letter_h;
+    int key_outline_action_w;
+    int key_outline_action_h;
     ThemeDraft draft;
     HexEdit hex;
     int creator_row;
@@ -700,6 +707,16 @@ static void clear_cache(App *app)
         app->rating_tex[i] = NULL;
     }
     app->rating_loaded = 0;
+    if (app->key_outline_letter)
+        SDL_DestroyTexture(app->key_outline_letter);
+    if (app->key_outline_action)
+        SDL_DestroyTexture(app->key_outline_action);
+    app->key_outline_letter = NULL;
+    app->key_outline_action = NULL;
+    app->key_outline_letter_w = 0;
+    app->key_outline_letter_h = 0;
+    app->key_outline_action_w = 0;
+    app->key_outline_action_h = 0;
 }
 
 static SDL_Texture *recolor_texture(App *app, const char *path);
@@ -4852,11 +4869,100 @@ static void launch_command(App *app, const char *command, const ListEntry *entry
         open_saved_list(app, VIEW_RECENTS, &app->recents, "Recents");
 }
 
+/* Signed distance to a rounded box centered on the origin. Negative inside. */
+static float sd_round_box(float px, float py, float half_w, float half_h, float radius)
+{
+    float qx = fabsf(px) - half_w + radius;
+    float qy = fabsf(py) - half_h + radius;
+    float ox = qx > 0.0f ? qx : 0.0f;
+    float oy = qy > 0.0f ? qy : 0.0f;
+    float outside = sqrtf(ox * ox + oy * oy);
+    float inside = qx > qy ? qx : qy;
+    if (inside > 0.0f)
+        inside = 0.0f;
+    return outside + inside - radius;
+}
+
+/* White outline with per-pixel coverage. Tint happens at draw time. */
+static SDL_Texture *make_key_outline(SDL_Renderer *renderer, int w, int h)
+{
+    SDL_Surface *surface;
+    SDL_Texture *tex;
+    int x;
+    int y;
+    const float radius = 6.0f;
+    const float stroke = 1.5f;
+    const float half_w = (float)w * 0.5f - 1.25f;
+    const float half_h = (float)h * 0.5f - 1.25f;
+
+    if (!renderer || w < 8 || h < 8)
+        return NULL;
+    surface = SDL_CreateRGBSurfaceWithFormat(0, w, h, 32, SDL_PIXELFORMAT_RGBA32);
+    if (!surface)
+        return NULL;
+    SDL_LockSurface(surface);
+    for (y = 0; y < h; y++) {
+        unsigned char *row = (unsigned char *)surface->pixels + y * surface->pitch;
+        for (x = 0; x < w; x++) {
+            float px = (float)x + 0.5f - (float)w * 0.5f;
+            float py = (float)y + 0.5f - (float)h * 0.5f;
+            float dist = fabsf(sd_round_box(px, py, half_w, half_h, radius)) - stroke * 0.5f;
+            float coverage = 0.5f - dist;
+            unsigned char alpha;
+            unsigned char *pixel = row + x * 4;
+            if (coverage < 0.0f)
+                coverage = 0.0f;
+            if (coverage > 1.0f)
+                coverage = 1.0f;
+            alpha = (unsigned char)(coverage * 255.0f + 0.5f);
+            pixel[0] = 255;
+            pixel[1] = 255;
+            pixel[2] = 255;
+            pixel[3] = alpha;
+        }
+    }
+    SDL_UnlockSurface(surface);
+    tex = SDL_CreateTextureFromSurface(renderer, surface);
+    SDL_FreeSurface(surface);
+    if (tex)
+        SDL_SetTextureBlendMode(tex, SDL_BLENDMODE_BLEND);
+    return tex;
+}
+
+/* Rebuild a cached outline only when that key size changes. */
+static SDL_Texture *key_outline_for(App *app, int w, int h)
+{
+    int action = w >= 100;
+    SDL_Texture **slot = action ? &app->key_outline_action : &app->key_outline_letter;
+    int *cached_w = action ? &app->key_outline_action_w : &app->key_outline_letter_w;
+    int *cached_h = action ? &app->key_outline_action_h : &app->key_outline_letter_h;
+
+    if (*slot && *cached_w == w && *cached_h == h)
+        return *slot;
+    if (*slot)
+        SDL_DestroyTexture(*slot);
+    *slot = make_key_outline(app->renderer, w, h);
+    *cached_w = *slot ? w : 0;
+    *cached_h = *slot ? h : 0;
+    return *slot;
+}
+
+static void draw_key_outline(App *app, SDL_Rect cell, SDL_Color hint)
+{
+    SDL_Texture *tex = key_outline_for(app, cell.w, cell.h);
+    if (!tex)
+        return;
+    SDL_SetTextureColorMod(tex, hint.r, hint.g, hint.b);
+    SDL_SetTextureAlphaMod(tex, 255);
+    SDL_RenderCopy(app->renderer, tex, NULL, &cell);
+}
+
 static void draw_keypad(App *app)
 {
     int row;
     SDL_Color ink = color_of(app->theme.list_color, 255, 255, 255);
     SDL_Color title = color_of(app->theme.title_color, 255, 255, 255);
+    SDL_Color hint = color_of(app->theme.hint_color, 0xD8, 0xBC, 0x7E);
     const char *shown = app->keyboard.text[0] ? app->keyboard.text :
                         (app->keyboard.use == KEYBOARD_NAME ? "name" : "password");
     TTF_Font *font = app->font_small ? app->font_small : app->font;
@@ -4883,6 +4989,7 @@ static void draw_keypad(App *app)
             if (picked)
                 draw_focus_fill(app->renderer, cell, color_of(app->theme.highlight, 0xE8, 0xA0, 0xCC),
                                 selected_ink(app));
+            draw_key_outline(app, cell, hint);
             draw_text(app, font, label, cell.x + 8, cell.y + 12, picked ? selected_ink(app) : ink,
                       cell.w - 12);
         }
@@ -5165,12 +5272,15 @@ static void creator_badge(const App *app, int row, char *dst, size_t dst_len)
         str_copy(dst, dst_len, app->draft.name);
     else if (row == TC_BACKGROUND)
         str_copy(dst, dst_len, bgs[app->draft.bg_index].name);
-    else if (row == TC_HIGHLIGHT)
-        contrast_hex(app->draft.highlight, dst, dst_len);
-    else if (row == TC_LIST)
-        contrast_hex(app->draft.list, dst, dst_len);
-    else if (row == TC_HINT)
-        contrast_hex(app->draft.hint, dst, dst_len);
+    else if (row == TC_HIGHLIGHT || row == TC_LIST || row == TC_HINT) {
+        Rgb color = row == TC_HIGHLIGHT ? app->draft.highlight :
+                    (row == TC_LIST ? app->draft.list : app->draft.hint);
+        const char *name = theme_accent_name(color);
+        if (name)
+            str_copy(dst, dst_len, name);
+        else
+            contrast_hex(color, dst, dst_len);
+    }
     else if (row == TC_FONT)
         str_copy(dst, dst_len, theme_font_label(app->draft.font_index));
     else if (row == TC_SIZE)
@@ -5241,11 +5351,18 @@ static void draw_theme_create(App *app)
         if (selected)
             draw_focus_fill(app->renderer, cell, color_of(app->theme.highlight, 0xE8, 0xA0, 0xCC),
                             selected_ink(app));
-        draw_text(app, font, label, 16, row_y + 4, selected ? selected_ink(app) : ink, 150);
+        draw_text(app, font, label, 16, row_y + 4, selected ? selected_ink(app) : ink, 130);
         if (app->view != VIEW_THEME_APPLY) {
+            SDL_Color value_ink = selected ? selected_ink(app) : hint;
+            int cycles = i >= TC_BACKGROUND && i <= TC_WIFI;
             creator_badge(app, i, badge, sizeof(badge));
+            /* Cycling rows share one value column. Name and Save have no arrows. */
+            if (cycles) {
+                draw_text(app, font, "<", 146, row_y + 4, value_ink, 12);
+                draw_text(app, font, ">", 292, row_y + 4, value_ink, 12);
+            }
             if (badge[0])
-                draw_text(app, font, badge, 168, row_y + 4, selected ? selected_ink(app) : hint, 140);
+                draw_text(app, font, badge, 160, row_y + 4, value_ink, 128);
         }
     }
     {
@@ -12749,8 +12866,10 @@ int ui_dump_theme_creator(const char *dir)
     if (draw_save(&app, dir, "creator-dark.ppm", NULL) != 0)
         rc = 1;
 
-    app.draft.bg_index = 11;
-    theme_draft_refilter(&app.draft);
+    /* Cycle Charcoal through to Paper, the same path as the Background row. */
+    theme_draft_defaults(&app.draft, app.state_dir);
+    while (app.draft.bg_index != 11)
+        theme_draft_cycle_bg(&app.draft, 1);
     if (draw_save(&app, dir, "creator-paper.ppm", NULL) != 0)
         rc = 1;
 
@@ -12765,6 +12884,7 @@ int ui_dump_theme_creator(const char *dir)
     if (draw_save(&app, dir, "creator-large-list.ppm", NULL) != 0)
         rc = 1;
 
+    load_default_theme(&app);
     keyboard_open(&app.keyboard, KEYBOARD_WIFI, "");
     keyboard_type(&app.keyboard, 'p');
     keyboard_type(&app.keyboard, 'a');

@@ -61,6 +61,8 @@ const ThemeSwatch *theme_accents(void);
 const char *theme_font_label(int index);
 const char *theme_size_label(ThemeTextSize size);
 const char *theme_create_row_label(ThemeCreateRow row);
+/* Named swatch for a packed color, or NULL when the color is custom. */
+const char *theme_accent_name(Rgb color);
 
 void theme_draft_defaults(ThemeDraft *draft, const char *state_dir);
 int theme_accent_passes(Rgb accent, Rgb background);
