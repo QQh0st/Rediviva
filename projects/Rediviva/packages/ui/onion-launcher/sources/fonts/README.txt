@@ -8,7 +8,43 @@ Roboto-OFL.txt       SIL Open Font License 1.1 for those three files
 Exo2-Bold.ttf        fallback face when a theme font and Roboto are missing
 OFL.txt              SIL Open Font License for Exo 2
 
+Inter-Regular.ttf    Minimalist hint
+Inter-Medium.ttf     Minimalist grid and battery
+Inter-Bold.ttf       Minimalist title and list
+Inter-OFL.txt        SIL Open Font License 1.1 for Inter
+
+IBMPlexMono-Regular.ttf   Dot Matrix hint, grid, and battery
+IBMPlexMono-SemiBold.ttf  Dot Matrix title and list
+IBMPlexMono-OFL.txt       SIL Open Font License 1.1 for IBM Plex Mono
+                          Reserved Font Name "Plex". Files are unmodified.
+
+AtkinsonHyperlegible-Regular.ttf
+AtkinsonHyperlegible-Bold.ttf
+AtkinsonHyperlegible-OFL.txt
+  Unmodified files from github.com/google/fonts ofl/atkinsonhyperlegible
+
+PixelifySans[wght].ttf
+PixelifySans-OFL.txt
+  Unmodified variable file from github.com/google/fonts ofl/pixelifysans
+
+Fredoka[wdth,wght].ttf
+Fredoka-OFL.txt
+  Unmodified variable file from github.com/google/fonts ofl/fredoka.
+  The default instance is Light. That thin look is intended.
+
+BarlowCondensed-Regular.ttf
+BarlowCondensed-Medium.ttf
+BarlowCondensed-OFL.txt
+  Unmodified files from github.com/google/fonts ofl/barlowcondensed
+
+Lora[wght].ttf
+Lora-OFL.txt
+  Unmodified variable file from github.com/google/fonts ofl/lora.
+  Reserved Font Name "Lora". Do not subset or modify this file.
+
 These files are installed to /usr/share/onion-launcher/fonts/.
+Theme Creator offers Roboto, Exo 2, Inter, IBM Plex Mono, Atkinson
+Hyperlegible, Pixelify Sans, Fredoka, Barlow Condensed, and Lora.
 
 Roboto provenance
   Family version: 3.015 (name table "Version 3.015; 2026")
@@ -31,6 +67,9 @@ Roboto[wdth,wght].ttf. The launcher is built with SDL2_ttf 2.20.2, which can
 open a font but cannot set a variation axis. These static TTFs are the
 Regular, Medium, and Bold instances. They have no fvar table. Do not run
 TTF_SetFontStyle bold on them; the weight is already in the file.
+
+Pixelify Sans, Fredoka, and Lora ship as the variable files named above.
+SDL2_ttf opens the default instance. Fredoka's default instance is Light.
 
 CJK coverage comes from the Rediviva image (PKG_FONTS: corefonts + noto-sans-cjk),
 not from this folder. Theme authors should put any theme-specific .ttf/.otf under

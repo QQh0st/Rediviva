@@ -156,9 +156,22 @@ This image builds SDL2_ttf 2.20.2. It can open a font and cannot set a variable-
 
 | Key | What you see | Default file | Built-in fallback |
 | --- | --- | --- | --- |
-| `visible` | When `true`, the top bar includes the percent next to the clock. The battery graphic still draws when the handheld reports a battery. | `true` | `true` |
+| `visible` | When `true`, the top bar draws the battery outline and the percent. When `false`, the whole battery indicator is hidden. | `true` | `true` |
 
 No other key inside `battery` is read.
+
+### clock and wifi
+
+| Key | What you see | Built-in fallback |
+| --- | --- | --- |
+| `clock.visible` | When `true`, the top bar draws the clock. | `true` |
+| `wifi.visible` | When `true` and the link is up, the top bar draws the Wi-Fi mark in the hint/icon color. | `true` |
+
+`textSize` is `small`, `medium`, or `large`. Large applies to list views and Game Info. Home and the Systems grid keep the medium caption sizes.
+
+The Wi-Fi mark and the battery outline are drawn in the theme hint/icon color. Battery fill stays green, amber, or red, then darkens or lightens in the same hue until it clears 3:1 against the background.
+
+Settings, Create Theme writes a new folder under `$ONION_STATE_DIR/themes/`.
 
 ### layout
 

@@ -79,10 +79,17 @@ The same text is [licenses/CC0-1.0.txt](licenses/CC0-1.0.txt).
 
 ## Fonts
 
-Roboto and Exo 2 are under the SIL Open Font License 1.1.
+Roboto, Exo 2, Inter, IBM Plex Mono, Atkinson Hyperlegible, Pixelify Sans, Fredoka, Barlow Condensed, and Lora are under the SIL Open Font License 1.1. Lora and IBM Plex Mono keep their Reserved Font Names. Those files are unmodified.
 
 - Roboto: `projects/Rediviva/packages/ui/onion-launcher/sources/fonts/Roboto-OFL.txt`
 - Exo 2: `projects/Rediviva/packages/ui/onion-launcher/sources/fonts/OFL.txt`
+- Inter: `projects/Rediviva/packages/ui/onion-launcher/sources/fonts/Inter-OFL.txt`
+- IBM Plex Mono: `projects/Rediviva/packages/ui/onion-launcher/sources/fonts/IBMPlexMono-OFL.txt`
+- Atkinson Hyperlegible: `projects/Rediviva/packages/ui/onion-launcher/sources/fonts/AtkinsonHyperlegible-OFL.txt`
+- Pixelify Sans: `projects/Rediviva/packages/ui/onion-launcher/sources/fonts/PixelifySans-OFL.txt`
+- Fredoka: `projects/Rediviva/packages/ui/onion-launcher/sources/fonts/Fredoka-OFL.txt`
+- Barlow Condensed: `projects/Rediviva/packages/ui/onion-launcher/sources/fonts/BarlowCondensed-OFL.txt`
+- Lora: `projects/Rediviva/packages/ui/onion-launcher/sources/fonts/Lora-OFL.txt`
 - File notes: `projects/Rediviva/packages/ui/onion-launcher/sources/fonts/README.txt`
 
 Another copy of the Open Font License, for other bundled fonts, is [licenses/OFL-1.1.txt](licenses/OFL-1.1.txt).

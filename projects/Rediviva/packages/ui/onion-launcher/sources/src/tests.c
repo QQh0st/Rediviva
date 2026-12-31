@@ -2,15 +2,18 @@
 #include "bgm.h"
 #include "catalog.h"
 #include "clock.h"
+#include "contrast.h"
 #include "dsperate.h"
 #include "eslist.h"
 #include "hide.h"
 #include "json.h"
+#include "keyboard.h"
 #include "lists.h"
 #include "proc.h"
 #include "ratings.h"
 #include "services.h"
 #include "theme.h"
+#include "theme_create.h"
 #include "upgrade.h"
 #include "util.h"
 
@@ -124,6 +127,7 @@ static void test_json_and_theme(const char *dir)
     expect(theme.grid1x4 == 25 && theme.grid3x4 == 18, "grid sizes");
     expect(theme.hide_hints == 1 && theme.hide_icon_labels == 0, "hide labels");
     expect(theme.battery_visible == 1 && theme.battery.size == 11, "battery block");
+    expect(theme.clock_visible == 1 && theme.wifi_visible == 1, "clock and wifi default visible");
     expect(theme.battery_color.r == 0xAA && theme.battery_color.g == 0xBB && theme.battery_color.b == 0xCC, "short color");
     expect(theme.page_color.r == 1 && theme.page_color.g == 2 && theme.page_color.b == 3, "page color");
     expect(theme.highlight.r == 122 && theme.highlight.g == 78 && theme.highlight.b == 214, "highlight");
@@ -3231,6 +3235,108 @@ static void test_proc_cancel(void)
     expect(pid > 0 && waitpid(pid, NULL, WNOHANG) < 0, "cancel leaves no unreaped child");
 }
 
+static void test_theme_creator(const char *root)
+{
+    const ThemeSwatch *bgs = theme_backgrounds();
+    int i;
+    int filtered[THEME_ACCENT_COUNT];
+    ThemeDraft draft;
+    Theme theme;
+    HexEdit hex;
+    Keyboard kb;
+    char folder[80];
+    char path[576];
+    char json_path[608];
+    Rgb paper = {0xF2, 0xEE, 0xE6};
+    Rgb charcoal = {0x2B, 0x2A, 0x28};
+    Rgb ivory = {0xF4, 0xEB, 0xDD};
+    Rgb green = {139, 195, 74};
+    Rgb adjusted;
+
+    expect(contrast_centi(0xF4, 0xEB, 0xDD, 0x2B, 0x2A, 0x28) == 1214, "creator contrast ivory/charcoal");
+    expect((int)(contrast_ratio_rgb(ivory, charcoal) * 100.0 + 0.5) == 1214, "shared contrast math");
+    expect(contrast_passes_text(ivory, charcoal), "ivory passes on charcoal");
+    expect(!contrast_passes_text(ivory, paper), "ivory fails on paper");
+
+    for (i = 0; i < THEME_BG_COUNT; i++) {
+        int n = theme_filter_accents(bgs[i].color, filtered, THEME_ACCENT_COUNT);
+        int want = strcmp(bgs[i].name, "DMG Green") == 0 ? 15 : 16;
+        if (n != want) {
+            fprintf(stderr, "FAIL %s has %d accents, expected %d\n", bgs[i].name, n, want);
+            failures++;
+        }
+    }
+    expect(theme_filter_accents(bgs[8].color, filtered, THEME_ACCENT_COUNT) == 15, "DMG Green drops Berry");
+
+    theme_draft_defaults(&draft, root);
+    expect(strcmp(draft.name, "Custom 1") == 0, "first custom name");
+    draft.bg_index = 6;
+    draft.highlight = (Rgb){0xE8, 0xA0, 0xCC};
+    theme_draft_cycle_bg(&draft, 1); /* Charcoal -> Slate, pink still passes */
+    expect(draft.highlight.r == 0xE8, "pink stays on slate");
+    draft.bg_index = 6;
+    draft.list = ivory;
+    for (i = 0; i < 5; i++)
+        theme_draft_cycle_bg(&draft, 1); /* Charcoal -> Paper, ivory fails */
+    expect(draft.bg_index == 11, "background cycle lands on Paper");
+    expect(!contrast_passes_text(ivory, paper), "ivory fails on Paper");
+    expect(draft.list.r != ivory.r || draft.list.g != ivory.g || draft.list.b != ivory.b,
+           "list jumps off ivory on Paper");
+    expect(contrast_passes_text(draft.list, paper), "list color passes after background jump");
+    expect(theme_nearest_passing(ivory, paper) >= 0, "nearest passing swatch exists");
+
+    hex_edit_open(&hex, TC_HIGHLIGHT, ivory);
+    expect(hex_edit_warns(&hex, paper), "hex warning on paper ivory");
+    hex_edit_nudge(&hex, 1);
+    hex_edit_move(&hex, 1);
+    expect(hex.slot == 1, "hex slot moves");
+
+    adjusted = contrast_adjust_ui(green, paper);
+    expect(contrast_passes_ui(adjusted, paper), "battery green darkens on paper");
+
+    keyboard_open(&kb, KEYBOARD_WIFI, "");
+    kb.row = 1;
+    kb.col = 0;
+    keyboard_press(&kb);
+    expect(kb.text[0] == 'q', "wifi keyboard types q");
+    kb.row = 4;
+    kb.col = 0;
+    keyboard_press(&kb);
+    kb.row = 1;
+    kb.col = 0;
+    keyboard_press(&kb);
+    expect(kb.text[1] == 'Q', "shift types capital");
+    kb.symbols = 1;
+    kb.shift = 0;
+    kb.row = 1;
+    kb.col = 0;
+    keyboard_press(&kb);
+    expect(strchr(kb.text, '-') != NULL, "wifi symbols include hyphen");
+    keyboard_open(&kb, KEYBOARD_NAME, "");
+    keyboard_type(&kb, '/');
+    keyboard_type(&kb, 'A');
+    keyboard_type(&kb, ' ');
+    keyboard_type(&kb, '1');
+    expect(strcmp(kb.text, "A 1") == 0, "name keyboard rejects slash");
+    keyboard_sanitize_name(folder, sizeof(folder), "  My/Theme*  ");
+    expect(strcmp(folder, "MyTheme") == 0, "folder sanitizing");
+
+    snprintf(path, sizeof(path), "%s/created", root);
+    mkdir(path, 0755);
+    theme_draft_defaults(&draft, root);
+    str_copy(draft.name, sizeof(draft.name), "Round Trip");
+    draft.battery_visible = 0;
+    draft.clock_visible = 0;
+    draft.wifi_visible = 1;
+    snprintf(json_path, sizeof(json_path), "%s/theme.json", path);
+    expect(theme_draft_write_json(&draft, json_path) == 0, "write theme.json");
+    setenv("ONION_SHARE", file_exists("fonts/Roboto-Regular.ttf") ? "." : "..", 1);
+    expect(theme_load(&theme, path) == 0, "created theme loads");
+    expect(theme.battery_visible == 0 && theme.clock_visible == 0 && theme.wifi_visible == 1,
+           "visible flags round trip");
+    expect(theme.background.r == 0x2B, "created background is charcoal");
+}
+
 int main(void)
 {
     char root[] = "/tmp/onion-launcher-test-XXXXXX";
@@ -3267,6 +3373,7 @@ int main(void)
     test_hide_and_ports(root);
     test_library_filters(root);
     test_proc_cancel();
+    test_theme_creator(root);
     if (failures) {
         fprintf(stderr, "%d failure(s)\n", failures);
         return 1;

@@ -232,16 +232,32 @@ def check_theme(slug, spec):
     if theme.get("hideLabels") != spec["hideLabels"]:
         fail(f"{slug} hideLabels is {theme.get('hideLabels')!r}")
 
-    fonts_dir = theme_dir / "fonts"
-    for name in spec["font_files"]:
+    if (theme_dir / "fonts").exists():
+        fail(f"{slug} still ships a theme-private fonts/ directory")
+    fonts_dir = SOURCES / "fonts"
+    shared_names = {
+        "minimalist": (
+            "Inter-Bold.ttf",
+            "Inter-Medium.ttf",
+            "Inter-Regular.ttf",
+            "Inter-OFL.txt",
+        ),
+        "dot-matrix": (
+            "IBMPlexMono-SemiBold.ttf",
+            "IBMPlexMono-Regular.ttf",
+            "IBMPlexMono-OFL.txt",
+        ),
+    }
+    for name in shared_names[slug]:
         path = fonts_dir / name
         if not path.is_file() or path.is_symlink():
-            fail(f"{slug} missing font file {name}")
+            fail(f"shared fonts missing {name} for {slug}")
         elif path.stat().st_size <= 0:
-            fail(f"{slug} font file {name} is empty")
-    ofl = fonts_dir / "OFL.txt"
+            fail(f"shared font {name} is empty")
+    ofl_name = "Inter-OFL.txt" if slug == "minimalist" else "IBMPlexMono-OFL.txt"
+    ofl = fonts_dir / ofl_name
     if ofl.is_file() and "SIL OPEN FONT LICENSE" not in ofl.read_text():
-        fail(f"{slug} OFL.txt is not the SIL license")
+        fail(f"{slug} {ofl_name} is not the SIL license")
 
     default_ids = system_ids(DEFAULT / "icons")
     theme_ids = system_ids(theme_dir / "icons")

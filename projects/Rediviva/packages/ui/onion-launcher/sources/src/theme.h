@@ -44,6 +44,10 @@ typedef struct Theme {
     int grid3x4;
 
     int battery_visible;
+    int clock_visible;
+    int wifi_visible;
+    /* 0 small, 1 medium, 2 large. Large applies to list views and Game Info. */
+    int text_size;
 
     int hide_icon_labels;
     int hide_hints;

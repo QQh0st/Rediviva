@@ -10,7 +10,7 @@ LDLIBS += $(shell $(PKG_CONFIG) --libs sdl2 SDL2_image SDL2_ttf) -lm
 PREFIX ?= /usr
 DESTDIR ?=
 
-CORE_SRC = src/json.c src/util.c src/about.c src/eslist.c src/catalog.c src/lists.c src/theme.c src/services.c src/clock.c src/ratings.c src/bgm.c src/upgrade.c src/dsperate.c src/proc.c src/hide.c
+CORE_SRC = src/json.c src/util.c src/about.c src/eslist.c src/catalog.c src/lists.c src/theme.c src/services.c src/clock.c src/ratings.c src/bgm.c src/upgrade.c src/dsperate.c src/proc.c src/hide.c src/contrast.c src/keyboard.c src/theme_create.c
 UI_SRC = src/ui.c src/main.c
 
 .PHONY: all check check-nav check-perf install clean demo
@@ -27,6 +27,7 @@ check: onion-launcher-tests onion-launcher
 	./tests/check_ratings.sh
 	python3 tests/check_ink_theme.py
 	python3 tests/check_showcase_themes.py
+	python3 tests/check_theme_creator.py
 
 check-nav: onion-launcher
 	./tests/check_nav.sh
@@ -130,12 +131,12 @@ install: onion-launcher
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/ink/icons/rating-great.png
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/ink/sound/bgm.mp3
 	# Minimalist and Dot Matrix are extra showcase themes. A fresh flash
-	# still loads Default. Each ships its own fonts, chrome, and icons.
+	# still loads Default. Each ships chrome and icons. Fonts live in the
+	# shared fonts/ folder and resolve by basename.
 	install -d $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/minimalist
 	cp -a themes/minimalist/. $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/minimalist/
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/minimalist/theme.json
-	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/minimalist/fonts/Inter-Bold.ttf
-	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/minimalist/fonts/OFL.txt
+	test ! -e $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/minimalist/fonts
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/minimalist/icons/gb.png
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/minimalist/icons/arduboy.png
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/minimalist/icons/chip-8.png
@@ -147,8 +148,7 @@ install: onion-launcher
 	install -d $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/dot-matrix
 	cp -a themes/dot-matrix/. $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/dot-matrix/
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/dot-matrix/theme.json
-	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/dot-matrix/fonts/IBMPlexMono-SemiBold.ttf
-	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/dot-matrix/fonts/OFL.txt
+	test ! -e $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/dot-matrix/fonts
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/dot-matrix/icons/gb.png
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/dot-matrix/icons/arduboy.png
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/dot-matrix/icons/chip-8.png
@@ -157,13 +157,26 @@ install: onion-launcher
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/dot-matrix/background.png
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/dot-matrix/sound/bgm.mp3
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/themes/dot-matrix/LICENSE-BGM.txt
-	# Exo 2 stays for themes that name it. Roboto static faces are the Default UI.
+	# Shared faces: Default uses Roboto, showcase themes use Inter and IBM Plex
+	# Mono, and Theme Creator offers the rest. Variable files ship unmodified.
 	install -m 0644 fonts/Exo2-Bold.ttf fonts/OFL.txt \
 		fonts/Roboto-Regular.ttf fonts/Roboto-Medium.ttf fonts/Roboto-Bold.ttf \
 		fonts/Roboto-OFL.txt \
+		fonts/Inter-Regular.ttf fonts/Inter-Medium.ttf fonts/Inter-Bold.ttf fonts/Inter-OFL.txt \
+		fonts/IBMPlexMono-Regular.ttf fonts/IBMPlexMono-SemiBold.ttf fonts/IBMPlexMono-OFL.txt \
+		fonts/AtkinsonHyperlegible-Regular.ttf fonts/AtkinsonHyperlegible-Bold.ttf \
+		fonts/AtkinsonHyperlegible-OFL.txt \
+		"fonts/PixelifySans[wght].ttf" fonts/PixelifySans-OFL.txt \
+		"fonts/Fredoka[wdth,wght].ttf" fonts/Fredoka-OFL.txt \
+		fonts/BarlowCondensed-Regular.ttf fonts/BarlowCondensed-Medium.ttf \
+		fonts/BarlowCondensed-OFL.txt \
+		"fonts/Lora[wght].ttf" fonts/Lora-OFL.txt \
 		$(DESTDIR)$(PREFIX)/share/onion-launcher/fonts/
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/fonts/Roboto-Regular.ttf
 	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/fonts/Roboto-Medium.ttf
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/fonts/Inter-Bold.ttf
+	test -f $(DESTDIR)$(PREFIX)/share/onion-launcher/fonts/IBMPlexMono-SemiBold.ttf
+	test -f "$(DESTDIR)$(PREFIX)/share/onion-launcher/fonts/Lora[wght].ttf"
 	test ! -f fonts/README.txt || install -m 0644 fonts/README.txt $(DESTDIR)$(PREFIX)/share/onion-launcher/fonts/
 	install -m 0644 branding/rediviva-art-deco.jpg branding/PROVENANCE.txt \
 		branding/CC-BY-4.0.txt \
