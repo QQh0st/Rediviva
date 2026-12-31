@@ -173,7 +173,7 @@ The Wi-Fi mark is an 18 px fan drawn in code: a dot and three upward arcs, tinte
 
 Settings, Create Theme writes a new folder under `$ONION_STATE_DIR/themes/`. Color rows show the swatch name. A custom hex that matches no swatch shows the hex value. When the background changes, a named accent that fails 4.5:1 moves to the same slot in the other light or dark set, and a later row that would land on a color already used takes the next unused passing swatch in hue order. L1 and R1 switch the preview among Home, Systems, and the game list. The footer reads `A Select | B Back | Y Half | L1/R1 Screen`, and drops ` Screen` if that line would leave the left half. Preview fonts stay open until the creator closes or the text size changes. The journal line for the list font is written only when the launcher's real face changes.
 
-The shared QWERTY keyboard binds Y to Space, X to Delete, Start to Done (Connect in Wi-Fi mode), L1 to Shift, and R1 to Sym. A types the focused key. B backs out. Each of those action keys shows the binding in a small rounded badge.
+The shared QWERTY keyboard binds Y to Space, X to Delete, Start to Done (Connect in Wi-Fi mode), L1 to Shift, and R1 to Sym. A types the focused key. B backs out. Each of those action keys shows the binding in a small rounded badge sized from the measured label, with 6 px beside the word and 6 px before the key edge. The bottom row widens a key when that pair does not fit.
 
 ### layout
 

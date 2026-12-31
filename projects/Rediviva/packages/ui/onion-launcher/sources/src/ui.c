@@ -264,15 +264,16 @@ typedef struct App {
     Keyboard keyboard;
     /* White rounded-rect outlines, tinted with the hint color when drawn. */
     SDL_Texture *key_outline_letter;
-    SDL_Texture *key_outline_action;
     int key_outline_letter_w;
     int key_outline_letter_h;
-    int key_outline_action_w;
-    int key_outline_action_h;
-    /* Badge outlines, one cached texture per badge width. */
+    /* Badge outlines, one cached texture per badge size. */
     SDL_Texture *badge_outline[8];
     int badge_outline_w[8];
-    int badge_outline_h;
+    int badge_outline_h[8];
+    /* Action-key outlines when the bottom row uses more than one width. */
+    SDL_Texture *action_outline[8];
+    int action_outline_w[8];
+    int action_outline_h[8];
     SDL_Texture *wifi_glyph;
     ThemeDraft draft;
     HexEdit hex;
@@ -752,21 +753,21 @@ static void clear_cache(App *app)
     app->rating_loaded = 0;
     if (app->key_outline_letter)
         SDL_DestroyTexture(app->key_outline_letter);
-    if (app->key_outline_action)
-        SDL_DestroyTexture(app->key_outline_action);
     app->key_outline_letter = NULL;
-    app->key_outline_action = NULL;
     app->key_outline_letter_w = 0;
     app->key_outline_letter_h = 0;
-    app->key_outline_action_w = 0;
-    app->key_outline_action_h = 0;
     for (i = 0; i < 8; i++) {
         if (app->badge_outline[i])
             SDL_DestroyTexture(app->badge_outline[i]);
         app->badge_outline[i] = NULL;
         app->badge_outline_w[i] = 0;
+        app->badge_outline_h[i] = 0;
+        if (app->action_outline[i])
+            SDL_DestroyTexture(app->action_outline[i]);
+        app->action_outline[i] = NULL;
+        app->action_outline_w[i] = 0;
+        app->action_outline_h[i] = 0;
     }
-    app->badge_outline_h = 0;
     if (app->wifi_glyph)
         SDL_DestroyTexture(app->wifi_glyph);
     app->wifi_glyph = NULL;
@@ -5086,13 +5087,39 @@ static SDL_Texture *make_key_outline(SDL_Renderer *renderer, int w, int h)
     return tex;
 }
 
+/* One cached outline per action-key size. The bottom row can use several widths. */
+static SDL_Texture *action_outline_for(App *app, int w, int h)
+{
+    int i;
+    int free_slot = -1;
+    for (i = 0; i < 8; i++) {
+        if (app->action_outline[i] && app->action_outline_w[i] == w && app->action_outline_h[i] == h)
+            return app->action_outline[i];
+        if (!app->action_outline[i] && free_slot < 0)
+            free_slot = i;
+    }
+    if (free_slot < 0)
+        free_slot = 0;
+    if (app->action_outline[free_slot])
+        SDL_DestroyTexture(app->action_outline[free_slot]);
+    app->action_outline[free_slot] = make_key_outline(app->renderer, w, h);
+    app->action_outline_w[free_slot] = app->action_outline[free_slot] ? w : 0;
+    app->action_outline_h[free_slot] = app->action_outline[free_slot] ? h : 0;
+    return app->action_outline[free_slot];
+}
+
 /* Rebuild a cached outline only when that key size changes. */
 static SDL_Texture *key_outline_for(App *app, int w, int h)
 {
-    int action = w >= 100;
-    SDL_Texture **slot = action ? &app->key_outline_action : &app->key_outline_letter;
-    int *cached_w = action ? &app->key_outline_action_w : &app->key_outline_letter_w;
-    int *cached_h = action ? &app->key_outline_action_h : &app->key_outline_letter_h;
+    SDL_Texture **slot;
+    int *cached_w;
+    int *cached_h;
+
+    if (w >= 100)
+        return action_outline_for(app, w, h);
+    slot = &app->key_outline_letter;
+    cached_w = &app->key_outline_letter_w;
+    cached_h = &app->key_outline_letter_h;
 
     if (*slot && *cached_w == w && *cached_h == h)
         return *slot;
@@ -5114,22 +5141,13 @@ static void draw_key_outline(App *app, SDL_Rect cell, SDL_Color hint)
     SDL_RenderCopy(app->renderer, tex, NULL, &cell);
 }
 
-/* One outline texture per badge width. Height stays 16. */
+/* One outline texture per badge size. */
 static SDL_Texture *badge_outline_for(App *app, int w, int h)
 {
     int i;
     int free_slot = -1;
-    if (app->badge_outline_h != h) {
-        for (i = 0; i < 8; i++) {
-            if (app->badge_outline[i])
-                SDL_DestroyTexture(app->badge_outline[i]);
-            app->badge_outline[i] = NULL;
-            app->badge_outline_w[i] = 0;
-        }
-        app->badge_outline_h = h;
-    }
     for (i = 0; i < 8; i++) {
-        if (app->badge_outline[i] && app->badge_outline_w[i] == w)
+        if (app->badge_outline[i] && app->badge_outline_w[i] == w && app->badge_outline_h[i] == h)
             return app->badge_outline[i];
         if (!app->badge_outline[i] && free_slot < 0)
             free_slot = i;
@@ -5140,6 +5158,7 @@ static SDL_Texture *badge_outline_for(App *app, int w, int h)
         SDL_DestroyTexture(app->badge_outline[free_slot]);
     app->badge_outline[free_slot] = make_key_outline(app->renderer, w, h);
     app->badge_outline_w[free_slot] = app->badge_outline[free_slot] ? w : 0;
+    app->badge_outline_h[free_slot] = app->badge_outline[free_slot] ? h : 0;
     return app->badge_outline[free_slot];
 }
 
@@ -5158,19 +5177,34 @@ static const char *key_hotkey_label(const Keyboard *kb, int col)
     return "Start";
 }
 
+/* Badge size from the measured label: 6 px side pad, 2 px top and bottom. */
+static int measure_key_badge(TTF_Font *font, const char *text, int *badge_w, int *badge_h,
+                             int *text_w, int *text_h)
+{
+    int tw = 0;
+    int th = 0;
+    if (!font || !text || TTF_SizeUTF8(font, text, &tw, &th) != 0)
+        return -1;
+    if (badge_w)
+        *badge_w = tw + 12;
+    if (badge_h)
+        *badge_h = th + 4;
+    if (text_w)
+        *text_w = tw;
+    if (text_h)
+        *text_h = th;
+    return 0;
+}
+
 static void draw_key_badge(App *app, SDL_Rect cell, const char *text, SDL_Color hint, TTF_Font *font)
 {
     int tw = 0;
     int th = 0;
     SDL_Rect badge;
     SDL_Texture *tex;
-    if (!text || !font || TTF_SizeUTF8(font, text, &tw, &th) != 0)
+    if (measure_key_badge(font, text, &badge.w, &badge.h, &tw, &th) != 0)
         return;
-    badge.h = 16;
-    badge.w = tw + 12;
-    if (badge.w < 18)
-        badge.w = 18;
-    badge.x = cell.x + cell.w - badge.w - 4;
+    badge.x = cell.x + cell.w - badge.w - 6;
     badge.y = cell.y + (cell.h - badge.h) / 2;
     tex = badge_outline_for(app, badge.w, badge.h);
     if (tex) {
@@ -5179,6 +5213,56 @@ static void draw_key_badge(App *app, SDL_Rect cell, const char *text, SDL_Color 
         SDL_RenderCopy(app->renderer, tex, NULL, &badge);
     }
     draw_text(app, font, text, badge.x + (badge.w - tw) / 2, badge.y + (badge.h - th) / 2, hint, 0);
+}
+
+/* Width that keeps 6 px from the word to the badge and from the badge to the edge. */
+static int action_key_need(const Keyboard *kb, int col, TTF_Font *font)
+{
+    char label[16];
+    const char *hotkey = key_hotkey_label(kb, col);
+    int word_w = 0;
+    int word_h = 0;
+    int badge_w = 0;
+    keyboard_label(kb, 4, col, label, sizeof(label));
+    if (font)
+        TTF_SizeUTF8(font, label, &word_w, &word_h);
+    if (measure_key_badge(font, hotkey, &badge_w, NULL, NULL, NULL) != 0)
+        badge_w = 0;
+    return 6 + word_w + 6 + badge_w + 6;
+}
+
+/* Fit the five action keys inside the screen margins. Space can give up width. */
+static void layout_action_row(const Keyboard *kb, TTF_Font *font, int *widths, int *origin, int *gap)
+{
+    int need[5];
+    int i;
+    int total_need = 0;
+    int margin = 16;
+    int avail;
+    int extra;
+    *gap = 6;
+    for (i = 0; i < 5; i++) {
+        need[i] = action_key_need(kb, i, font);
+        total_need += need[i];
+    }
+    avail = SCREEN_W - 2 * margin - 4 * (*gap);
+    if (total_need > avail) {
+        margin = 8;
+        avail = SCREEN_W - 2 * margin - 4 * (*gap);
+    }
+    extra = avail - total_need;
+    if (extra < 0)
+        extra = 0;
+    for (i = 0; i < 5; i++)
+        widths[i] = need[i] + extra / 5 + (i < extra % 5 ? 1 : 0);
+    *origin = margin;
+    {
+        int total = 4 * (*gap);
+        for (i = 0; i < 5; i++)
+            total += widths[i];
+        if (total < SCREEN_W - 2 * margin)
+            *origin = (SCREEN_W - total) / 2;
+    }
 }
 
 static void draw_keypad(App *app)
@@ -5190,39 +5274,50 @@ static void draw_keypad(App *app)
     const char *shown = app->keyboard.text[0] ? app->keyboard.text :
                         (app->keyboard.use == KEYBOARD_NAME ? "name" : "password");
     TTF_Font *font = app->font_small ? app->font_small : app->font;
+    int action_w[5];
+    int action_origin = 16;
+    int action_gap = 6;
 
+    layout_action_row(&app->keyboard, font, action_w, &action_origin, &action_gap);
     draw_background(app);
     draw_text(app, app->font, app->pending_id, 16, 12, title, 600);
     draw_text(app, app->font, shown, 16, 48, ink, 600);
     for (row = 0; row < keyboard_row_count(&app->keyboard); row++) {
         int col;
         int cols = keyboard_col_count(&app->keyboard, row);
-        int cell_w = row == 4 ? 120 : 58;
-        int gap = row == 4 ? 6 : 4;
+        int cell_w = 58;
+        int gap = row == 4 ? action_gap : 4;
         int total = cols * cell_w + (cols - 1) * gap;
         int origin = (SCREEN_W - total) / 2;
+        int x = origin;
+        if (row == 4) {
+            origin = action_origin;
+            x = origin;
+        }
         for (col = 0; col < cols; col++) {
             char label[16];
             SDL_Rect cell;
             int picked = row == app->keyboard.row && col == app->keyboard.col;
+            int label_w = 0;
+            int label_h = 0;
             keyboard_label(&app->keyboard, row, col, label, sizeof(label));
-            cell.x = origin + col * (cell_w + gap);
+            if (row == 4)
+                cell_w = action_w[col];
+            cell.x = x;
             cell.y = 96 + row * 52;
             cell.w = cell_w;
             cell.h = 44;
+            x += cell_w + gap;
             if (picked)
                 draw_focus_fill(app->renderer, cell, color_of(app->theme.highlight, 0xE8, 0xA0, 0xCC),
                                 selected_ink(app));
             draw_key_outline(app, cell, hint);
+            if (font)
+                TTF_SizeUTF8(font, label, &label_w, &label_h);
             if (row == 4) {
                 const char *hotkey = key_hotkey_label(&app->keyboard, col);
-                int badge_w = 28;
-                int tw = 0;
-                int th = 0;
-                if (hotkey && font && TTF_SizeUTF8(font, hotkey, &tw, &th) == 0)
-                    badge_w = (tw + 12 < 18 ? 18 : tw + 12);
-                draw_text(app, font, label, cell.x + 6, cell.y + 12, picked ? selected_ink(app) : ink,
-                          cell.w - badge_w - 12);
+                draw_text(app, font, label, cell.x + 6, cell.y + (cell.h - label_h) / 2,
+                          picked ? selected_ink(app) : ink, 0);
                 draw_key_badge(app, cell, hotkey, hint, font);
             } else {
                 draw_text(app, font, label, cell.x + 8, cell.y + 12, picked ? selected_ink(app) : ink,
@@ -13278,6 +13373,31 @@ int ui_dump_theme_creator(const char *dir)
     resolve_draft_fonts(&app, &app.theme);
     open_fonts(&app);
     if (draw_save(&app, dir, "creator-barlow.ppm", NULL) != 0)
+        rc = 1;
+
+    /* Keyboard badges with Fredoka, then Barlow Condensed, then IBM Plex Mono. */
+    app.draft.font_index = 6;
+    theme_draft_apply_theme(&app.draft, &app.theme);
+    resolve_draft_fonts(&app, &app.theme);
+    open_fonts(&app);
+    keyboard_open(&app.keyboard, KEYBOARD_WIFI, "pass");
+    str_copy(app.pending_id, sizeof(app.pending_id), "Cafe WiFi");
+    app.view = VIEW_KEYPAD;
+    if (draw_save(&app, dir, "keyboard-fredoka.ppm", NULL) != 0)
+        rc = 1;
+
+    app.draft.font_index = 7;
+    theme_draft_apply_theme(&app.draft, &app.theme);
+    resolve_draft_fonts(&app, &app.theme);
+    open_fonts(&app);
+    if (draw_save(&app, dir, "keyboard-barlow.ppm", NULL) != 0)
+        rc = 1;
+
+    app.draft.font_index = 3; /* IBM Plex Mono, the wide face */
+    theme_draft_apply_theme(&app.draft, &app.theme);
+    resolve_draft_fonts(&app, &app.theme);
+    open_fonts(&app);
+    if (draw_save(&app, dir, "keyboard-plex.ppm", NULL) != 0)
         rc = 1;
 
     load_default_theme(&app);
