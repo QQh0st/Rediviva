@@ -60,7 +60,7 @@ PALETTE = np.array(
 # Ivory 255, champagne 186, orchid 92, charcoal 0.
 GRAY = np.array([0, 92, 186, 255], dtype=np.uint8)
 
-SKIP_PREFIXES = ("icon-", "ic-", "rating-")
+SKIP_PREFIXES = ("icon-", "ic-")
 LANCZOS = Image.Resampling.LANCZOS
 
 

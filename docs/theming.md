@@ -43,7 +43,6 @@ MyTheme/
     gb.png
     ic-game-n.png
     ic-game-f.png
-    rating-great.png
   backgrounds/
     list-row.png
     topbar.png
@@ -212,9 +211,9 @@ Default's `theme.json` omits `assets`, so these built-in paths are what it asks 
 2. `<theme>/icons/<name>`
 3. `<theme>/backgrounds/<name>`
 
-Pictures are opened with SDL2_image (`IMG_LoadTexture`). Ship PNG under the `.png` names below. Default's files are 8-bit RGBA and the ones checked (a system tile, a home icon, a settings icon, and a rating badge) include transparent pixels. This image builds SDL2_image 2.8.2 with PNG, JPEG, GIF, BMP, TIFF, and WebP enabled, among its other decoders, so those encodings can decode when the file name is one the launcher asks for. A `.jpg` name is not requested.
+Pictures are opened with SDL2_image (`IMG_LoadTexture`). Ship PNG under the `.png` names below. Default's files are 8-bit RGBA and the ones checked (a system tile, a home icon, and a settings icon) include transparent pixels. This image builds SDL2_image 2.8.2 with PNG, JPEG, GIF, BMP, TIFF, and WebP enabled, among its other decoders, so those encodings can decode when the file name is one the launcher asks for. A `.jpg` name is not requested.
 
-Rating badges are the pictures that fall back to Default's copy (`theme_asset_or_default`). Other missing pictures do not. Where the table says a glyph, that is a shape drawn in code, tinted with `colors.icon`.
+Missing pictures do not fall back to Default's copy. Where the table says a glyph, that is a shape drawn in code, tinted with `colors.icon`.
 
 There is no `preview.png` lookup.
 
@@ -274,21 +273,6 @@ A missing tile on this grid is a glyph in the same box. `tg-cd` and `pce-cd` sha
 The home screen uses the four Onion slots when `ic-game-n.png` can be loaded. The stems are `ic-game` (Games), `ic-recent` (Recents), `ic-favorite` (Favorites), and `ic-setting` (Settings). Selected uses `-f` when that file exists, otherwise `-n`.
 
 Default ships all eight, each 156x278 RGBA. They are drawn at that size, not scaled. Without `ic-game-n.png`, home falls back to 96x96 slots.
-
-### Playability badges
-
-The system grid draws a badge on each rated tile. The level comes from `ratings.cfg` next to the launcher (`/usr/share/onion-launcher/ratings.cfg` on the image). A theme can replace the pictures. It cannot change which systems are rated.
-
-| Level | File | Default size |
-| --- | --- | --- |
-| great | `icons/rating-great.png` | 27x17 |
-| good | `icons/rating-good.png` | 27x17 |
-| rough | `icons/rating-rough.png` | 27x17 |
-| experimental | `icons/rating-experimental.png` | 27x17 |
-
-Recommended size is 25x15. Default is 27x17: a 25x15 capsule with a 1px ring outside it (`LICENSE-EMOJI.txt`). The picture is drawn at its own size. Its top-right corner sits 1px in from the right of the system art and 2px below the top, and the copy is clipped to that art. A theme may ship another size.
-
-If the active theme has no file, the launcher uses Default's copy. If that is missing too, that level draws nothing. It does not draw a box. These four textures are blended (`SDL_BLENDMODE_BLEND`).
 
 ## Changing colors
 
@@ -414,11 +398,11 @@ A fresh image installs this folder at `/usr/share/onion-launcher/themes/default/
 
 `icons/` has 46 settings pictures (`icon-<slug>-n.png` and `icon-<slug>-f.png`), 48x48. `-n` is champagne gold `#D8BC7E`. `-f` is charcoal `#2B2A28`, for the orchid selection. That set is CC0 1.0: `CC0-1.0.txt` and `LICENSE-ICONS.txt`. The SVG originals are in `projects/Rediviva/packages/ui/onion-launcher/packs/Rediviva-icon-source/` and are not installed.
 
-The same `icons/` directory has the 68 system pictures listed above, the eight home pictures (`ic-game`, `ic-recent`, `ic-favorite`, `ic-setting`, each `-n` and `-f`), and the four rating badges. `gb.png` turns on the console icon grid. It does not add a background image.
+The same `icons/` directory has the 68 system pictures listed above and the eight home pictures (`ic-game`, `ic-recent`, `ic-favorite`, `ic-setting`, each `-n` and `-f`). `gb.png` turns on the console icon grid. It does not add a background image.
 
 Most system pictures are AI-generated, then cropped and resized. They were not drawn by hand. `ports.png` and the ten later tiles (`arduboy.png`, `chip-8.png`, `daphne.png`, `doom.png`, `easyrpg.png`, `idtech.png`, `scv.png`, `uzebox.png`, `vircon32.png`, `wasm4.png`) are SVG drawings. The eight home pictures are code-drawn. They are not AI-generated. Each home file is 156x278. On Default, each `-f` picture is the same drawing as `-n` with orchid corner brackets baked in, and the screen does not paint a second selection fill behind it. Both sets are CC BY 4.0. The file list and the attribution line are in `LICENSE-SYSTEM-ART.txt`, next to `CC-BY-4.0.txt`. That license does not cover the settings icons, and it does not license hardware trademarks.
 
-The badges are documented above. Their notice is `LICENSE-EMOJI.txt`. The menu track is `sound/bgm.mp3`, under `LICENSE-BGM.txt`.
+The menu track is `sound/bgm.mp3`, under `LICENSE-BGM.txt`.
 
 ## Internals
 

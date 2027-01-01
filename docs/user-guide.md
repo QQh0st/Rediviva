@@ -177,6 +177,16 @@ While any hideable system is hidden, System shows Hidden Systems under About. Th
 
 Games lists the systems that have games and a present emulator, plus ScummVM, Ports, and PICO-8. PC Engine CD uses `icons/pcecd.png`. TurboGrafx-CD uses that same picture and the short name TG-CD. WonderSwan and WonderSwan Color, SNES and Super Famicom, NES and Famicom, Genesis and Mega Drive, and the other paired systems keep distinct short names.
 
+### What runs well
+
+The level is the typical experience on these handhelds, and individual games vary (for example, demanding 3D games on N64 or Dreamcast can struggle while others run well).
+
+| Level | Systems |
+| --- | --- |
+| Great | Atari 2600, Coleco, Intellivision, NES, Famicom, Master System, Atari 7800, PC Engine, TG-16, Genesis, Mega Drive, Mega Drive JP, SNES, Super Famicom, SNES MSU-1, GB, GBC, Lynx, Game Gear, NG Pocket, NG Pocket Color, PS, GBA, GBA Video, Sega 32X, Sega CD, Mega CD, PC Engine CD, TG-CD, SuperGrafx, FDS, SG-1000, Satellaview, SuFami, WonderSwan, WonderSwan Color, Poke Mini, Supervision, Mega Duck |
+| Good | NDS, N64, Dreamcast |
+| Rough | PSP, Saturn |
+
 ### Ports
 
 Ports keeps PortMaster.sh at the top of the list and does not show the PortMaster folder. That row uses the ship wheel icon.

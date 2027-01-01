@@ -8,7 +8,7 @@ The legal text is `CC-BY-4.0.txt`. The installed note is `sources/themes/ink/LIC
 
 ## System tiles
 
-For every system id in `sources/themes/default/icons/` (68 files; names that start with `icon-`, `ic-`, or `rating-` are not system tiles):
+For every system id in `sources/themes/default/icons/` (68 files; names that start with `icon-` or `ic-` are not system tiles):
 
 1. Read the color extract `packs/Rediviva-system-art/large/<id>.png`.
 2. Snap each pixel to the nearest of the four Default colors, by squared RGB distance. The lowest index wins a tie.

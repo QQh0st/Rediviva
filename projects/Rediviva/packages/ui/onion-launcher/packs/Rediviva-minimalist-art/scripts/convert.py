@@ -37,7 +37,7 @@ TILE_H = 130
 PAD = 4
 HOME_W = 156
 HOME_H = 278
-SKIP_PREFIXES = ("icon-", "ic-", "rating-")
+SKIP_PREFIXES = ("icon-", "ic-")
 LANCZOS = Image.Resampling.LANCZOS
 
 # Ink gray levels from convert.py: charcoal, orchid, champagne, ivory.
@@ -205,20 +205,6 @@ def convert_settings(icons_dir):
         recolor_icon(focused, FOCUS_ICON[:3], icons_dir / f"{stem}-f.png")
 
 
-def link_ratings(icons_dir):
-    """Rating badges stay the Default emoji pills."""
-    for name in (
-        "rating-great.png",
-        "rating-good.png",
-        "rating-rough.png",
-        "rating-experimental.png",
-    ):
-        dest = icons_dir / name
-        if dest.exists() or dest.is_symlink():
-            dest.unlink()
-        dest.symlink_to(Path("..") / ".." / "default" / "icons" / name)
-
-
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Convert art to Minimalist pictures.")
     parser.add_argument("--icons-dir", type=Path, default=THEME_ICONS)
@@ -236,7 +222,6 @@ def main(argv=None):
     for stem in homes:
         convert_home(stem, args.icons_dir)
     convert_settings(args.icons_dir)
-    link_ratings(args.icons_dir)
     return 0
 
 
