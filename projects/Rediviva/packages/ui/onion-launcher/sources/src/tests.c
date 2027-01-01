@@ -10,7 +10,6 @@
 #include "keyboard.h"
 #include "lists.h"
 #include "proc.h"
-#include "ratings.h"
 #include "services.h"
 #include "theme.h"
 #include "theme_create.h"
@@ -1085,12 +1084,6 @@ static void test_rediviva_pack(void)
     expect(file_exists(path) == 1, "idtech illustration ships");
     snprintf(path, sizeof(path), "%s/icons/vircon32.png", dir);
     expect(file_exists(path) == 1, "vircon32 illustration ships");
-    snprintf(path, sizeof(path), "%s/icons/rating-great.png", dir);
-    expect(file_exists(path) == 1, "great badge ships");
-    snprintf(path, sizeof(path), "%s/icons/rating-rough.png", dir);
-    expect(file_exists(path) == 1, "rough badge ships");
-    snprintf(path, sizeof(path), "%s/icons/rating-experimental.png", dir);
-    expect(file_exists(path) == 1, "experimental badge ships");
     snprintf(path, sizeof(path), "%s/icons/ic-game-n.png", dir);
     expect(file_exists(path) == 1, "home games icon ships");
     snprintf(path, sizeof(path), "%s/icons/ic-game-f.png", dir);
@@ -1174,12 +1167,6 @@ static void test_rediviva_pack(void)
     expect(text && strstr(text, "arduboy.png") != NULL && strstr(text, "chip-8.png") != NULL, "CC BY scope includes arduboy and chip-8");
     expect(text && strstr(text, "vircon32.png") != NULL && strstr(text, "wasm4.png") != NULL, "CC BY scope includes vircon32 and wasm4");
     free(text);
-    snprintf(path, sizeof(path), "%s/LICENSE-EMOJI.txt", dir);
-    text = read_file(path, NULL);
-    expect(text && strstr(text, "Noto Color Emoji") != NULL, "emoji attribution names Noto");
-    expect(text && strstr(text, "SIL Open Font License") != NULL, "emoji license is the OFL");
-    expect(text && strstr(text, "rating-great.png") != NULL, "emoji note names the badge files");
-    free(text);
     }
     {
         char custom[] = "/tmp/onion-custom-theme-XXXXXX";
@@ -1198,104 +1185,6 @@ static void test_rediviva_pack(void)
         expect(custom_theme.highlight.r == 0x11, "custom highlight is not replaced by Default");
         expect(theme_load(&theme, dir) == 0, "Default still loads after a custom theme");
     }
-}
-
-static void test_ratings(const char *root)
-{
-    char path[512];
-    char share[512];
-    char deficons[576];
-    char custom[512];
-    char custom_icons[576];
-    char resolved[576];
-    RatingTable table;
-    Catalog catalog;
-    Theme theme;
-    const char *shipped = "data/ratings.cfg";
-
-    snprintf(path, sizeof(path), "%s/ratings.cfg", root);
-    write_text(path,
-               "# comment\n"
-               "\n"
-               "gb = great\n"
-               "snes=good\n"
-               "nope=rough\n"
-               "gba=perfect\n"
-               "not a line\n"
-               "gb=experimental\n"
-               "saturn=rough\n");
-    catalog_init(&catalog);
-    {
-        char systems[512];
-        snprintf(systems, sizeof(systems), "%s/ratings-systems.cfg", root);
-        write_text(systems,
-                   "<systemList><system><name>gb</name><path>/storage/roms/gb</path></system>"
-                   "<system><name>snes</name><path>/storage/roms/snes</path></system>"
-                   "<system><name>saturn</name><path>/storage/roms/saturn</path></system>"
-                   "</systemList>\n");
-        expect(catalog_load(&catalog, systems, NULL) == 3, "ratings fixture systems");
-    }
-    expect(ratings_load(&table, path, &catalog) == 0, "ratings file reads");
-    expect(table.count == 3, "unknown id, bad level, and duplicate are dropped");
-    expect(ratings_lookup(&table, "gb") == RATING_GREAT, "first gb rating is kept");
-    expect(ratings_lookup(&table, "snes") == RATING_GOOD, "snes rating");
-    expect(ratings_lookup(&table, "saturn") == RATING_ROUGH, "saturn rating");
-    expect(ratings_lookup(&table, "nope") == RATING_NONE, "unknown id is not stored");
-    expect(ratings_lookup(&table, "gba") == RATING_NONE, "unknown level is not stored");
-    expect(ratings_load(&table, path, NULL) == 0, "ratings without a catalog keep well formed ids");
-    expect(ratings_lookup(&table, "nope") == RATING_ROUGH, "unknown id is kept when no catalog is passed");
-    expect(ratings_lookup(&table, "gba") == RATING_NONE, "bad level stays dropped without a catalog");
-
-    if (!file_exists(shipped) && file_exists("sources/data/ratings.cfg"))
-        shipped = "sources/data/ratings.cfg";
-    expect(file_exists(shipped), "shipped ratings.cfg is present");
-    if (file_exists(shipped)) {
-        expect(ratings_load(&table, shipped, NULL) == 0, "shipped ratings read");
-        expect(table.count == 44, "v1 file has one line per rated system");
-        expect(ratings_lookup(&table, "nes") == RATING_GREAT, "nes is great");
-        expect(ratings_lookup(&table, "megadrive-japan") == RATING_GREAT, "es name megadrive-japan is rated");
-        expect(ratings_lookup(&table, "snesmsu1") == RATING_GREAT, "es name snesmsu1 is rated");
-        expect(ratings_lookup(&table, "gbav") == RATING_GREAT, "gba video is rated");
-        expect(ratings_lookup(&table, "gbah") == RATING_NONE, "gba hacks are not a rated system");
-        expect(ratings_lookup(&table, "n64") == RATING_GOOD && ratings_lookup(&table, "dreamcast") == RATING_GOOD, "good systems");
-        expect(ratings_lookup(&table, "nds") == RATING_GOOD, "nds is good");
-        expect(ratings_lookup(&table, "psp") == RATING_ROUGH && ratings_lookup(&table, "saturn") == RATING_ROUGH, "rough systems");
-        expect(ratings_lookup(&table, "megacd") == RATING_GREAT, "megacd is rated");
-        expect(ratings_lookup(&table, "virtualboy") == RATING_NONE, "virtual boy stays unrated");
-        expect(ratings_lookup(&table, "gameandwatch") == RATING_NONE, "game and watch stays unrated");
-        expect(ratings_lookup(&table, "gamecube") == RATING_NONE, "gamecube is not rated");
-        expect(strcmp(ratings_icon_name(RATING_GREAT), "icons/rating-great.png") == 0, "great badge name");
-        expect(ratings_icon_name(RATING_NONE) == NULL, "unrated has no badge name");
-    }
-
-    snprintf(share, sizeof(share), "%s/share", root);
-    snprintf(deficons, sizeof(deficons), "%s/themes", share);
-    mkdir(share, 0755);
-    mkdir(deficons, 0755);
-    snprintf(deficons, sizeof(deficons), "%s/themes/default", share);
-    mkdir(deficons, 0755);
-    snprintf(deficons, sizeof(deficons), "%s/themes/default/icons", share);
-    mkdir(deficons, 0755);
-    snprintf(custom, sizeof(custom), "%s/custom-badges", root);
-    snprintf(custom_icons, sizeof(custom_icons), "%s/icons", custom);
-    mkdir(custom, 0755);
-    mkdir(custom_icons, 0755);
-    snprintf(path, sizeof(path), "%s/rating-great.png", deficons);
-    write_text(path, "default-great");
-    snprintf(path, sizeof(path), "%s/theme.json", custom);
-    write_text(path, "{ \"format\": 1, \"name\": \"Plain\" }\n");
-    expect(theme_load(&theme, custom) == 0, "badge fallback theme loads");
-    expect(theme_asset_or_default(&theme, share, "icons/rating-great.png", resolved, sizeof(resolved)) == 1,
-           "missing badge falls back to Default");
-    expect(strstr(resolved, "/themes/default/icons/rating-great.png") != NULL, "fallback path is the Default copy");
-    snprintf(path, sizeof(path), "%s/rating-great.png", custom_icons);
-    write_text(path, "custom-great");
-    expect(theme_asset_or_default(&theme, share, "icons/rating-great.png", resolved, sizeof(resolved)) == 1,
-           "theme badge wins over Default");
-    expect(strstr(resolved, "/custom-badges/icons/rating-great.png") != NULL, "active theme path is used");
-    expect(theme_asset_or_default(&theme, share, "icons/rating-missing.png", resolved, sizeof(resolved)) == 0,
-           "missing badge in both themes draws nothing");
-    catalog_free(&catalog);
 }
 
 /* Favourites keep an imgpath that contains spaces and parentheses, and a
@@ -3411,7 +3300,6 @@ int main(void)
     test_catalog_and_lists(root);
     test_box_art_paths(root);
     test_recent_shots(root);
-    test_ratings(root);
     test_services();
     test_font_resolution(root);
     test_default_palette();

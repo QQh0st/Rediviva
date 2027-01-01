@@ -26,7 +26,7 @@ SOURCES = Path(__file__).resolve().parents[1]
 DEFAULT = SOURCES / "themes" / "default"
 PACKS = SOURCES.parent / "packs"
 
-SKIP_PREFIXES = ("icon-", "ic-", "rating-")
+SKIP_PREFIXES = ("icon-", "ic-")
 HOME = ("ic-favorite", "ic-game", "ic-recent", "ic-setting")
 SETTINGS = (
     "shutdown", "restart", "upgrade", "language", "brightness", "wifi",
@@ -312,14 +312,6 @@ def check_theme(slug, spec):
             if (width, height) != (48, 48) or bit != 8 or color != 6:
                 fail(f"{slug} icon-{slug_name}-{face}.png is not a 48x48 RGBA PNG")
 
-    for name in (
-        "rating-great.png",
-        "rating-good.png",
-        "rating-rough.png",
-        "rating-experimental.png",
-    ):
-        expect_relative_link(theme_dir / "icons" / name, DEFAULT / "icons")
-
     for chrome in (
         "backgrounds/list-row.png",
         "backgrounds/list-row-large.png",
@@ -393,7 +385,7 @@ def check_theme(slug, spec):
         if not (sound / "README-bgm.md").is_file():
             fail(f"{slug} sound/README-bgm.md is missing")
 
-    for name in ("CC-BY-4.0.txt", "CC0-1.0.txt", "LICENSE-EMOJI.txt", "LICENSE-SYSTEM-ART.txt"):
+    for name in ("CC-BY-4.0.txt", "CC0-1.0.txt", "LICENSE-SYSTEM-ART.txt"):
         expect_relative_link(theme_dir / name, DEFAULT)
     for name in ("LICENSE-ART.txt", "LICENSE-FONTS.txt"):
         path = theme_dir / name

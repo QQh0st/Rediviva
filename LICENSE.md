@@ -57,7 +57,7 @@ Rediviva system and home-screen artwork — Rediviva project (https://github.com
 
 Tonal conversions of the Rediviva Default system and home art, made by `scripts/convert.py`. Same attribution: Rediviva system and home-screen artwork, Rediviva project, https://github.com/QQh0st/Rediviva, CC BY 4.0.
 
-The eight Ink home pictures are part of that conversion. Settings icons, rating badges, and the menu track in that theme are the Default files, linked, and stay under the notices above and below.
+The eight Ink home pictures are part of that conversion. Settings icons and the menu track in that theme are the Default files, linked, and stay under the notices above and below.
 
 - `projects/Rediviva/packages/ui/onion-launcher/packs/Rediviva-mono-system-art/NOTICE.txt`
 - `projects/Rediviva/packages/ui/onion-launcher/packs/Rediviva-mono-system-art/PROVENANCE.txt`

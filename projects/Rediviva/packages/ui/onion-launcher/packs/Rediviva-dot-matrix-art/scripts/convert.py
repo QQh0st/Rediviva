@@ -38,7 +38,7 @@ TILE_H = 130
 PAD = 4
 HOME_W = 156
 HOME_H = 278
-SKIP_PREFIXES = ("icon-", "ic-", "rating-")
+SKIP_PREFIXES = ("icon-", "ic-")
 LANCZOS = Image.Resampling.LANCZOS
 
 INK_GRAY = np.array([0, 92, 186, 255], dtype=np.uint8)
@@ -206,19 +206,6 @@ def convert_settings(icons_dir):
         recolor_icon(focused, FOCUS_ICON, icons_dir / f"{stem}-f.png")
 
 
-def link_ratings(icons_dir):
-    for name in (
-        "rating-great.png",
-        "rating-good.png",
-        "rating-rough.png",
-        "rating-experimental.png",
-    ):
-        dest = icons_dir / name
-        if dest.exists() or dest.is_symlink():
-            dest.unlink()
-        dest.symlink_to(Path("..") / ".." / "default" / "icons" / name)
-
-
 def main(argv=None):
     parser = argparse.ArgumentParser(description="Convert art to Dot Matrix pictures.")
     parser.add_argument("--icons-dir", type=Path, default=THEME_ICONS)
@@ -236,7 +223,6 @@ def main(argv=None):
     for stem in homes:
         convert_home(stem, args.icons_dir)
     convert_settings(args.icons_dir)
-    link_ratings(args.icons_dir)
     return 0
 
 

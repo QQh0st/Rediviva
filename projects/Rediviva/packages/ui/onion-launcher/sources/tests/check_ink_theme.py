@@ -61,7 +61,7 @@ CREDIT = (
     "Rediviva system and home-screen artwork, Rediviva project, "
     "https://github.com/QQh0st/Rediviva"
 )
-SKIP_PREFIXES = ("icon-", "ic-", "rating-")
+SKIP_PREFIXES = ("icon-", "ic-")
 HOME = ("ic-favorite", "ic-game", "ic-recent", "ic-setting")
 INK_PURPLE = (0x88, 0x78, 0xC3)
 SYSTEM_LARGE = PACK.parent / "Rediviva-system-art" / "large"
@@ -111,7 +111,7 @@ def linked_names(folder):
     return sorted(
         path.name
         for path in folder.glob("*.png")
-        if path.name.startswith(("icon-", "rating-"))
+        if path.name.startswith("icon-")
     )
 
 
@@ -158,7 +158,7 @@ def check_tiles():
         if extra:
             fail("Ink has extra system tiles: " + ", ".join(extra))
     if linked_names(THEME / "icons") != linked_names(DEFAULT / "icons"):
-        fail("Ink settings and rating icons do not match Default")
+        fail("Ink settings icons do not match Default")
     for stem in sorted(default_ids):
         path = THEME / "icons" / f"{stem}.png"
         if not path.is_file():
@@ -367,7 +367,6 @@ def main():
     for name in (
         "CC0-1.0.txt",
         "LICENSE-ICONS.txt",
-        "LICENSE-EMOJI.txt",
         "LICENSE-BGM.txt",
         "LICENSE-SYSTEM-ART.txt",
     ):
