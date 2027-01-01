@@ -11,7 +11,7 @@
 
 # The launcher rewrites this file while a game runs. Naming the binary
 # here covers a shell launch, and the short gap before that rewrite.
-# Lid close freezes the names in the file. L+Select+Start killalls them.
+# Lid close freezes the names in the file. Menu+Select+Start killalls them.
 set_kill set "-9 flycast"
 
 # Flycast reads $HOME/.config/flycast. On this image HOME is /storage.

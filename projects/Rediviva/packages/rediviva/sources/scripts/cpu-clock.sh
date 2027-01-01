@@ -37,7 +37,7 @@
 #
 # SIGKILL cannot run a shell trap. The snapshot file is left in place.
 # The next launch reads it before saving a new baseline, and boot runs
-# `cpu-clock.sh restore` from 008-perfmode. The L+Select+Start hotkey
+# `cpu-clock.sh restore` from 008-perfmode. The Menu+Select+Start hotkey
 # killalls the emulator only. runemu.sh keeps running and quit() restores.
 # After that script has exited, the launcher SIGKILLs leftovers in the
 # session. That signal is too late to restore, and too late to undo a

@@ -1,38 +1,32 @@
 # Theming the launcher
 
-This is for someone making a theme on a PC and copying it to the card. The screen is 640x480. A theme is a folder with `theme.json`. It is not an OnionOS theme pack: a folder that only has Onion's `config.json` is ignored.
+Most people can make a theme on the handheld with Create Theme (Settings, directly below Themes). The rest of this guide is for advanced themes with custom icons, backgrounds, music, and layout.
 
-The launcher reads themes in `projects/Rediviva/packages/ui/onion-launcher/sources/src/theme.c` and draws them in `ui.c`. Paths below are the ones those files use.
+This is for someone making a theme on a PC and copying it to the card. The screen is 640x480. A theme is a folder with `theme.json`. It is not an OnionOS theme pack: a folder that only has Onion's `config.json` is ignored.
 
 ## Quick start
 
-1. Copy the **Default** folder. On a PC, that is `projects/Rediviva/packages/ui/onion-launcher/sources/themes/default`. On the handheld it is `/usr/share/onion-launcher/themes/default`.
+1. Copy the **Default** folder from the handheld: `/usr/share/onion-launcher/themes/default`. You can copy that folder over USB, Samba, or SSH, or from a card reader after you copy it off the device.
 2. Rename the copy. The name in the Themes list comes from `name` in `theme.json`. Change that string. The folder name is used only when `name` is missing.
-3. Put the folder on the games card as `roms/themes/<YourTheme>/`, with `theme.json` directly inside it. The next section says which card that is, and the other places the launcher also scans.
+3. Put the folder on the SD card as `roms/themes/<YourTheme>/`, with `theme.json` directly inside it. On the OS card that is `games-internal/roms/themes/<YourTheme>/`. On a second card that is `roms/themes/<YourTheme>/`. The next section says which card that is.
 4. On the handheld, open **Settings**, then **Themes**. The Settings row is labeled Themes, and the screen title is Themes. Choose the name from `theme.json`.
 
 ## Where themes go
 
-`open_themes()` in `ui.c` scans these directories, in this order. A later copy of the same folder is skipped. Both `Themes` and `themes` are separate paths, so the capital letter matters.
+Put a theme folder in one of these places. Both `Themes` and `themes` work, so the capital letter matters.
 
-1. `/usr/share/onion-launcher/themes/` (the image). This is where Default is installed. The code uses `$ONION_SHARE/themes`, and that variable defaults to `/usr/share/onion-launcher`.
-2. `/storage/.config/onion-launcher/themes/` (`$ONION_STATE_DIR/themes`, default `/storage/.config/onion-launcher`).
-3. `/storage/roms/Themes/`
-4. `/storage/roms/themes/`
-5. `/storage/games-internal/roms/Themes/`
-6. `/storage/games-internal/roms/themes/`
-7. `/storage/games-external/roms/Themes/`
-8. `/storage/games-external/roms/themes/`
-9. `/storage/Themes/`
-10. `/storage/themes/`
+- `/usr/share/onion-launcher/themes/` on the image. This is where Default is installed.
+- `/storage/.config/onion-launcher/themes/`
+- `games-internal/roms/themes/` or `games-internal/roms/Themes/` on the OS card
+- `roms/themes/` or `roms/Themes/` on a second card
 
-`/storage/games-internal` is the storage on the OS card (the card the firmware is flashed to). The [RG35XX Pro guide](../projects/Rediviva/packages/ui/onion-launcher/docs/rg35xx-pro-guide.md) calls that card TF1. On a PC it is the ext4 partition labeled STORAGE, and the folder to use is `games-internal/roms/themes/`.
+`/storage/games-internal` is the storage on the OS card (the card the firmware is flashed to). The [user guide](user-guide.md) calls that card TF1. On a PC it is the ext4 partition labeled STORAGE, and the folder to use is `games-internal/roms/themes/`.
 
-`/storage/games-external` is where `automount` mounts a second card when it finds one. The same guide calls that slot TF2. On that card the folder is `roms/themes/`.
+`/storage/games-external` is where a second card is mounted when the handheld finds one. The same guide calls that slot TF2. On that card the folder is `roms/themes/`.
 
-`/storage/roms` is usually a bind of `games-external/roms` when a second card is mounted, and of `games-internal/roms` when it is not (`projects/Rediviva/packages/rediviva/sources/scripts/automount`). When merged storage is on and the card supports it, the two `roms` trees are layered instead. Copying a theme into the `roms` folder a file manager shows at the top of the STORAGE partition can land underneath that mount. Use `games-internal/roms/themes/` on the OS card, or `roms/themes/` on the second card.
+The folder a file manager shows as `STORAGE/roms` is not always the folder the handheld reads. Use `games-internal/roms/themes/` on the OS card, or `roms/themes/` on the second card.
 
-A directory is listed only when it contains `theme.json` (`discover_root()` in `theme.c`). Names that start with `.` are skipped. An old Onion folder that only has `config.json` is ignored.
+A directory is listed only when it contains `theme.json`. Names that start with `.` are skipped. An old Onion folder that only has `config.json` is ignored.
 
 ## Folder layout
 
@@ -63,7 +57,7 @@ MyTheme/
 
 ## theme.json
 
-`theme_load()` starts from `theme_defaults()`, then replaces keys that are present. A missing key keeps the built-in value in the tables below. Default's file is the example: `projects/Rediviva/packages/ui/onion-launcher/sources/themes/default/theme.json`.
+A missing key keeps the built-in value in the tables below. Default's file on the handheld is `/usr/share/onion-launcher/themes/default/theme.json`.
 
 Colors are `#RRGGBB` or `#RGB`. `#RGB` is expanded by repeating each digit (`#ABC` becomes `#AABBCC`).
 
@@ -425,3 +419,26 @@ The same `icons/` directory has the 68 system pictures listed above, the eight h
 Most system pictures are AI-generated, then cropped and resized. They were not drawn by hand. `ports.png` and the ten later tiles (`arduboy.png`, `chip-8.png`, `daphne.png`, `doom.png`, `easyrpg.png`, `idtech.png`, `scv.png`, `uzebox.png`, `vircon32.png`, `wasm4.png`) are SVG drawings. The eight home pictures are code-drawn. They are not AI-generated. Each home file is 156x278. On Default, each `-f` picture is the same drawing as `-n` with orchid corner brackets baked in, and the screen does not paint a second selection fill behind it. Both sets are CC BY 4.0. The file list and the attribution line are in `LICENSE-SYSTEM-ART.txt`, next to `CC-BY-4.0.txt`. That license does not cover the settings icons, and it does not license hardware trademarks.
 
 The badges are documented above. Their notice is `LICENSE-EMOJI.txt`. The menu track is `sound/bgm.mp3`, under `LICENSE-BGM.txt`.
+
+## Internals
+
+The launcher reads themes in `projects/Rediviva/packages/ui/onion-launcher/sources/src/theme.c` and draws them in `ui.c`. Paths in this section are the ones those files use.
+
+`open_themes()` in `ui.c` scans these directories, in this order. A later copy of the same folder is skipped. Both `Themes` and `themes` are separate paths, so the capital letter matters.
+
+1. `/usr/share/onion-launcher/themes/` (the image). This is where Default is installed. The code uses `$ONION_SHARE/themes`, and that variable defaults to `/usr/share/onion-launcher`.
+2. `/storage/.config/onion-launcher/themes/` (`$ONION_STATE_DIR/themes`, default `/storage/.config/onion-launcher`).
+3. `/storage/roms/Themes/`
+4. `/storage/roms/themes/`
+5. `/storage/games-internal/roms/Themes/`
+6. `/storage/games-internal/roms/themes/`
+7. `/storage/games-external/roms/Themes/`
+8. `/storage/games-external/roms/themes/`
+9. `/storage/Themes/`
+10. `/storage/themes/`
+
+`/storage/roms` is usually a bind of `games-external/roms` when a second card is mounted, and of `games-internal/roms` when it is not (`projects/Rediviva/packages/rediviva/sources/scripts/automount`). When merged storage is on and the card supports it, the two `roms` trees are layered instead. Copying a theme into the `roms` folder a file manager shows at the top of the STORAGE partition can land underneath that mount.
+
+A directory is listed only when it contains `theme.json` (`discover_root()` in `theme.c`).
+
+The Default source tree used to build the image is `projects/Rediviva/packages/ui/onion-launcher/sources/themes/default`.

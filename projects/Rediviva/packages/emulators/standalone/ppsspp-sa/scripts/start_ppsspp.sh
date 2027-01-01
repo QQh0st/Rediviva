@@ -11,7 +11,7 @@
 
 # The launcher rewrites this file while a game runs. Naming the binary
 # here covers a shell launch, and the short gap before that rewrite.
-# Lid close freezes the names in the file. L+Select+Start killalls them.
+# Lid close freezes the names in the file. Menu+Select+Start killalls them.
 set_kill set "-9 ppsspp"
 
 # Standalone PPSSPP keeps its memstick, saves, and ppsspp.ini here.
@@ -27,6 +27,9 @@ fi
 if [ ! -f "${CONF_DIR}/controls.ini" ]; then
 	cp -f /usr/config/ppsspp/controls.ini "${CONF_DIR}/controls.ini"
 fi
+# System Upgrade replaces the seed, not this memstick copy. Swap the
+# old Save/Load pair when it is still the shipped mismatch.
+/usr/bin/ppsspp-save-load-migrate.sh "${CONF_DIR}/controls.ini"
 
 # --memstick keeps this process on the memstick above. --pause-menu-exit
 # leaves the app when the game ends, so the launcher comes back. Full

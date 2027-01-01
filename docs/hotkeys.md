@@ -2,11 +2,11 @@
 
 Button names below are the ones printed on the handheld. A is the east button. B is the south button. M is the Menu button.
 
-Hold the first button, then press the second. Standalone emulators, such as Flycast, PPSSPP, and arqN64, may use their own controls. The in-game table is for RetroArch.
+Hold the first button, then press the second.
 
 ## System-wide
 
-These work in the launcher and in games. `input_sense` reads the pad and the volume keys.
+These work in the launcher and in games.
 
 | Buttons | Action |
 | --- | --- |
@@ -14,13 +14,13 @@ These work in the launcher and in games. `input_sense` reads the pad and the vol
 | Volume - | Lower volume |
 | M + Volume + | Raise brightness |
 | M + Volume - | Lower brightness |
-| L1 + A | Take a screenshot |
-| L1 + X | Open a game guide, when a matching `.txt` guide is present |
-| L1 + Select + Start | Force-quit the running game or tool |
+| Menu + Select + Start | Force-quit the running game or tool |
 
-## In game (RetroArch)
+## In game
 
-Hold M, then press the other button. `system.autohotkeys=1` writes these binds at launch. The H700 Gamepad autoconfig uses the same buttons.
+Hold M, then press the other button. The H700 Gamepad autoconfig uses the same buttons.
+
+Flycast (Dreamcast), PPSSPP (PSP), and arqN64 (N64) were set up to match RetroArch wherever possible. Those standalone emulators match the table below, except for the differences listed after it.
 
 | Buttons | Action |
 | --- | --- |
@@ -34,6 +34,12 @@ Hold M, then press the other button. `system.autohotkeys=1` writes these binds a
 | M + B | Toggle the shader |
 | M + Y | Toggle the FPS display |
 | M + D-pad Right | Toggle run-ahead |
+
+Standalone exceptions, confirmed on hardware:
+
+- Dreamcast (Flycast): one press of M + Start exits. Rewind is disabled. No FPS hotkey.
+- N64 (arqN64): rewind is disabled.
+- PSP (PPSSPP): one press of M + Start exits. Rewind is disabled. No FPS hotkey.
 
 ## Launcher
 

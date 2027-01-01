@@ -3,11 +3,13 @@
 
 Rediviva is a custom Linux firmware for Allwinner H700 handhelds with a 4:3 640×480 display. It is a full system image that can replace the Stock OS in whole.
 
+* True sleep with instant wake, including RG35XX SP lid close and open. Before sleep, a running RetroArch game is saved to a save state. The next launch of that game resumes from it when autosave is on, which is the default.
 * OnionOS-style launcher with Recents and save-state previews.
 * Uses your existing `gamelist.xml`, with no re-scraping.
-* Create Theme in Settings, directly below Themes.
+* Theme Creator: build your own theme right on the handheld.
 * System Upgrade on the device, under Settings, System.
 * Hotkeys: [docs/hotkeys.md](docs/hotkeys.md).
+* User guide: [docs/user-guide.md](docs/user-guide.md).
 
 The tree is a fork of [ROCKNIX](https://github.com/ROCKNIX/distribution). The interface takes its layout and navigation from [OnionOS](https://github.com/OnionUI/Onion), and the system underneath includes changes made for this H700 hardware.
 
@@ -73,6 +75,7 @@ A is the east button. B is the south button. Hold M, then press the other button
 | M + R1 | Save state |
 | M + L1 | Load state |
 | M + Volume + / Volume - | Brightness |
+| Menu + Select + Start | Force-quit the running game or tool |
 
 The full list is in [docs/hotkeys.md](docs/hotkeys.md).
 
