@@ -156,15 +156,21 @@ set -e
 [ ! -s "${NOTIFY_LOG}" ] || fail "retroarch skip called osd-notify"
 
 INPUT="${REPO}/projects/Rediviva/packages/sysutils/system-utils/sources/scripts/input_sense"
-grep -q 'BTN_HOTKEY_A_MODIFIER="BTN_TL"' "${INPUT}" || fail "hotkey modifier is not BTN_TL"
-grep -q 'FUNCTION_HOTKEY_BTN_EAST_EVENT="\*(BTN_EAST), value \*"' "${INPUT}" \
-    || fail "screenshot button is not BTN_EAST"
-grep -q 'HOTKEY_A_PRESSED.*= true' "${INPUT}" \
-    || fail "screenshot hotkey no longer waits for L1"
-grep -q '/usr/bin/rediviva-screenshot' "${INPUT}" || fail "hotkey does not call rediviva-screenshot"
+# System screenshot is RetroArch Menu + A, not an L1 bind in input_sense.
+if grep -q 'BTN_HOTKEY_A_MODIFIER="BTN_TL"' "${INPUT}"; then
+    fail "hotkey modifier is still BTN_TL"
+fi
+grep -q 'BTN_HOTKEY_A_MODIFIER="${KEYA_MODIFIER}"' "${INPUT}" \
+    || fail "hotkey modifier does not follow the Menu FN_A event"
+if grep -q '/usr/bin/rediviva-screenshot' "${INPUT}"; then
+    fail "input_sense still calls rediviva-screenshot"
+fi
 if grep -q 'osd_notify_detached screenshot' "${INPUT}"; then
     fail "hotkey also notifies, so a save would show two popups"
 fi
+grep -q 'note_combo_button a ' "${INPUT}" \
+    || fail "Menu + A combo note is missing"
+
 SHIPPED="${REPO}/projects/Rediviva/packages/rediviva/config/system/configs/system.cfg"
 if grep -q 'rediviva.screenshot.enabled' "${SHIPPED}"; then
     fail "shipped system.cfg sets rediviva.screenshot.enabled"

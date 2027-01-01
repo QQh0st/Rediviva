@@ -4867,7 +4867,7 @@ static void write_kill_file(void)
     FILE *file = fopen("/tmp/.process-kill-data", "w");
     if (!file)
         return;
-    /* L+Select+Start runs killall on this line. Lid close freezes the same
+    /* Menu+Select+Start runs killall on this line. Lid close freezes the same
        names. The Start scripts overwrite the file with a name that often
        does not match the binary (PortMaster, scummvm). Refreshing it while
        the game runs keeps both aimed at the programs that stay open.

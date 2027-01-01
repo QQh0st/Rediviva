@@ -80,6 +80,7 @@ makeinstall_target() {
   # which is already on the launcher kill list.
   cp -a PPSSPPSDL ${INSTALL}/usr/bin/ppsspp
   cp -a ${PKG_DIR}/scripts/start_ppsspp.sh ${INSTALL}/usr/bin
+  cp -a ${PKG_DIR}/scripts/ppsspp-save-load-migrate.sh ${INSTALL}/usr/bin
 
   # PPSSPP looks for assets beside the binary and in /usr/share/ppsspp/assets.
   # gamecontrollerdb installs the H700 mapping on the rootfs at

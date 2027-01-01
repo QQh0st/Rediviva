@@ -52,6 +52,9 @@ if grep -q 'usr/config/ppsspp-sa' "${PPSSPP_SA}/package.mk"; then
 fi
 grep -q -- '--memstick=' "${PPSSPP_SA}/scripts/start_ppsspp.sh" || fail "start_ppsspp.sh does not pass --memstick"
 grep -q 'set_kill set "-9 ppsspp"' "${PPSSPP_SA}/scripts/start_ppsspp.sh" || fail "start_ppsspp.sh does not name ppsspp for lid freeze"
+grep -qx 'Save State = 10-110:10-192' "${PPSSPP_SA}/config/controls.ini" || fail "PPSSPP seed Save State is not M+R1"
+grep -qx 'Load State = 10-110:10-193' "${PPSSPP_SA}/config/controls.ini" || fail "PPSSPP seed Load State is not M+L1"
+grep -q 'ppsspp-save-load-migrate.sh' "${PPSSPP_SA}/scripts/start_ppsspp.sh" || fail "start_ppsspp.sh does not migrate Save/Load"
 grep -q 'GraphicsBackend = 0 (OPENGL)' "${PPSSPP_SA}/config/ppsspp.ini" || fail "ppsspp-sa seed is not OpenGL"
 grep -q 'ln -sf /usr/config/SDL-GameControllerDB/gamecontrollerdb.txt' "${PPSSPP_SA}/package.mk" || fail "ppsspp-sa does not link the image controller database"
 if grep -q 'SYSROOT_PREFIX}/usr/config' "${PPSSPP_SA}/package.mk"; then

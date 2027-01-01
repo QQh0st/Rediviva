@@ -189,3 +189,10 @@ if [ -f /usr/bin/cpu-clock.sh ]; then
   . /usr/bin/cpu-clock.sh
   rediviva_cpu_migrate_governor
 fi
+
+# PPSSPP keeps controls.ini on the memstick. System Upgrade replaces
+# the image seed and leaves that copy. If Save/Load still have the old
+# swapped pair, swap those two lines and leave the other bindings.
+if [ -x /usr/bin/ppsspp-save-load-migrate.sh ]; then
+  /usr/bin/ppsspp-save-load-migrate.sh /storage/.config/ppsspp/PSP/SYSTEM/controls.ini
+fi
