@@ -236,6 +236,8 @@ Plain name is the title `ui.c` sets, or the label drawn on the device. Code name
 | On-screen keyboard keys | `keyboard.row`, `keyboard.col` | `draw_keypad` | `keypad_move`, `keypad_press` |
 | USB Game Transfer | `usb_transfer_page` | `draw_upgrade_notice` | `event_is_b` |
 
+Settled decisions: `docs/decisions.md`. Read it before changing settled behavior, and add a line when a decision is made.
+
 ## Cloud agent VMs
 
 `.cursor/environment.json` prepares cloud agent VMs. Its `install` step enters this repository and runs `.cursor/install.sh`, which installs the Ubuntu packages those checks need: `pkg-config`, `libsdl2-dev`, `libsdl2-image-dev`, `libsdl2-ttf-dev`, `make`, `gcc`, `libc6-dev`, `python3`, `python3-pil`, `python3-numpy`, `ffmpeg`, `mtools`, `curl`, `git`, and `ca-certificates`. That covers the host checks listed above, including the live FAT copy in `scripts/check-h700-fat-bootloaders`, plus `make check` and `make check-nav` in the launcher sources.
