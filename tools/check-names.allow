@@ -24,3 +24,4 @@ ROCKNIX branding # license index: upstream branding terms and the logo note
 ROCKNIX wordmark # splash patch and the check that rejects the old wordmark
 "ROCKNIX" in strings # splash binary must not still contain the old wordmark
 rocknix-name-audit # this record quotes the kept names on purpose
+docs/decisions\.md # decisions log quotes ROCKNIX in settled rename and upgrade decisions
