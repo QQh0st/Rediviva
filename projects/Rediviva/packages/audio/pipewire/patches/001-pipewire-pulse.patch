@@ -1,7 +1,7 @@
-diff -rupN pipewire-1.0.0.orig/src/daemon/pipewire-pulse.conf.in pipewire-1.0.0/src/daemon/pipewire-pulse.conf.in
---- pipewire-1.0.0.orig/src/daemon/pipewire-pulse.conf.in	2023-12-29 13:41:35.329947857 +0000
-+++ pipewire-1.0.0/src/daemon/pipewire-pulse.conf.in	2023-12-29 13:41:46.850669838 +0000
-@@ -92,11 +92,11 @@ pulse.properties = {
+diff -rupN pipewire-1.6.12.orig/src/daemon/pipewire-pulse.conf.in pipewire-1.6.12/src/daemon/pipewire-pulse.conf.in
+--- pipewire-1.6.12.orig/src/daemon/pipewire-pulse.conf.in
++++ pipewire-1.6.12/src/daemon/pipewire-pulse.conf.in
+@@ -104,11 +104,11 @@ pulse.properties = {
          #"tcp:[::]:9999"                    # IPv6 on all addresses
          #"tcp:127.0.0.1:8888"               # IPv4 on a single address
          #
@@ -17,12 +17,12 @@ diff -rupN pipewire-1.0.0.orig/src/daemon/pipewire-pulse.conf.in pipewire-1.0.0/
 +        }
      ]
      #server.dbus-name       = "org.pulseaudio.Server"
-     #pulse.min.req          = 128/48000     # 2.7ms
-diff -rupN pipewire-1.0.0.orig/src/daemon/systemd/system/pipewire.service.in pipewire-1.0.0/src/daemon/systemd/system/pipewire.service.in
---- pipewire-1.0.0.orig/src/daemon/systemd/system/pipewire.service.in	2023-12-29 13:41:35.329947857 +0000
-+++ pipewire-1.0.0/src/daemon/systemd/system/pipewire.service.in	2023-12-29 13:43:32.217227049 +0000
-@@ -21,15 +21,25 @@ NoNewPrivileges=yes
- RestrictNamespaces=yes
+     #pulse.allow-module-loading = true
+diff -rupN pipewire-1.6.12.orig/src/daemon/systemd/system/pipewire.service.in pipewire-1.6.12/src/daemon/systemd/system/pipewire.service.in
+--- pipewire-1.6.12.orig/src/daemon/systemd/system/pipewire.service.in
++++ pipewire-1.6.12/src/daemon/systemd/system/pipewire.service.in
+@@ -20,15 +20,25 @@ MemoryDenyWriteExecute=yes
+ NoNewPrivileges=yes
  SystemCallArchitectures=native
  SystemCallFilter=@system-service
 +Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/dbus/system_bus_socket
@@ -50,9 +50,9 @@ diff -rupN pipewire-1.0.0.orig/src/daemon/systemd/system/pipewire.service.in pip
 -Also=pipewire.socket pipewire-manager.socket
 +Also=pipewire.socket pipewire-pulse.socket pipewire-manager.socket
  WantedBy=default.target
-diff -rupN pipewire-1.0.0.orig/src/daemon/systemd/system/pipewire.socket pipewire-1.0.0/src/daemon/systemd/system/pipewire.socket
---- pipewire-1.0.0.orig/src/daemon/systemd/system/pipewire.socket	2023-12-29 13:41:35.329947857 +0000
-+++ pipewire-1.0.0/src/daemon/systemd/system/pipewire.socket	2023-12-29 13:44:04.291208172 +0000
+diff -rupN pipewire-1.6.12.orig/src/daemon/systemd/system/pipewire.socket pipewire-1.6.12/src/daemon/systemd/system/pipewire.socket
+--- pipewire-1.6.12.orig/src/daemon/systemd/system/pipewire.socket
++++ pipewire-1.6.12/src/daemon/systemd/system/pipewire.socket
 @@ -4,8 +4,8 @@ Description=PipeWire Multimedia System S
  [Socket]
  Priority=6
